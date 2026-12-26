@@ -14,7 +14,7 @@ kernel void scopesHistogram(texture2d<float, access::read> luma [[texture(0)]],
                             texture2d<float, access::read> chroma [[texture(1)]],
                             constant FrameDecode &decode [[buffer(0)]],
                             device atomic_uint *bins [[buffer(1)]],
-                            uint2 thread [[thread_position_in_grid]],
+                            uint2 position [[thread_position_in_grid]],
                             uint2 threadInGroup [[thread_position_in_threadgroup]]) {
     threadgroup atomic_uint counted[3 * binCount];
     uint own = threadInGroup.y * groupSide + threadInGroup.x;
@@ -27,7 +27,7 @@ kernel void scopesHistogram(texture2d<float, access::read> luma [[texture(0)]],
     uint2 chromaSize = uint2(chroma.get_width(), chroma.get_height());
     for (uint y = 0; y < samplesPerThread; y++) {
         for (uint x = 0; x < samplesPerThread; x++) {
-            uint2 at = (thread * samplesPerThread + uint2(x, y)) * pixelStep;
+            uint2 at = (position * samplesPerThread + uint2(x, y)) * pixelStep;
             if (at.x >= size.x || at.y >= size.y) { continue; }
             float3 code = frameCodes(luma.read(at).r, chroma.read(at * chromaSize / size).rg, decode);
             if (decode.isLog2 == 0) { code = log2Codes(code, frameLinear(code, decode), decode); }

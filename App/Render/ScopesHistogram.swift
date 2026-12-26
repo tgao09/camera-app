@@ -72,10 +72,7 @@ final class HistogramCounter: FrameConsumer, @unchecked Sendable {
             do {
                 try self.count(frame.withDepthOfItsBuffer(), clipISO: clipISO)
             } catch {
-                if !self.hasReported {
-                    self.hasReported = true
-                    Log.error(.preview, "No histogram", ["error": error.localizedDescription])
-                }
+                self.report(error)
                 self.state.withLock { $0.isBusy = false }
             }
         }
@@ -116,7 +113,8 @@ final class HistogramCounter: FrameConsumer, @unchecked Sendable {
             withExtendedLifetime(held.textures) {}
             let milliseconds = (done.gpuEndTime - done.gpuStartTime) * 1000
             if let error = done.error {
-                Log.error(.preview, "Histogram frame failed", ["error": error.localizedDescription])
+                self?.readings.send(nil)        // an old histogram would look like a new one
+                self?.queue.async { self?.report(error) }
             } else {
                 let size = 3 * CodeHistogram.binCount
                 let first = held.bins.contents().bindMemory(to: UInt32.self, capacity: size)
@@ -141,6 +139,13 @@ final class HistogramCounter: FrameConsumer, @unchecked Sendable {
         guard made.maxTotalThreadsPerThreadgroup >= 256 else { throw Problem.setup("room for 256 threads") }
         pipeline = made
         return made
+    }
+
+    /// On `queue`, and only once, because it could happen 12 times a second.
+    private func report(_ error: any Error) {
+        guard !hasReported else { return }
+        hasReported = true
+        Log.error(.preview, "No histogram", ["error": error.localizedDescription])
     }
 
     /// Puts the GPU time into the log once, because the spec allows 1.5 ms and only the phone can tell.
