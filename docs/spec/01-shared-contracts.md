@@ -522,6 +522,11 @@ WP-11 added the real recorders. What their callers rely on:
 - A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
 - The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
 
+WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
+
+- `CameraButtonModel` passes the button's actions on to `CameraModel`, `MainScreenModel.select(_:)` and `LooksModel.apply(_:)`, and sends the list of looks to the camera after every change. Nobody has to tell it about a new look.
+- `CaptureEngine.configure` calls `configureButton` inside its configuration block. A new layout needs nothing more. A camera without a session, like the fake one, doesn't conform to `CameraButtonHosting` and has no button.
+
 WP-24 added the modes and the framing guides:
 
 - `model.settings.framingGuides`: none, one or two guides. `framingGuides.main` is the one for `TakePlan.framing`, `.none` when all are off. `FramingGuide.frame(in:)` places a guide on the screen, and `rect(width:height:)` crops pixels.

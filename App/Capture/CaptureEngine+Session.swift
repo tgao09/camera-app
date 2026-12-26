@@ -99,6 +99,7 @@ extension CaptureEngine {
             // The lists may be incomplete until the commit, so a miss here isn't final.
             _ = try choosePixelFormats(layout: layout, format: format)
             settleConnections()
+            configureButton(for: camera, format: format, mode: mode, stop: stop, layout: layout)
         }
         try inConfiguration {
             guard try choosePixelFormats(layout: layout, format: format) else {
