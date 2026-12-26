@@ -11,3 +11,8 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 26 Dec | App build 1 | ipa | 1 | 3 | Green, WP-00 |
 | 26 Dec | App build 2 | both | 3 | 6 | Green, WP-01 compiled at the first try. |
 | 26 Dec | App build 3 | tests | 3 | 9 | Green, 11 of 11 tests passed in the Simulator |
+| 26 Dec | Film engine build 1 | film-engine | 2 | 11 | Green, release film-engine-04abfa62 |
+| 26 Dec | App build 4 | both | 1 | 12 | Red: CamCore used CGRect without importing CoreGraphics |
+| 26 Dec | App build 5 | both | 4 | 16 | Green, wave 1 without WP-30, and WP-20. 68 of 68 tests passed |
+| 26 Dec | App build 6 | both | 2 | 18 | Install file green with WP-11. Tests didn't compile: one #require inside another |
+| 26 Dec | App build 7 | tests | 4 | 22 | Red: 77 of 78. The Simulator's encoder fell behind for one frame of a recorder test |
