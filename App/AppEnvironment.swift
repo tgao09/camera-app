@@ -2,6 +2,8 @@ import Foundation
 
 /// The parts the app is made of. The package that builds a real part puts it into `live()` here.
 struct AppEnvironment: Sendable {
+    var folders: AppFolders
+    var settings: SettingsStore
     var camera: any CameraControlling
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
@@ -14,16 +16,20 @@ struct AppEnvironment: Sendable {
     /// The Simulator has no camera, so it always gets the fake one.
     @MainActor static func current() -> AppEnvironment {
         #if targetEnvironment(simulator)
-        return fake()
+        return fake(folders: .standard)
         #else
-        return CommandLine.arguments.contains("--fake-camera") ? fake() : live()
+        return CommandLine.arguments.contains("--fake-camera") ? fake(folders: .standard) : live()
         #endif
     }
 
     @MainActor static func live() -> AppEnvironment {
+        let folders = AppFolders.standard
+        let settings = SettingsStore(folders: folders)
         let storage = FakeProStorage()
         let recorderFactory: RecorderFactory = { _, _ in FakeRecorder(storage: storage) }
         return AppEnvironment(
+            folders: folders,
+            settings: settings,
             camera: FakeCamera(recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
@@ -34,10 +40,14 @@ struct AppEnvironment: Sendable {
     }
 
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
-    @MainActor static func fake() -> AppEnvironment {
+    /// Without `folders` it starts empty, so tests never see each other's settings.
+    @MainActor static func fake(folders: AppFolders = .temporary()) -> AppEnvironment {
+        let settings = SettingsStore(folders: folders)
         let storage = FakeProStorage()
         let recorderFactory: RecorderFactory = { _, _ in FakeRecorder(storage: storage) }
         return AppEnvironment(
+            folders: folders,
+            settings: settings,
             camera: FakeCamera(recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
