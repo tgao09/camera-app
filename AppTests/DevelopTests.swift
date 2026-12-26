@@ -164,7 +164,8 @@ private func filmLook() throws -> Look {
 // MARK: A RAW file
 
 /// The smallest DNG with a Bayer pattern: 512 x 384 of one grey, white at 4095, held upright (orientation 6).
-private func dng(grey: UInt16) -> Data {
+/// `baselineStops` is what the camera says it held back to protect the highlights.
+private func dng(grey: UInt16, baselineStops: UInt32) -> Data {
     let width = 512, height = 384
     func bytes(_ values: [UInt16]) -> [UInt8] { values.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8($0 >> 8)] } }
     func bytes(_ values: [UInt32]) -> [UInt8] {
@@ -183,7 +184,8 @@ private func dng(grey: UInt16) -> Data {
         (50706, 1, 4, [1, 4, 0, 0]), (50707, 1, 4, [1, 1, 0, 0]), (50708, 2, 12, text("ProCam Test")),
         (50714, 3, 1, bytes([UInt16(0)])), (50717, 3, 1, bytes([UInt16(4095)])),
         (50721, 10, 9, bytes(matrix.flatMap { [UInt32(bitPattern: $0), 10000] })),
-        (50728, 5, 3, bytes([UInt32(1), 1, 1, 1, 1, 1])), (50778, 3, 1, bytes([UInt16(21)])),
+        (50728, 5, 3, bytes([UInt32(1), 1, 1, 1, 1, 1])),
+        (50730, 10, 1, bytes([baselineStops, 1])), (50778, 3, 1, bytes([UInt16(21)])),
     ]
     let start = 8 + 2 + tags.count * 12 + 4
     var extra: [UInt8] = []
@@ -206,9 +208,9 @@ private func dng(grey: UInt16) -> Data {
     return Data(file)
 }
 
-private func dngFile(grey: UInt16) throws -> URL {
+private func dngFile(grey: UInt16, baselineStops: UInt32 = 0) throws -> URL {
     let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).dng")
-    try dng(grey: grey).write(to: url)
+    try dng(grey: grey, baselineStops: baselineStops).write(to: url)
     return url
 }
 
@@ -241,4 +243,23 @@ func aRAWFileBecomesAnUprightPhoto() throws {
     #expect(abs(size.0 - 384) <= 16 && abs(size.1 - 512) <= 16, "\(size)")
     try developer.write(job, isHalfSize: true, as: .heic, to: output, stop: DevelopStop())
     #expect(abs((DevelopFile.properties(of: output)[kCGImagePropertyPixelWidth as String] as? Int ?? 0) - 192) <= 8)
+}
+
+/// From deep shadow to three times white, twice the light in the file must stay twice the light for the film.
+@Test(.enabled("needs iOS's RAW decoder") { canDecodeRAW() }, .timeLimit(.minutes(3)))
+func shadowsAndHighlightsReachTheFilmUntouched() throws {
+    // Two stops held back, so that white is at a quarter of the numbers.
+    let greys: [UInt16] = [12, 46, 184, 736, 1472, 3000]
+    let files = try greys.map { try dngFile(grey: $0, baselineStops: 2) }
+    defer { for file in files { try? FileManager.default.removeItem(at: file) } }
+    func light(_ range: Float) throws -> [Double] {
+        try files.map { try DevelopRAW.card(in: $0, mode: .bayer12, highlightRange: range).green }
+    }
+    let lights = try light(DevelopRAW.highlightRange)
+    // If this fails, the numbers of the other settings show which one is straight.
+    let all = "\(lights), range 1: \(try light(1)), range 0: \(try light(0))"
+    let middle = lights[2] / Double(greys[2])       // 184 of 1024 is middle grey
+    for (grey, light) in zip(greys, lights) {
+        #expect(abs(log2(max(light, 1e-6) / (Double(grey) * middle))) < 0.15, "\(grey): \(all)")
+    }
 }
