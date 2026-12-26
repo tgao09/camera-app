@@ -58,10 +58,11 @@ public enum FormatChoice {
         }
     }
 
-    /// Every mode the camera has a format for. Our own Log is left out until WP-50 can record it.
+    /// Every mode the camera has a format for. Whether our own Log may be shown is up to `OwnLogOffer`.
     public static func videoModes(in formats: [FormatRecord]) -> [VideoMode] {
         let kinds: [(VideoMode.Source, VideoCodec)] = [
             (.log2, .proRes422HQ), (.log2, .hevc10), (.log2OpenGate, .proRes422HQ), (.rawOpenGate, .proResRAW),
+            (.ownLogOpenGate, .hevc10), (.ownLogOpenGate, .proRes422HQ),
         ]
         return kinds.flatMap { source, codec in
             rates.map { standardMode(source, rate: $0, codec: codec) }

@@ -98,7 +98,7 @@ actor CaptureEngine: CameraControlling {
 
 1. `FormatCatalog` turns each physical camera into `LensCapabilities` and picks formats by the table in **iOS camera rules**. It also exports the full raw list for the report.
 2. `apply(_:layout:)` follows the 10 steps in *Configure the session*. With `layout == nil`, use the first entry that hasn’t failed on this iOS build. Order: Log 2 uses `singleStream`, then `movieFile`. RAW uses `rawDual`, then `movieFile`. Own Log uses only `rawDual`, and a take with `bakesLook` only `singleStream`: if that fails, hide the mode and say why. Remember failures in settings, keyed by mode and iOS build. A layout gets two tries before it counts as failed, and when a mode has two layouts and both failed, it starts over with the first. A layout named by the caller is neither remembered nor replaced. Heat, calls and storage never count against a layout.
-   `FormatChoice.videoModes` in `CamCore` leaves own Log out until WP-50 adds a line there.
+   `FormatChoice.videoModes` in `CamCore` lists own Log too. `OwnLogOffer` (WP-50) decides who sees it.
    At the first `start()`, apply the video mode made of `defaultVideoSource` and `defaultFrameRate` from the settings, or the nearest one the 24 mm lens offers. No other package does this.
 3. `FrameTap`, one delegate object per output, runs on the media queue. It reads `FrameInfo` from the frame’s Exif attachment, falls back to the device’s values, sets the `FrameKind`, reads `FrameColour` from the frame’s color tags once per format description, and calls every consumer. Consumers ignore kinds they don’t use. Frames that iOS drops go to a counter for the diagnostics. The recorder finds missing frames by their time stamps instead.
 4. Audio frames go to the active recorder’s `consumeAudio`.
@@ -132,7 +132,7 @@ actor CaptureEngine: CameraControlling {
 7. If the writer refuses `usesProVideoStorage`, throw a clear error. Never quietly record ProRes without it: that take would stop within seconds.
 8. ProRes data rates drive storage estimates. Export the measured bytes per second of each finished take to settings, by mode.
 
-9) `App/Record/RecorderFactory.swift` chooses by the plan first and the layout second: `bakesLook` is WP-51’s recorder, `ownLogOpenGate` is WP-50’s, the `movieFile` layout is `MovieFileRecorder`, everything else is `SampleRecorder`. Until WP-50 and WP-51 exist, their cases throw “not available yet”.
+9) `App/Record/RecorderFactory.swift` chooses by the plan first and the layout second: `bakesLook` is WP-51’s recorder, `ownLogOpenGate` is WP-50’s, the `movieFile` layout is `MovieFileRecorder`, everything else is `SampleRecorder`. Until WP-51 exists, its case throws “not available yet”.
 10) Compare the first frame’s size with the mode’s width and height. If they differ, end the take with the reason `error: wrong frame size` and log both sizes. A scaled-down take must never look like a good one.
 
 **Done when:** Mac build green. `AppTests` in the Simulator feed 48 synthetic `x420` frames and sound to `SampleRecorder` in HEVC, read the file back with `AVAssetReader`, and find 48 frames, 2 seconds, and Apple Log 2 in the format description. *Phone:* checks 5 to 9.

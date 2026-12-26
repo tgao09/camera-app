@@ -87,9 +87,10 @@ extension CaptureEngine {
         guard level != state.value.thermal else { return }
         Log.info(.camera, "heat changed", ["level": level.rawValue])
         state.update { $0.thermal = level }
-        guard level == .critical || level == .shutdown else { return }
+        guard level != .nominal, level != .fair else { return }
         await beginExclusive()
         defer { endExclusive() }
+        guard let take, take.plan.mode.isTooHot(at: level) else { return }
         await endTake(reason: "thermal")
     }
 

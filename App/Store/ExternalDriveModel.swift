@@ -109,7 +109,7 @@ import Observation
         case .fast:
             remember(.fast)
             if let mode = videoMode, !mode.codec.usesProStorage {
-                await apply(FormatChoice.nearest(to: FormatChoice.standardMode(mode.source, rate: mode.rate), in: phoneModes))
+                await apply(FormatChoice.nearest(to: FormatChoice.standardMode(mode.source, rate: mode.rate, codec: .proRes422HQ), in: phoneModes))
             } else if let mode = videoMode, mode.needsDrive {
                 await apply(FormatChoice.nearest(to: mode, in: phoneModes))
             }

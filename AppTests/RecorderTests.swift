@@ -248,7 +248,8 @@ private struct Bench {
 
     @Test func theFactoryChoosesByPlanThenLayout() throws {
         let settings = SettingsStore(folders: .temporary())
-        let factory = Recorders.factory(settings: settings, storage: ProStorage())
+        let factory = Recorders.factory(settings: settings, storage: ProStorage(),
+                                        calibrations: CalibrationStore(folders: .temporary()))
         var plan = TakePlan(mode: FakeCamera.log2Mode, stop: .mm24, fileName: "a.mov", usesProStorage: true, recordsAudio: true)
         let single = try factory(plan, .singleStream), raw = try factory(plan, .rawDual), movie = try factory(plan, .movieFile)
         #expect(single is SampleRecorder && raw is SampleRecorder && movie is MovieFileRecorder)
@@ -256,6 +257,7 @@ private struct Bench {
         #expect(throws: RecordError.self) { _ = try factory(plan, .singleStream) }
         plan.bakesLook = false
         plan.mode.source = .ownLogOpenGate
-        #expect(throws: RecordError.self) { _ = try factory(plan, .rawDual) }
+        let own = try factory(plan, .rawDual)
+        #expect(own is OwnLogRecorder)
     }
 }

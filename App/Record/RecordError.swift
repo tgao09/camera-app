@@ -17,6 +17,8 @@ enum RecordError: LocalizedError {
     case noFrames
     case badSound
     case tooSlow
+    case noColourValues
+    case notDeveloped(String)
     case endedByItself
     /// What iOS said. nil = it gave no reason.
     case system((any Error)?)
@@ -43,6 +45,8 @@ enum RecordError: LocalizedError {
         case .noFrames: "The camera delivered no picture."
         case .badSound: "The sound couldn’t be read."
         case .tooSlow: "The storage was too slow, so the take was stopped."
+        case .noColourValues: "The RAW frames carry no color values, so the take was stopped."
+        case .notDeveloped: "The pictures couldn’t be developed, so the take was stopped."
         case .endedByItself: "iOS ended the recording."
         case .system(let error?): "The recording failed. \(error.localizedDescription)"
         case .system(nil): "The recording failed, and iOS gave no reason."
@@ -55,6 +59,8 @@ enum RecordError: LocalizedError {
         case .noFrames: return "no frames"
         case .storageRefused: return "Pro Video Storage refused"
         case .tooSlow: return "writer too slow"
+        case .noColourValues: return "no color values in the RAW frames"
+        case .notDeveloped(let why): return "frames not developed: \(why)"
         case .endedByItself: return "ended by iOS"
         case .system(let error?):
             if let error = error as? ObjCError { return "\(error.call): \(error.reason)" }

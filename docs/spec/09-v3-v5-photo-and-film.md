@@ -212,10 +212,21 @@ As built:
 **Needs** WP-13, WP-14, WP-25. **Owns** `App/Record/OwnLog*`.
 
 1. Hide the mode unless bench check 12 passed on this phone and bench check 9 found the RAW frame’s color matrix and levels.
-2. `OwnLogRecorder: TakeRecording`, which `RecorderFactory` returns for the mode `ownLogOpenGate`, needs the `rawDual` layout because no other one delivers Bayer frames. It develops each frame with `BayerDeveloper` into a 10-bit 4:2:0 buffer from the writer’s pool, and appends it. Never more than 3 frames in flight. A late frame is dropped and counted.
+2. `OwnLogRecorder: TakeRecording`, which `RecorderFactory` returns for the mode `ownLogOpenGate`, needs the `rawDual` layout because no other one delivers Bayer frames. It develops each frame with `BayerDeveloper` into a 10-bit 4:2:0 buffer from its own `BayerOutputPool`, and appends it. Never more than 3 frames in flight. A late frame is dropped and counted.
 3. HEVC Main 10 at 250 Mbit/s, about 1.9 GB a minute, tagged as Apple Log 2 the way **iOS camera rules** describes. Write to the app folder. If check 6 shows that Pro Video Storage takes ProRes written by `AVAssetWriter`, offer ProRes 422 HQ there too.
 4. No stabilization, no lens correction, no noise reduction. Say that in the mode’s description, and call it *experimental*.
 5. Stop cleanly at `serious` heat or at 1% dropped frames, keeping the file.
+
+As built:
+
+- `OwnLogOffer` in `CamCore` turns the bench’s results into a yes, or a no with a reason. `useResults` keeps the answer in `AppSettings.ownLog`, and it holds for one iOS build. The row *Open gate, own Log* in the settings shows it. The camera never lists or starts a mode that isn’t allowed. Only the bench, which names a layout, may.
+- The white balance gains have to come with every live frame, because those of a file would tint the picture. Pattern, levels and color matrix may come from the RAW file that check 9 decoded. That file was made at 24 mm, so then the mode is offered on that lens only.
+- 25 and 30 fps are offered only if check 12’s 95th percentile, 30 ms at most for 24 fps, is lower in the same proportion. A codec is offered only if check 12 recorded frames with it, and ProRes only if check 6 passed as well.
+- `OwnLogRecorder` does everything but the picture: at most 3 frames in flight, counting, sound, and the file through `SampleRecorder`. The picture comes from a `TakeFrameMaking`, here `OwnLogFrames`. WP-51 needs only another one of those.
+- Lost frames are gaps, frames that came while 3 others were on the way, frames the GPU failed on, and frames the writer didn’t take. The take ends when they pass 1% of the frames so far, counted as at least 20 seconds’ worth, so that one hiccup at the start doesn’t end it. The result is `TakeResult.tooSlow`, or an error if most of them failed.
+- The capture engine ends the take at `serious` heat (`VideoMode.isTooHot`), and refuses to start one.
+- A failed take never switches `rawDual` off, because there is no other layout for this mode.
+- *Verify on phone:* bench checks 9 and 12, a 60-second take, colors next to Log 2 of the same lens, HEVC Main 10 at 4224 x 3024 and 250 Mbit/s, heat, and whether every live frame has its gains.
 
 **Done when:** `AppTests` push 48 synthetic Bayer frames through to a playable file. *Phone:* a 60-second take with under 0.5% dropped frames, and colors close to Log 2 from the same lens.
 

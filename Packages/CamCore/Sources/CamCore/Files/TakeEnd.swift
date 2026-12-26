@@ -4,6 +4,9 @@ extension TakeResult {
     public static let recovered = "recovered"
     /// The drive was unplugged. When it is back, the file may still be saved.
     public static let driveLost = "error: drive unplugged"
+    /// The app makes the pictures of this take itself and couldn’t keep up.
+    public static let tooSlow = "tooSlow"
+    public static let tooSlowNote = "The phone can’t keep up, so the take was stopped. It’s saved."
 
     /// False when the camera delivered nothing and there is no file.
     public var hasPicture: Bool { videoFrames > 0 }
@@ -21,6 +24,7 @@ extension TakeResult {
         switch endReason {
         case "storageLow": return "The storage is almost full, so the take was stopped. It’s saved."
         case "thermal": return "The phone is too hot, so the take was stopped. It’s saved."
+        case Self.tooSlow: return Self.tooSlowNote
         case "interrupted": return "The camera was interrupted, so the take was stopped. It’s saved."
         case _ where isError: return "The take broke off. It’s saved up to that point."
         default:
@@ -69,8 +73,8 @@ extension VideoMode {
         func distance(_ other: VideoMode) -> (Int, Int, Double) {
             (other.source == source ? 0 : 1, other.source == .log2 ? 0 : 1, abs(other.rate.value - rate.value))
         }
-        // Our own Log is a mode of its own, and never a way out.
-        return offered.filter { $0.codec == .hevc10 && $0.source != .ownLogOpenGate && $0 != self }
+        // Our own Log is a mode of its own, and never a way out of another one.
+        return offered.filter { $0.codec == .hevc10 && ($0.source != .ownLogOpenGate || source == .ownLogOpenGate) && $0 != self }
             .min { distance($0) < distance($1) }
     }
 }

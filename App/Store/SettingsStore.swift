@@ -53,6 +53,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var bytesPerSecond: [String: Double] = [:]
     /// The iOS build the test bench last ran on. nil = never.
     var benchIOSBuild: String?
+    /// What the test bench said about our own Log. nil = nothing yet.
+    var ownLog: OwnLogRecord?
 
     /// Layouts that failed or worked with this mode on this iOS build.
     func layouts(for mode: VideoMode, iosBuild: String, thatWork works: Bool) -> Set<CaptureLayout> {

@@ -8,6 +8,8 @@ extension CaptureEngine {
     func bringUp(_ mode: CaptureMode, stop: FocalStop, layout named: CaptureLayout?) async throws {
         // Taking the outputs away would lose the photos that are still being made.
         await finishPhotos(within: .seconds(10))
+        // Our own Log may be proven on one lens only. The test bench names a layout, and may try everything.
+        if named == nil, let video = mode.video, !settings.value.ownLogOffer.allows(video, lens: stop.lens) { throw CameraError.noFormat }
         let candidates = named.map { [$0] } ?? LayoutChoice.candidates(for: mode, failed: failedLayouts(of: mode))
         guard !candidates.isEmpty else { throw CameraError.hidden }
         var last: (any Error)?
@@ -64,9 +66,10 @@ extension CaptureEngine {
     }
 
     func capabilities(of lens: Lens, camera: AVCaptureDevice, format: AVCaptureDevice.Format) -> LensCapabilities {
+        let ownLog = settings.value.ownLogOffer
         var result = FormatCatalog.capabilities(of: lens, device: camera, format: format,
                                                 records: formatRecords(of: lens, camera: camera)) {
-            LayoutChoice.isHidden(.video($0), failed: failedLayouts(of: .video($0)))
+            LayoutChoice.isHidden(.video($0), failed: failedLayouts(of: .video($0))) || !ownLog.allows($0, lens: lens)
         }
         if let missing = missingPhotoModes[lens] { result.photoModes.removeAll(where: missing.contains) }
         return result

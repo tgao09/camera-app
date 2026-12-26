@@ -1,7 +1,5 @@
-import AVFoundation
 import CamCore
 import Foundation
-import VideoToolbox
 
 /// 6, 7 and 8. The main way to record, the fallback, and the one without reserved space.
 struct LogTakeCheck: BenchCheck {
@@ -137,7 +135,7 @@ struct OwnLogCheck: BenchCheck {
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "", usesProStorage: codec.usesProStorage, recordsAudio: false)
         let recorder = try bench.model.environment.recorderFactory(plan, .singleStream)
         let benchmark = BayerBenchmark(developer: developer, codec: codec, recorder: recorder)
-        let setup = RecorderSetup(videoSettings: Self.settings(for: mode), metadata: [], timeScale: 24_000, rotationDegrees: 0,
+        let setup = RecorderSetup(videoSettings: OwnLogFrames.videoSettings(for: mode), metadata: [], timeScale: 24_000, rotationDegrees: 0,
                                   movieOutput: nil)
         let take = try await bench.take(plan, layout: .rawDual, seconds: 30, keeps: false) { plan, url in
             try await recorder.start(plan, to: url, setup: setup)
@@ -148,18 +146,6 @@ struct OwnLogCheck: BenchCheck {
             try await Task { try await recorder.stop(reason: "user") }.value
         }
         bench.note(take, codec.rawValue)
-    }
-
-    private static func settings(for mode: VideoMode) -> [String: Any] {
-        var settings: [String: Any] = [AVVideoCodecKey: mode.codec.avCodec.rawValue, AVVideoWidthKey: mode.width,
-                                       AVVideoHeightKey: mode.height]
-        if mode.codec == .hevc10 {
-            settings[AVVideoCompressionPropertiesKey] = [
-                AVVideoAverageBitRateKey: 250_000_000, AVVideoExpectedSourceFrameRateKey: 24,
-                AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
-            ] as [String: Any]
-        }
-        return settings
     }
 
     private func note(_ result: BayerBenchmarkResult, _ name: String, _ bench: BenchContext) {

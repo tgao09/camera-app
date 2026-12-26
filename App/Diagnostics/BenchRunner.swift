@@ -243,8 +243,9 @@ struct BenchTools: Sendable {
         self.before = nil
         Task {
             let bench = BenchContext(check: 0, model: model, runner: self)
-            // The camera keeps the mode it has, so a layout that was switched off would stay until the next change.
-            await bench.restore(before, setsUpAgain: settings.layouts.contains { !$0.works })
+            // The camera keeps the mode it has, so a layout that was switched off would stay until the next change, and
+            // the list of modes wouldn't have our own Log yet.
+            await bench.restore(before, setsUpAgain: settings.ownLog != nil || settings.layouts.contains { !$0.works })
         }
     }
 
@@ -375,6 +376,7 @@ struct BenchTools: Sendable {
         let build = DeviceInfo.iosBuild
         let verdicts = LayoutVerdict.list(file.trials)
         let engine = file.result(of: FilmEngineCheck.id)?.values[FilmEngineCheck.verdict]?.text
+        let ownLog = OwnLogRecord(checks: file.checks, iosBuild: build)
         settings.change { settings in
             for verdict in verdicts {
                 guard let layout = CaptureLayout(rawValue: verdict.layout) else { continue }
@@ -382,10 +384,11 @@ struct BenchTools: Sendable {
             }
             if let engine { settings.usesFilmEngineLive = engine == "yes" }
             settings.benchIOSBuild = build
+            settings.ownLog = ownLog
         }
         Log.info(.bench, "bench finished", [
             "layouts": verdicts.map { "\($0.mode.settingsKey) \($0.layout) \($0.works)" }.joined(separator: ", "),
-            "filmEngineLive": engine ?? "not measured",
+            "filmEngineLive": engine ?? "not measured", "ownLog": "\(ownLog.offer)",
         ])
     }
 }

@@ -22,7 +22,7 @@ extension CaptureEngine {
         guard now.phase == .running, isConfigured, let layout = now.layout else { throw CameraError.notRunning }
         // The mode or lens may have changed while this waited for its turn.
         guard now.mode == .video(plan.mode), now.stop.lens == plan.stop.lens else { throw CameraError.modeChanged }
-        guard now.thermal != .critical, now.thermal != .shutdown else { throw CameraError.tooHot }
+        guard !plan.mode.isTooHot(at: now.thermal) else { throw CameraError.tooHot }
         // A baked look is drawn from the frames, and the movie file layout has none.
         guard !plan.bakesLook || layout == .singleStream || plan.mode.source == .ownLogOpenGate else {
             throw CameraError.bakedLookNeedsFrames
@@ -152,8 +152,8 @@ extension CaptureEngine {
 
     /// The take isn't started again by itself: the moment has passed, and the person should know that it failed.
     private func fallBack(from layout: CaptureLayout, plan: TakePlan) async {
-        // A layout named by the test bench is being tested, and a baked look has nothing to fall back to.
-        guard namedLayout == nil, !plan.bakesLook, let mode = state.value.mode else { return }
+        // A layout named by the test bench is being tested. A baked look and our own Log have nothing to fall back to.
+        guard namedLayout == nil, !plan.bakesLook, plan.mode.source != .ownLogOpenGate, let mode = state.value.mode else { return }
         remember(layout, for: mode, works: false)
         isConfigured = false
         await bringUpWanted()
@@ -179,7 +179,7 @@ extension CaptureEngine {
         guard let videoOutput else { throw CameraError.notRunning }
         let codec = plan.mode.codec.avCodec
         var settings: [String: Any] = [:], metadata: [AVMetadataItem] = []
-        // Our own Log is made from Bayer frames, for which iOS recommends nothing. WP-50 brings its own settings.
+        // Our own Log is made from Bayer frames, for which iOS recommends nothing. `OwnLogFrames` has the settings.
         if plan.mode.source != .ownLogOpenGate {
             guard let recommended = try ObjC.catching("recommendedVideoSettings", {
                 videoOutput.recommendedVideoSettings(forVideoCodecType: codec, assetWriterOutputFileType: .mov, outputFileURL: url)

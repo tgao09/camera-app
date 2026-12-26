@@ -84,6 +84,7 @@ import Testing
     }
     #expect(note("user") == nil && note("recovered") == nil)
     #expect(note("user", dropped: 2) == "2 frames are missing in this take.")
+    #expect(note(TakeResult.tooSlow, dropped: 9) == TakeResult.tooSlowNote)
     #expect(note("storageLow")?.contains("almost full") == true)
     #expect(note("error: writer too slow")?.contains("broke off") == true)
     #expect(note("error: no frames", frames: 0, bytes: 0)?.contains("Nothing") == true)
