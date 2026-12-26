@@ -317,7 +317,7 @@ extension CaptureEngine {
         guard let movieOutput, let connection = movieOutput.connection(with: .video) else { return }
         let codec = mode.codec.avCodec
         guard movieOutput.availableVideoCodecTypes.contains(codec) else { return }      // `checkCodec` looks again
-        try ObjC.catching("setOutputSettings") { movieOutput.setOutputSettings([AVVideoCodecKey: codec], for: connection) }
+        try ObjC.catching("setOutputSettings") { movieOutput.setOutputSettings([AVVideoCodecKey: codec.rawValue], for: connection) }
     }
 
     /// ProRes is sometimes missing from the list until one more empty configuration.
@@ -364,15 +364,4 @@ extension CaptureEngine {
 
 extension FrameRate {
     var frameDuration: CMTime { CMTime(value: CMTimeValue(seconds), timescale: frames) }
-}
-
-extension VideoCodec {
-    var avCodec: AVVideoCodecType {
-        switch self {
-        case .proRes422HQ: .proRes422HQ
-        case .proRes422: .proRes422
-        case .proResRAW: .proResRAW
-        case .hevc10: .hevc
-        }
-    }
 }

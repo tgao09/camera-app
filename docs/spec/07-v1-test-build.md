@@ -128,6 +128,7 @@ actor CaptureEngine: CameraControlling {
 4. `ProStorage` implements `ProStorageProviding` as in the *Pro Video Storage* table, with key-value observation of `busyReasons` and a 1-second poll during a take.
 5. Status updates 4 times a second while recording. Timecode comes from recorded frames, not from a clock.
 6. The result’s `bytes` comes from the finished file. Write the `TakeResult` even when a take fails, with the reason.
+   The writer is asked for Pro Video Storage before the first frame, and once more when its inputs are there, in case iOS only knows by then.
 7. If the writer refuses `usesProVideoStorage`, throw a clear error. Never quietly record ProRes without it: that take would stop within seconds.
 8. ProRes data rates drive storage estimates. Export the measured bytes per second of each finished take to settings, by mode.
 

@@ -53,6 +53,13 @@ enum CameraError: LocalizedError, Equatable {
             if case .layout = error { return true }
             return false
         }
+        if let error = error as? RecordError {
+            switch error {
+            case .noSettings, .noMovieOutput, .codecNotOffered, .wrongFrameSize, .noFrames, .endedByItself, .system(nil): return true
+            case .system(let cause?): return isLayoutFault(cause)
+            default: return false
+            }
+        }
         if error is CancellationError { return false }
         if let error = error as? AVError {
             let unrelated: Set<AVError.Code> = [.diskFull, .sessionWasInterrupted, .operationInterrupted,

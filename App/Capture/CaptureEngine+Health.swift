@@ -1,7 +1,6 @@
 @preconcurrency import AVFoundation
 import CamCore
 import Foundation
-import UIKit
 
 /// Something that happened to the camera, from whatever thread it came.
 enum CameraEvent: Sendable {
@@ -114,23 +113,5 @@ extension ThermalLevel {
         case .shutdown: .shutdown
         default: .nominal
         }
-    }
-}
-
-/// Keeps the app awake for a few seconds in the background, so a take can be closed properly.
-@MainActor final class BackgroundTime {
-    private var id = UIBackgroundTaskIdentifier.invalid
-
-    init(_ name: String) {
-        id = UIApplication.shared.beginBackgroundTask(withName: name) { @Sendable [weak self] in
-            MainActor.assumeIsolated { self?.end() }
-        }
-    }
-
-    /// iOS ends an app that doesn't give the time back.
-    func end() {
-        guard id != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(id)
-        id = .invalid
     }
 }

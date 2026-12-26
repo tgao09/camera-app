@@ -125,7 +125,7 @@ actor CaptureEngine: CameraControlling {
     }
 
     func stop() async {
-        let time = await BackgroundTime("Finish the take")
+        let time = await BackgroundTime.begin("Stop camera")
         await beginExclusive()
         wantsRunning = false
         await endTake(reason: "interrupted")

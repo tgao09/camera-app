@@ -126,7 +126,8 @@ extension CaptureEngine {
         Log.error(.camera, "take failed", ["layout": failed.layout.rawValue, "early": isEarly, "error": message])
         await endTake(reason: "error: \(message)")
         say(message)
-        if blamesLayout { await fallBack(from: failed.layout, plan: failed.plan) }
+        let isSlowStorage = state.value.endedTake?.endReason == "error: \(RecordError.tooSlow.reason)"
+        if blamesLayout, !isSlowStorage { await fallBack(from: failed.layout, plan: failed.plan) }
     }
 
     /// Whether a failure can be the layout's fault. The recorder's own errors don't say, so the usual suspects are checked.
@@ -136,8 +137,10 @@ extension CaptureEngine {
 
     private var nothingElseIsWrong: Bool {
         guard session.isRunning, !session.isInterrupted, (DeviceInfo.freeBytes() ?? .max) > 1_000_000_000 else { return false }
-        if take?.plan.usesProStorage == true { return storage.state.status == .ready }
-        return true
+        guard take?.plan.usesProStorage == true else { return true }
+        // `.busy` is normal while a take is running.
+        let state = storage.state
+        return [.ready, .busy].contains(state.status) && state.remainingBytes > 1_000_000_000
     }
 
     /// The take isn't started again by itself: the moment has passed, and the person should know that it failed.

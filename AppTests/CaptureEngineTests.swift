@@ -49,6 +49,10 @@ private let ownLog = FormatChoice.standardMode(.ownLogOpenGate)
     #expect(!CameraError.isLayoutFault(CameraError.interrupted))
     #expect(!CameraError.isLayoutFault(CameraError.storage(.notConfigured)))
     #expect(!CameraError.isLayoutFault(CancellationError()))
+    #expect(CameraError.isLayoutFault(RecordError.codecNotOffered(.proRes422HQ)))
+    #expect(CameraError.isLayoutFault(RecordError.system(AVError(.unknown))))
+    #expect(!CameraError.isLayoutFault(RecordError.system(AVError(.diskFull))))
+    #expect(!CameraError.isLayoutFault(RecordError.fileExists))
 }
 
 // MARK: What frames say about themselves

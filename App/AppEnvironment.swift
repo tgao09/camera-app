@@ -25,8 +25,8 @@ struct AppEnvironment: Sendable {
     @MainActor static func live() -> AppEnvironment {
         let folders = AppFolders.standard
         let settings = SettingsStore(folders: folders)
-        let storage = FakeProStorage()
-        let recorderFactory: RecorderFactory = { _, _ in FakeRecorder(storage: storage) }
+        let storage = ProStorage()
+        let recorderFactory = Recorders.factory(settings: settings, storage: storage)
         return AppEnvironment(
             folders: folders,
             settings: settings,
@@ -36,7 +36,7 @@ struct AppEnvironment: Sendable {
             preview: PreviewRenderer(),
             cubeLooks: nil,
             filmLooks: nil,
-            fakeParts: ["recorder", "Pro Video Storage"])
+            fakeParts: [])
     }
 
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.

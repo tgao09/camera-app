@@ -85,7 +85,7 @@ if video.isReadyForMoreMediaData { video.append(firstFrame) } else { dropped += 
 
 1. `videoOutput.alwaysDiscardsLateVideoFrames = false` while recording, `true` otherwise.
 2. If `isReadyForMoreMediaData` is false, wait up to 5 ms for ProRes, then drop the frame and count it. Never block longer, and never pretend a missing frame exists.
-3. Count three things separately: frames the system dropped (`didDrop`, with its reason from `kCMSampleBufferAttachmentKey_DroppedFrameReason`), frames the writer wasn’t ready for, and failed appends. More than zero failed appends ends the take as an error.
+3. Count three things separately: frames the system dropped (`didDrop`, with its reason from `kCMSampleBufferAttachmentKey_DroppedFrameReason`), frames the writer wasn’t ready for, and failed appends. The recorder finds the first kind from the holes between time stamps, which works because the frame rate is fixed. The engine logs the reasons. More than zero failed appends ends the take as an error.
 4. **Audio:** linear PCM, 48 kHz, 24-bit, matching Apple’s own ProRes recordings. AAC for HEVC takes. Samples before the first video frame are dropped or trimmed. At stop, keep accepting audio for up to 0.3 seconds so the last words aren’t cut.
 5. **Stop:** mark inputs finished, `endSession(atSourceTime: lastVideoEnd)`, then `finishWriting`. Hold a `UIApplication` background task until it returns.
 6. **`AVAssetWriter` in iOS 27** also offers new receiver objects. Use the older append calls shown here: they still work, and other apps have proven them on a phone.
