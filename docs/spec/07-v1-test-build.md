@@ -207,6 +207,17 @@ static float3 logDecode(float3 p) {
 
 **Done when:** `AppTests` run the whole bench on the fakes and produce a report that decodes. *Phone:* check A in the overview.
 
+**As built, for the packages that use it:**
+
+- `model.bench` (`BenchRunner`) is the state. `BenchScreen` takes the place of the controls on the main screen, like the calibration, so the live picture stays visible. `model.bench.isOpen` turns the volume buttons and Camera Control off. Work in the background that uses the GPU should wait while it is true.
+- A check is a type that conforms to `BenchCheck` and is listed in `BenchChecks.all`. `measure(_:)` notes values and problems in its `BenchContext`, and `run(_:)` turns them into a `BenchCheckResult`. To add a value, call `bench.note`.
+- Every camera call of a check goes through `bench.camera { … }`. Skip cancels the check’s task, and a camera call in a cancelled task would leave the camera failed.
+- The pass rules for takes are `BenchRules` in `CamCore/Bench`. `scripts/read_report.py` has the same numbers a second time, so change both.
+- Results are saved in `bench.json` after every step. A check during which the app closed counts as failed, and the bench goes on with the next one. Results of another iOS build are dropped.
+- When the bench ends, `LayoutVerdict.list` decides about the layouts: one that worked is remembered as proven, one that failed is only switched off if another one works for the same mode, and one with small flaws stays. The recorders save data rates and the calibration saves clip points by themselves.
+- Leaving the app during any check but 15 makes its result `unsure`. *Try again* repeats the last check.
+- Tests set `model.bench.tools`: `pace` shortens every measuring time, `calibrate` replaces the lamp.
+
 ## WP-14 Bayer develop on the GPU
 
 **Goal:** turn a 4224 x 3024 packed RAW frame into Log 2 planes on the GPU, and measure how fast the phone does it.

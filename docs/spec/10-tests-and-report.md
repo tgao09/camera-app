@@ -22,9 +22,9 @@ IDs are fixed, because packages refer to them.
 
 | ID | Check | What it records | Settles |
 | --- | --- | --- | --- |
-| 1 | Formats | From `diagnostics()`: every format of every rear camera with all its properties, codec and pixel format lists per layout | Which modes exist |
+| 1 | Formats | From `diagnostics()`: the video and photo modes of every rear camera. All formats with their properties are in `formats` of the report | Which modes exist |
 | 2 | Controls | Sets three values each for iris, shutter, ISO, focus and white balance, reads them back, times the change. For the format of every mode, asks `supportsExposureModeCustom` about every auto and manual mix, all three by hand included, once with plain numbers and once with the `.current…` constants | Which mixes work, how fast |
-| 3 | Layouts | Runs each layout for 5 seconds: `hardwareCost` from `diagnostics()`, size of the first frame, frames, drops, whether frames carry Exif | Default layout |
+| 3 | Layouts | Runs each layout for 5 seconds: `hardwareCost` from `diagnostics()`, size of the first frame, frames, drops, codec and pixel format lists, whether frames carry Exif | Default layout |
 | 4 | Lenses | Switches 13, 24, 100, 48, 200 and times each. Reads `lensAperture` | Lens rail |
 | 5 | Pro Video Storage | Supported, size, left, busy reasons, one refill with its time | Works with this signing |
 | 6 | ProRes Log 2 | 20 seconds, 3840 x 2160 at 24, `singleStream`, live preview on | Main path |
@@ -34,11 +34,13 @@ IDs are fixed, because packages refer to them.
 | 10 | Preview | GPU time and skipped frames over 20 seconds. tony answers: does the color look right, are the stripes on the lamp? | Preview |
 | 11 | Clip point | The calibration from WP-23 on the 24 mm lens. Offers the other two | Zebras |
 | 12 | Own Log speed | 3 minutes at 24 fps, full size, first to nowhere, then 30 seconds each to HEVC and ProRes | Whether WP-50 is worth showing |
-| 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared | Photo sizes, exposure promise |
+| 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared. Also ProRAW at 48 and 200 mm, a Bayer photo at 1/15 s, and how bright a card comes out in both kinds of RAW | Photo sizes, exposure promise |
 | 14 | Film engine | 10 seconds live for 3 looks, one 12MP still, GPU times, a color-bar frame through 4:2:2 chroma | Engine or fallback |
 | 15 | Interruption | tony locks the phone during a take, unlocks it, and the app checks the file | No lost takes |
 
 A check for a part that isn’t built yet reports `skipped` with the package ID.
+
+The report also has an entry with ID 0, *Before the test*: battery, Low Power Mode, free space, Pro Video Storage and heat. It is `unsure` when tony went on although something wasn’t ready.
 
 ### What counts as a pass
 
@@ -65,9 +67,11 @@ A check for a part that isn’t built yet reports `skipped` with the package ID.
   "checks": [ { "id": 6, "name": "ProRes Log 2", "status": "passed", "seconds": 31.2,
                 "values": { "hardwareCost": 0.61, "gpuMedianMs": 6.1, "stopToClosedSeconds": 1.4 },
                 "errors": [], "answer": null } ],
-  "takes": [ { "result": { "...": "a TakeResult" }, "readBack": { "codec": "apch", "width": 3840, "height": 2160,
-               "frames": 480, "gapMinMs": 41.6, "gapMaxMs": 41.7, "logTransfer": "AppleLog2", "matrix": "ITU_R_2020",
-               "primaries": null, "audio": "lpcm 48000 24", "bytesPerSecond": 88300000 } } ],
+  "takes": [ { "check": 6, "layout": "singleStream", "wantedSeconds": 20, "stopToClosedSeconds": 1.4, "problems": [],
+               "result": { "...": "a TakeResult" }, "readBack": { "codec": "apch", "width": 3840, "height": 2160,
+               "frames": 480, "gapMinMs": 41.6, "gapAverageMs": 41.67, "gapMaxMs": 41.7, "gapWorstErrorMs": 0.07,
+               "logTransfer": "AppleLog2", "matrix": "ITU_R_2020", "audio": "lpcm 48000 24", "bytesPerSecond": 88300000,
+               "metadata": ["mdta/com.apple.quicktime.make"] } } ],
   "calibration": [ { "...": "a LensCalibration, plus iosBuild, points, variants and rawCheck" } ],
   "log": [ "the last 300 warnings and errors, one JSON line each" ]
 }
@@ -75,6 +79,8 @@ A check for a part that isn’t built yet reports `skipped` with the package ID.
 
 Three more sections help with bugs outside the bench: `drive` is what iOS says about a connected drive, without its name, `camera` is the `CameraDiagnostics` of the running layout without its formats, and `settings` is the `AppSettings`. `camera` is missing and `formats` is empty when the camera doesn’t answer within 5 seconds. Fields without a value are left out. A number that JSON can’t hold becomes `"nan"`, `"inf"` or `"-inf"`. A second report in the same minute gets `-2` at the end of its name.
 
-The numbers above are made up to show the shape. `status` is `passed`, `failed`, `skipped` or `unsure`. `values` is a flat object of numbers and strings, so a new measurement never breaks the reader.
+The numbers above are made up to show the shape. `status` is `passed`, `failed`, `skipped` or `unsure`. `values` is a flat object of numbers and strings, so a new measurement never breaks the reader. Yes and no are the words `yes` and `no`.
+
+`readBackError` takes the place of `readBack` when the file couldn’t be read. `gapWorstErrorMs` is the largest distance of a gap from a whole number of frames, so a dropped frame counts as a drop and not as a wrong gap as well.
 
 `scripts/read_report.py` (written by WP-13) runs on Linux, prints the verdict for every check against the pass rules above, and lists what each failure changes: which layout becomes the default, and which package has to act.
