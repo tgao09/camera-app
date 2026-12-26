@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Draws nothing and counts frames. Gone from the app once WP-12 is merged.
+/// Draws nothing and counts frames. Only for tests, the app uses `PreviewRenderer`.
 final class FakePreview: PreviewRendering {
     private struct State {
         var stats = PreviewStats()
