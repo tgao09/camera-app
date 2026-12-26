@@ -1,14 +1,24 @@
 import SwiftUI
+import UIKit
 
 @main
 struct ProCamApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var model = AppModel(environment: .current())
+    @State private var model: AppModel
+
+    init() {
+        Log.recordUncaughtExceptions()
+        _model = State(initialValue: AppModel(environment: .current()))
+    }
 
     var body: some Scene {
         WindowGroup {
             MainScreen(model: model)
                 .overlay(alignment: .bottomLeading) { TestPartsLabel(names: model.environment.fakeParts) }
+                .modifier(CrashReportOffer(report: model.report))
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                    model.report.appWillTerminate()
+                }
                 .preferredColorScheme(.dark)
                 .persistentSystemOverlays(.hidden)
         }
