@@ -42,18 +42,18 @@ The first build isn’t a camera to shoot with. It proves the repository, the cl
 
 **Needs** WP-01. **Owns** `CamCore/Files`, `Controls`, `Looks` and their tests.
 
-1. **Names** (`Files/TakeName.swift`). Video: `A001_1530_24mm_LOG2.mov`, which is roll letter, three-digit take number, local time, focal length, kind. Kinds: `LOG2`, `OG`, `RAW`, `OWNLOG`, BAKED. Finished copy: same stem without the kind, plus `_LOOK-<look id without "film." or "cube.">`. Photo: `P0001_1530_24mm.dng` and `P0001_1530_24mm_LOOK-portrait400-print83.heic`. The next number is one more than the highest in that day’s folder. After 999 the roll letter moves on. Dots in a look ID become dashes.
-2. **Sidecar** (`Files/TakeSidecar.swift`), Codable, with a `version` field starting at 1: the `TakeResult`, app build, phone model and iOS version, calibration used, white balance, and a list of `{ptsSeconds, iso, shutterSeconds, aperture}` entries, one whenever a value changed during the take.
-3. **Recording gate** (`Files/RecordGate.swift`): from `ProStorageState`, free disk space, mode and measured data rate, return `.ready(seconds)`, `.blocked(reason, fix)` or `.stopNow`. Use the thresholds in *Pro Video Storage* in **iOS camera rules**. For files outside Pro Video Storage: refuse under 4 GB free, stop at 2 GB.
+1. **Names** (`Files/TakeName.swift`). Video: `A001_1530_24mm_LOG2.mov`, which is roll letter, three-digit take number, local time, focal length, kind. Kinds: `LOG2`, `OG`, `RAW`, `OWNLOG`, BAKED. Finished copy: same stem without the kind, plus `_LOOK-<look id without "film." or "cube.">`. Photo: `P0001_1530_24mm.dng` and `P0001_1530_24mm_LOOK-portrait400-print83.heic`. The next number is one more than the highest in that day’s folder. After 999 the roll letter moves on, and after Z999 comes Z1000. Dots and other special characters in a look ID become dashes, and a name that is already in the folder gets `-2`. The sidecar is the stem plus `.json`. `TakeName.next` makes the next name from the files in the folder.
+2. **Sidecar** (`Files/TakeSidecar.swift`), Codable, with a `version` field starting at 1: the `TakePlan` and start time, the `TakeResult` (nil until the take has ended, so a crash leaves an unfinished record), app build, phone model and iOS version, calibration used, white balance, and a list of `{ptsSeconds, iso, shutterSeconds, aperture}` entries, one whenever a value changed during the take.
+3. **Recording gate** (`Files/RecordGate.swift`): from `ProStorageState`, free disk space, mode and measured data rate, return `.ready(seconds)`, `.blocked(reason, fixes)` with the best fix first, or `.stopNow`. During a take, `seconds` is nil when the reserved space can’t be read: keep recording and count down from the last known value. Use the thresholds in *Pro Video Storage* in **iOS camera rules**. For files outside Pro Video Storage: refuse under 4 GB free, stop at 2 GB.
 4. **Dial scales** (`Controls/DialScale.swift`): the ordered values, labels and major ticks for each control, cut to the lens’s ranges.
    - Iris: third stops from 1.4 to 4, with the lens’s true minimum and maximum as first and last entries. Labels `f/1.48`, `f/2.8`.
-   - Shutter in video: angles 11.25, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 216, 270, 360. In photo: third-stop speeds from the lens’s shortest to longest. Labels `180°`, `1/48`, `0.5 s`.
-   - ISO: third stops from the lens’s minimum to maximum. Focus: 0 to 1 in steps of 0.005, major tick every 0.1. White balance: 2,500 to 10,000 K in steps of 100.
+   - Shutter in video: angles 11.25, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 216, 270, 360. In photo: third-stop speeds from the lens’s shortest to longest. Labels `180°`, `1/48`, `0.5 s`. A shutter entry’s value is always in seconds, and `otherLabel` holds the time for an angle and the angle for a time. Angles in photo mode count from 30 fps. `DialLabel` writes live readings the same way.
+   - ISO: third stops from the lens’s minimum to maximum. Focus: 0 to 1 in steps of 0.005, major tick every 0.1. White balance: 2,500 to 10,000 K in steps of 100, and tint -50 to 50 in steps of 1.
 5. **Exposure logic** (`Controls/ExposureLogic.swift`), pure functions:
-   - `setting(_ control, to:, in: ExposureRequest)` and `toggleAuto(_ control, readout:)`. Leaving auto starts from the current readout, so the picture doesn’t jump.
+   - `setting(_ control, to:, in: ExposureRequest)` and `toggleAuto(_ control, in:, readout:)`, with versions for focus and white balance. Leaving auto starts from the current readout, so the picture doesn’t jump.
    - `resolveExposure` is already there, in `Controls/ExposureResolution.swift`, with tests for a camera that refuses all-manual exposure. Leave it as it is.
-   - The shutter angle stays the same when the frame rate changes, so the time changes.
-6. **Cube files** (`Looks/CubeFile.swift`): parse and write `.cube`. 3D size 2 to 65, red fastest, `TITLE`, `DOMAIN_MIN`, `DOMAIN_MAX`, comments, blank lines, Windows line endings, up to 32 MB. A file with a 1D and a 3D table is refused with a clear message, and so are NaN, infinity and a wrong row count. Add a tetrahedral `sample(r, g, b)` as the reference for the shader.
+   - The shutter angle stays the same when the frame rate changes, so the time changes: `changingFrameRate(_:from:to:)`.
+6. **Cube files** (`Looks/CubeFile.swift`): parse and write `.cube`. 3D size 2 to 65, red fastest, `TITLE`, `DOMAIN_MIN`, `DOMAIN_MAX`, comments, blank lines, Windows line endings, up to 32 MB. A file with a 1D and a 3D table is refused with a clear message, and so are a 1D table alone, NaN, infinity, a wrong row count, values beyond ±65,504 (the texture’s limit), and unknown header entries, which may change what the numbers mean. Resolve’s `LUT_3D_INPUT_RANGE` counts as the domain. Add a tetrahedral `sample(r, g, b)` as the reference for the shader.
 7. **Look catalog** (`Looks/LookCatalog.swift`): decode `looks.json`, drop invalid entries with a reason, keep order.
 
 **Done when:** each point has tests, including: names roll from A999 to B001; the gate blocks at 1.9 GB and allows at 2.1 GB when 20 seconds need less than that; third-stop ISO values contain 100, 125, 160, 200; an identity cube returns its input within 1e-6.
@@ -69,7 +69,7 @@ The first build isn’t a camera to shoot with. It proves the repository, the cl
 3. `AppFolders`: creates and returns the folders below. All paths go through it.
 4. `ReportStore`: collects named sections as Codable values and exports one `.json` file in the format of **Tests and report file**, through a share sheet and into `Documents/Reports/`.
 5. `SettingsModel`: a Codable struct saved to Application Support on change, with a `version`. An unreadable file is renamed to `settings-broken.json` and replaced with defaults.
-6. A run marker file is written at launch and removed on a clean stop. If it exists at launch, log `previousRunCrashed` and offer the report.
+6. A run marker file is written at launch and removed on a clean stop. Going to the background counts as a clean stop, because iOS ends apps there without a word, and coming back writes the file again. If it exists at launch, log `previousRunCrashed` and offer the report.
 
 | Folder | Content |
 | --- | --- |
@@ -77,7 +77,7 @@ The first build isn’t a camera to shoot with. It proves the repository, the cl
 | `Documents/Photos/2026-12-26/` | RAW files, finished photos |
 | `Documents/LUTs/` | `.cube` files that tony drops in from Windows |
 | `Documents/Reports/` | Logs and reports |
-| `Application Support/` | `settings.json`, `calibration.json`, `queue.json`, imported LUTs |
+| `Application Support/` | `settings.json`, `calibration.json`, `queue.json`, `running.json` (the run marker), `LUTs/`, `Looks/` |
 
 **Done when:** `AppTests` raise an `NSException` inside `ObjC.catching` and get a Swift error, a report round-trips through JSON, and a damaged settings file doesn’t stop the launch.
 
@@ -98,6 +98,7 @@ actor CaptureEngine: CameraControlling {
 
 1. `FormatCatalog` turns each physical camera into `LensCapabilities` and picks formats by the table in **iOS camera rules**. It also exports the full raw list for the report.
 2. `apply(_:layout:)` follows the 10 steps in *Configure the session*. With `layout == nil`, use the first entry that hasn’t failed on this iOS build. Order: Log 2 uses `singleStream`, then `movieFile`. RAW uses `rawDual`, then `movieFile`. Own Log uses only `rawDual`, and a take with `bakesLook` only `singleStream`: if that fails, hide the mode and say why. Remember failures in settings, keyed by mode and iOS build.
+   At the first `start()`, apply the video mode made of `defaultVideoSource` and `defaultFrameRate` from the settings, or the nearest one the 24 mm lens offers. No other package does this.
 3. `FrameTap`, one delegate object per output, runs on the media queue. It reads `FrameInfo` from the frame’s Exif attachment, falls back to the device’s values, sets the `FrameKind`, reads `FrameColour` from the frame’s color tags once per format description, and calls every consumer. Consumers ignore kinds they don’t use. Dropped frames go to a counter that the recorder reads.
 4. Audio frames go to the active recorder’s `consumeAudio`.
 5. `select(_:)`: 24 to 48 and 100 to 200 only change `videoZoomFactor`, also during a take. Another lens rebuilds the session, and is refused during a take. In open gate and RAW, 48 and 200 are refused.

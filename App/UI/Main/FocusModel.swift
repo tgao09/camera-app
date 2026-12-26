@@ -12,6 +12,11 @@ import Observation
 
     private(set) var box: Box?
 
+    /// A finger on the brightness slider keeps the box on the screen.
+    @ObservationIgnored var isHeld = false {
+        didSet { keepVisible() }
+    }
+
     @ObservationIgnored private let camera: CameraModel
     @ObservationIgnored private var hiding: Task<Void, Never>?
     @ObservationIgnored private var locking: Task<Void, Never>?
@@ -22,6 +27,7 @@ import Observation
     func tap(at place: CGPoint, camera point: UnitPoint2) {
         locking?.cancel()
         lockedPosition = nil
+        isHeld = false
         box = Box(place: place)
         camera.tapFocus(point)
         keepVisible()
@@ -55,7 +61,7 @@ import Observation
     /// Starts the 4 seconds again. A locked box stays.
     func keepVisible() {
         hiding?.cancel()
-        guard box?.isLocked == false else { return }
+        guard !isHeld, box?.isLocked == false else { return }
         hiding = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             if self?.box?.isLocked == false { self?.box = nil }
@@ -67,6 +73,7 @@ import Observation
         hiding?.cancel()
         locking?.cancel()
         lockedPosition = nil
+        isHeld = false
         box = nil
     }
 

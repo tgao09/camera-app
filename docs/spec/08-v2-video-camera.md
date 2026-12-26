@@ -57,7 +57,7 @@ As built:
 - Hold to lock: focus there once, then keep the lens position by hand. The dial, another lens or another mode clears the box.
 - The brightness slider runs from -3 to 3 stops in tenths. A double tap sets it to 0.
 - *Unsupported phone* is a failed camera that has no `capabilities` at all. Otherwise the card says *The camera stopped* and offers *Try again*. Too hot means thermal level critical or shutdown. Serious only shows a label.
-- The defaults in Settings apply when the app opens. The switch back from Photo returns to the last video mode.
+- The defaults in Settings apply when the app opens, which is WP-10’s part. The switch back from Photo returns to the last video mode.
 - Under a sheet, the volume buttons only stop a running take.
 
 9) **Basic preview:** while the snapshot’s layout is `movieFile`, show a small *Basic preview* label. Dim the look, zebra, false color and histogram buttons, and explain on tap that this recording path has no live frames.

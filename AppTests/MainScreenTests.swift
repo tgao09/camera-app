@@ -47,6 +47,7 @@ import UIKit
 @MainActor @Test func theRecordButtonSaysWhyItIsOff() async throws {
     let made = try await makeRunningModel()
     let model = made.model
+    defer { model.sceneChanged(to: .background) }
     #expect(model.screen.recordState == .ready)
     model.takes.blockedReason = "Preparing storage"
     #expect(model.screen.recordState == .blocked("Preparing storage"))
@@ -65,6 +66,7 @@ import UIKit
 
 @MainActor @Test func modeAndLensAreLockedDuringATake() async throws {
     let model = try await makeRunningModel().model
+    defer { model.sceneChanged(to: .background) }
     model.takes.status = .recording(seconds: 1, dropped: 0)
     model.screen.show(photo: true)
     #expect(model.banner.message?.text == "The mode can't change during a take.")
@@ -79,6 +81,7 @@ import UIKit
 
 @MainActor @Test func theSwitchGoesToPhotoAndBack() async throws {
     let model = try await makeRunningModel().model
+    defer { model.sceneChanged(to: .background) }
     let video = model.camera.snapshot.mode
     model.settings.defaultPhotoMode = .heif48
     model.screen.show(photo: true)
@@ -90,9 +93,10 @@ import UIKit
 @MainActor @Test func holdingLocksTheFocusUntilSomethingElseMovesIt() async throws {
     let made = try await makeRunningModel()
     let model = made.model, focus = model.screen.focus
+    defer { model.sceneChanged(to: .background) }
     focus.tap(at: CGPoint(x: 0.2, y: 0.3), camera: UnitPoint2(x: 0.8, y: 0.7))
     try await eventually { model.camera.snapshot.focus == .point(UnitPoint2(x: 0.8, y: 0.7)) }
-    #expect(focus.box == .init(place: CGPoint(x: 0.2, y: 0.3)))
+    #expect(focus.box == FocusModel.Box(place: CGPoint(x: 0.2, y: 0.3)))
 
     focus.hold(at: CGPoint(x: 0.5, y: 0.5), camera: UnitPoint2(x: 0.5, y: 0.5))
     try await eventually { focus.box?.isLocked == true && model.camera.snapshot.focus == .manual(0.7) }

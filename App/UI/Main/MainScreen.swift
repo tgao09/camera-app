@@ -37,7 +37,9 @@ struct MainScreen: View {
     }
 
     private func content(_ layout: MainLayout) -> some View {
-        let notice = CameraNotice(model.camera.snapshot)
+        var notice = CameraNotice(model.camera.snapshot)
+        // During a take the picture stays free, and a label says it instead.
+        if model.screen.isTakeRunning, notice == .tooHot(isCameraOff: false) { notice = nil }
         return ZStack {
             MainSlots.picture(model)
             MainSlots.overlays(model, picture: layout.picture).allowsHitTesting(false)
@@ -49,7 +51,8 @@ struct MainScreen: View {
                 bottom.placed(layout.dial, alignment: .bottom)
             }
             drawer(layout)
-            BannerView(banner: model.banner).placed(layout.banner)
+            BannerView(banner: model.banner)
+                .placed(model.screen.isDrawerOpen ? layout.banner(besideDrawer: Drawer.width + 12) : layout.banner)
         }
         .animation(.snappy(duration: 0.25), value: model.screen.isDrawerOpen)
         .animation(.easeOut(duration: 0.2), value: model.banner.message)

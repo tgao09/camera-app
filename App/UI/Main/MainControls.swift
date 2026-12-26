@@ -154,7 +154,10 @@ struct RecordButton: View {
         .opacity(isBlocked(state) ? 0.35 : 1)
         .allowsHitTesting(state != .busy)
         .accessibilityLabel(label(for: state))
-        .sensoryFeedback(trigger: isCapturing) { _, isCapturing in isCapturing ? .start : .stop }
+        // The feedbacks called `.start` and `.stop` only play on a watch.
+        .sensoryFeedback(trigger: isCapturing) { _, isCapturing in
+            isCapturing ? .impact(weight: .heavy) : .impact(weight: .medium)
+        }
     }
 
     private var isCapturing: Bool { if case .recording = model.takes.status { true } else { false } }

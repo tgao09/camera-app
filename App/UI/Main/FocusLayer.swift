@@ -103,6 +103,8 @@ private struct BrightnessSlider: View {
     /// The value when the finger came down. nil = no finger.
     @State private var start: Double?
     @State private var sent = 0.0
+    /// Goes back to false when the system cancels the drag, too.
+    @GestureState private var isDragging = false
 
     private var bias: Double { start == nil ? model.camera.snapshot.exposure.biasEV : sent }
 
@@ -128,6 +130,10 @@ private struct BrightnessSlider: View {
             .gesture(drag(travel: travel))
             .simultaneousGesture(TapGesture(count: 2).onEnded { set(0) })
         }
+        .onChange(of: isDragging) { _, isDragging in
+            model.screen.focus.isHeld = isDragging
+            if !isDragging { start = nil }
+        }
         .accessibilityElement()
         .accessibilityLabel("Brightness")
         .accessibilityValue("\(bias.formatted(.number.precision(.fractionLength(1)))) stops")
@@ -150,7 +156,7 @@ private struct BrightnessSlider: View {
                 let stops = -Double(value.translation.height) / travel * (Self.range.upperBound - Self.range.lowerBound)
                 set((start ?? 0) + stops)
             }
-            .onEnded { _ in start = nil }
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
     }
 
     private func set(_ value: Double) {

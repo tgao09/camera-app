@@ -31,7 +31,9 @@ import Observation
     @ObservationIgnored private let banner: BannerModel
     /// The mode to go back to from Photo.
     @ObservationIgnored private var lastVideoMode: VideoMode?
-    @ObservationIgnored private var isStarting = false
+    /// Between a press and the first change of `takes.status`. Two flags, so a slow start can't block a stop.
+    private var isStarting = false
+    @ObservationIgnored private var isStopping = false
 
     init(camera: CameraModel, takes: TakesModel, photo: PhotoModel, settings: SettingsModel, banner: BannerModel) {
         self.camera = camera
@@ -50,7 +52,7 @@ import Observation
     var isTakeRunning: Bool {
         switch takes.status {
         case .arming, .recording, .finishing: true
-        case .idle, .failed: false
+        case .idle, .failed: isStarting
         }
     }
 
@@ -76,7 +78,13 @@ import Observation
         case .blocked(let reason):
             banner.show(reason)
         case .recording:
-            Task { await takes.toggleRecording() }
+            // A second quick press on stop must not start the next take.
+            guard !isStopping else { return }
+            isStopping = true
+            Task {
+                await takes.toggleRecording()
+                isStopping = false
+            }
         case .ready where isPhoto:
             Task { await photo.capture() }
         case .ready:

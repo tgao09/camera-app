@@ -16,7 +16,10 @@ import UIKit
     func show(_ text: String, staysUntilTapped: Bool = false) {
         message = Message(text: text, staysUntilTapped: staysUntilTapped)
     }
-    func show(_ error: any Error) { show(error.localizedDescription) }
+    func show(_ error: any Error) {
+        Log.error(.app, "shown to the person", ["error": "\(error)"])
+        show(error.localizedDescription)
+    }
     func dismiss() { message = nil }
 }
 
@@ -34,6 +37,7 @@ import UIKit
     let scopes: ScopesModel
     let finish: FinishModel
     let screen: MainScreenModel
+    let report: ReportModel
 
     /// Consumers that only listen for a while, such as a calibration run or the test bench.
     @ObservationIgnored private var guests: [any FrameConsumer] = []
@@ -45,16 +49,20 @@ import UIKit
         self.environment = environment
         let banner = BannerModel()
         self.banner = banner
-        settings = SettingsModel()
+        settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel()
         takes = TakesModel()
         looks = LooksModel()
-        calibration = CalibrationModel()
+        let calibration = CalibrationModel()
+        self.calibration = calibration
         photo = PhotoModel()
         scopes = ScopesModel()
         finish = FinishModel()
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
+        report = ReportModel(environment: environment, calibration: calibration)
+        report.appLaunched()
+        if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         connectConsumers()
         followPreviewSettings()
@@ -65,8 +73,12 @@ import UIKit
     /// `.inactive` is ignored on purpose: Control Center and notifications cause it.
     func sceneChanged(to phase: ScenePhase) {
         switch phase {
-        case .active: setCamera(running: true)
-        case .background: setCamera(running: false)
+        case .active:
+            report.appBecameActive()
+            setCamera(running: true)
+        case .background:
+            setCamera(running: false)
+            report.appWentToBackground()
         default: break
         }
     }

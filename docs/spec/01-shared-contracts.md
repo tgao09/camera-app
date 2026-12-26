@@ -454,6 +454,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `finish` | `Finish/FinishModel.swift` | WP-41 | The queue of finished copies and its progress |
 | `screen` | `UI/Main/MainScreenModel.swift` | WP-21 | What is open, the record button, the focus box |
 | `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
+| `report` | `Diagnostics/ReportModel.swift` | WP-03 | The offer after a crash, and the report file |
 
 WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
 
@@ -476,6 +477,16 @@ Three helpers are shared by everyone:
 
 `AppInfo` holds the version, the build number and the commit of the build, for the report.
 
+WP-03 added what every later package uses for failures, files and settings:
+
+- `Log.info`, `.warning`, `.error(_ category:, _ message:, _ values:)`, from any queue: `Log.error(.camera, "format refused", ["cost": 1.2])`. `banner.show(error)` logs by itself.
+- `try ObjC.catching("name of the call") { … }` returns what the call returns, or throws `ObjCError`. It logs by itself.
+- `AppFolders`: one throwing function per folder and file, which creates the folder if needed. Use `environment.folders`, so tests get temporary ones. `AppFolders.day(_:)` makes the `2026-12-26` names.
+- `SettingsStore` (`environment.settings`): `value`, `stream()` and `update { }` from any queue. `CaptureEngine` and the recorders get this one. Screens use `model.settings`, which has the same values by name. To add a setting, add a `var` with a default to `AppSettings`. Older files keep loading.
+- `AppSettings.remember(_:for:iosBuild:works:)` and `layouts(for:iosBuild:thatWork:)` keep the result of each capture layout. `bytesPerSecond` is keyed by `VideoMode.settingsKey`.
+- `model.report.store.set(.checks, results)` puts a part into the report. `SendReportButton(report: model.report)` makes the file and opens the share sheet.
+- `DeviceInfo.iosBuild`, `.model` and `.freeBytes()`.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
@@ -485,6 +496,8 @@ WP-01 writes both files. Who changes which line is in the *Plugging in* table of
 ```swift
 // App/AppEnvironment.swift
 struct AppEnvironment: Sendable {
+    var folders: AppFolders
+    var settings: SettingsStore
     var camera: any CameraControlling
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
@@ -495,7 +508,8 @@ struct AppEnvironment: Sendable {
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
-    @MainActor static func fake() -> AppEnvironment
+    /// Without `folders` it starts empty in a temporary place, so tests never see each other's settings.
+    @MainActor static func fake(folders: AppFolders = .temporary()) -> AppEnvironment
 }
 
 // App/UI/Main/MainSlots.swift: every place on the main screen that another package fills.

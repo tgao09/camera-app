@@ -48,6 +48,8 @@ private func layouts() -> [MainLayout] {
         }
         #expect(layout.lensRail.height / 5 >= 44)
         #expect(layout.dial.width >= 440)
+        #expect(layout.blockedReason.height >= 100)     // two lines and a button
+        #expect(layout.banner(besideDrawer: 312).width >= 200)
     }
 }
 

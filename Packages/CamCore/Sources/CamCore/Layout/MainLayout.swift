@@ -47,7 +47,7 @@ public struct MainLayout: Equatable, Sendable {
         // Three buttons stand above the record button, so a low screen gets smaller gaps and not smaller buttons.
         let gap = min(8, max(0, (safe.height / 2 - Self.recordSize / 2 - 3 * Self.touch) / 3))
 
-        info = CGRect(x: safe.minX, y: safe.minY, width: 150, height: 62)
+        info = CGRect(x: safe.minX, y: safe.minY, width: 160, height: 62)
         let railHeight = Self.touch * Double(FocalStop.allCases.count)
         lensRail = CGRect(x: safe.minX, y: max(safe.midY - railHeight / 2, info.maxY + gap),
                           width: Self.touch, height: railHeight)
@@ -73,10 +73,14 @@ public struct MainLayout: Equatable, Sendable {
         banner = centred(from: info.maxX + wideGap, to: columnX - wideGap, y: safe.minY, height: Self.touch)
         status = centred(from: info.maxX + wideGap, to: columnX - wideGap, y: banner.maxY + gap, height: 28)
         dial = centred(from: lensRail.maxX + wideGap, to: columnX - wideGap, y: safe.maxY - 140, height: 140)
-        let reasonHeight = min(92, 2 * (dial.minY - gap - record.midY))
-        blockedReason = CGRect(x: columnX - wideGap - 220, y: record.midY - reasonHeight / 2,
-                               width: 220, height: reasonHeight)
+        blockedReason = CGRect(x: columnX - wideGap - 220, y: status.maxY + gap,
+                               width: 220, height: dial.minY - status.maxY - 2 * gap)
         card = CGRect(x: size.width / 2 - 170, y: status.maxY + gap, width: 340, height: 190)
+    }
+
+    /// The banner while the drawer is open: in the space that is left.
+    public func banner(besideDrawer width: Double) -> CGRect {
+        CGRect(x: info.maxX + 12, y: banner.minY, width: safe.maxX - width - 24 - info.maxX, height: banner.height)
     }
 
     /// True when the control sits on the picture and needs something dark behind it.
