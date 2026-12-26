@@ -62,6 +62,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     private var spareLookTexture: (any MTLTexture)?     // the same one, kept while frames have no look
     private var frameIndex = 0
     private var hasReportedSetup = false
+    private var hasReportedFrame = false
 
     init(keepsNewestFrame: Bool = PreviewRenderer.isRunningTests) {
         self.keepsNewestFrame = keepsNewestFrame
@@ -170,18 +171,24 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         }
         guard let (job, surface) = next else { return }
 
-        guard case .ready(let commandBuffer, let textures) = encodeLook(job, area: surface.area),
-              let drawable = surface.layer.nextDrawable(),
-              encodePicture(job, textures: textures, area: surface.area, target: drawable.texture,
-                            commandBuffer: commandBuffer) else {
+        guard case .ready(let commandBuffer, let textures) = encodeLook(job, area: surface.area) else {
             finish(gpuMilliseconds: nil)
             return
         }
-        commandBuffer.present(drawable)
-        commandBuffer.addCompletedHandler { [weak self] done in
+        // From here on the buffer is always committed, even with nothing to show. The look renderer may count its
+        // frames with a completion handler, and would wait forever for one that never comes.
+        var isShown = false
+        if let drawable = surface.layer.nextDrawable(),
+           encodePicture(job, textures: textures, area: surface.area, target: drawable.texture,
+                         commandBuffer: commandBuffer) {
+            commandBuffer.present(drawable)
+            isShown = true
+        }
+        commandBuffer.addCompletedHandler { [weak self, isShown] done in
             withExtendedLifetime(textures) {}
             if let error = done.error { Log.error(.preview, "Preview frame failed", ["error": error.localizedDescription]) }
-            self?.finish(gpuMilliseconds: done.error == nil ? (done.gpuEndTime - done.gpuStartTime) * 1000 : nil)
+            let isDrawn = isShown && done.error == nil
+            self?.finish(gpuMilliseconds: isDrawn ? (done.gpuEndTime - done.gpuStartTime) * 1000 : nil)
         }
         commandBuffer.commit()
     }
@@ -193,7 +200,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         case .film: filmLooks
         case nil: nil
         }
-        return Job(frame: frame, clipISO: clipISO, settings: settings, renderer: renderer, isHot: isHot)
+        return Job(frame: frame.withDepthOfItsBuffer(), clipISO: clipISO, settings: settings, renderer: renderer, isHot: isHot)
     }
 
     /// `gpuMilliseconds` nil: the frame never reached the screen.
@@ -216,8 +223,18 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     /// Makes the command buffer and draws the look into it, if there is one. Afterwards `lookTexture` holds the look.
     private func encodeLook(_ job: Job, area: PreviewArea) -> Encoded {
         if cache == nil { cache = PreviewTextures.makeCache() }
-        guard let cache, let textures = PreviewTextures(job.frame, cache: cache),
-              let commandBuffer = GPU.previewQueue.makeCommandBuffer() else { return .failed }
+        guard let cache, let textures = PreviewTextures(job.frame, cache: cache) else {
+            if !hasReportedFrame {
+                hasReportedFrame = true
+                let buffer = job.frame.pixelBuffer
+                Log.error(.preview, "Frame can't become a texture",
+                          ["pixelFormat": String(CVPixelBufferGetPixelFormatType(buffer), radix: 16),
+                           "planes": CVPixelBufferGetPlaneCount(buffer), "bitDepth": job.frame.colour.bitDepth])
+                report("The camera sends a picture that the preview can't show.")
+            }
+            return .failed
+        }
+        guard let commandBuffer = GPU.previewQueue.makeCommandBuffer() else { return .failed }
         frameIndex += 1
         if frameIndex.isMultiple(of: 60) { CVMetalTextureCacheFlush(cache, 0) }
         guard let look = job.settings.look, let renderer = job.renderer else {
@@ -346,13 +363,12 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
         guard let target = GPU.device.makeTexture(descriptor: descriptor),
-              case .ready(let commandBuffer, let textures) = encodeLook(job, area: area),
-              encodePicture(job, textures: textures, area: area, target: target, commandBuffer: commandBuffer)
-        else { return nil }
+              case .ready(let commandBuffer, let textures) = encodeLook(job, area: area) else { return nil }
+        let isDrawn = encodePicture(job, textures: textures, area: area, target: target, commandBuffer: commandBuffer)
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         withExtendedLifetime(textures) {}
-        return commandBuffer.error == nil ? target : nil
+        return isDrawn && commandBuffer.error == nil ? target : nil
     }
 
     /// The newest frame as an image, for the screenshots in tests.

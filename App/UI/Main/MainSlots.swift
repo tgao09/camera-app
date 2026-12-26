@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor enum MainSlots {
     /// Fills the whole screen behind everything. Reports where the picture is in `model.screen.pictureRect`.
     @ViewBuilder static func picture(_ model: AppModel) -> some View {
-        CameraView(model: model) { model.screen.pictureRect = $0 }.ignoresSafeArea()
+        CameraView(model: model) { model.screen.pictureRect = $0 }
     }
     /// Bottom centre, up to 140 points high, aligned to the bottom.
     @ViewBuilder static func dial(_ model: AppModel) -> some View { EmptyView() }

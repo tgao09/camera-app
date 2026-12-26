@@ -77,8 +77,8 @@ private func fakeFrame(iso: Double = 100) async throws -> CameraFrame {
 
 /// A frame of one color, 16 x 16.
 private func plainFrame(_ pixel: FakePattern.Pixel, colour: FrameColour, kind: FrameKind = .photoPreview,
-                        seconds: Double = 0) throws -> CameraFrame {
-    let is8Bit = colour.bitDepth == 8
+                        depth: Int? = nil) throws -> CameraFrame {
+    let is8Bit = (depth ?? colour.bitDepth) == 8
     let format = is8Bit ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
     let attributes: [CFString: Any] = [kCVPixelBufferMetalCompatibilityKey: true,
                                        kCVPixelBufferIOSurfacePropertiesKey: [String: String]()]
@@ -113,7 +113,7 @@ private func plainFrame(_ pixel: FakePattern.Pixel, colour: FrameColour, kind: F
                                              formatDescription: description, sampleTiming: &timing,
                                              sampleBufferOut: &sample)
     guard let sample else { throw Missing(what: "sample buffer") }
-    let info = FrameInfo(ptsSeconds: seconds, lens: .wide24, iso: 100, shutterSeconds: 0.02, aperture: 1.48,
+    let info = FrameInfo(ptsSeconds: 0, lens: .wide24, iso: 100, shutterSeconds: 0.02, aperture: 1.48,
                          infoIsFromFrame: true)
     return CameraFrame(sampleBuffer: sample, pixelBuffer: buffer, kind: kind, colour: colour, info: info)
 }
@@ -152,6 +152,16 @@ private func render(_ frame: CameraFrame, _ settings: PreviewSettings, area: Pre
             #expect(picture.at(8, 8).isNear(expected), "\(colour) \(pixel): \(picture.at(8, 8)), expected \(expected)")
         }
     }
+}
+
+/// The tags of a frame may be missing, but its buffer still says how deep it is.
+@Test func anUntaggedDeepFrameIsReadAsTenBits() throws {
+    let area = PreviewArea(size: CGSize(width: 16, height: 16), scale: 1)
+    let pixel = FakePattern.Pixel(y: 480, cb: 480, cr: 560)
+    let picture = try render(plainFrame(pixel, colour: .untagged, depth: 10), PreviewSettings(), area: area)
+    var deep = FrameColour.untagged
+    deep.bitDepth = 10
+    #expect(picture.at(8, 8).isNear(normalView(deep, pixel)))
 }
 
 @Test func everyCurveMatchesLinearRec2020() throws {

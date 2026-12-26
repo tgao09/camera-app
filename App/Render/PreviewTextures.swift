@@ -39,3 +39,19 @@ struct PreviewTextures: @unchecked Sendable {
         return cache
     }
 }
+
+extension CameraFrame {
+    /// The buffer knows its depth for sure, tags may not. `FrameColour.untagged` says 8 bits, even for a 10-bit buffer.
+    func withDepthOfItsBuffer() -> CameraFrame {
+        let depth = switch CVPixelBufferGetPixelFormatType(pixelBuffer) {
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+             kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
+             kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_444YpCbCr8BiPlanarFullRange: 8
+        default: 10
+        }
+        guard depth != colour.bitDepth else { return self }
+        var corrected = colour
+        corrected.bitDepth = depth
+        return CameraFrame(sampleBuffer: sampleBuffer, pixelBuffer: pixelBuffer, kind: kind, colour: corrected, info: info)
+    }
+}
