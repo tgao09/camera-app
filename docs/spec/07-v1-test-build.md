@@ -69,7 +69,7 @@ The first build isn’t a camera to shoot with. It proves the repository, the cl
 3. `AppFolders`: creates and returns the folders below. All paths go through it.
 4. `ReportStore`: collects named sections as Codable values and exports one `.json` file in the format of **Tests and report file**, through a share sheet and into `Documents/Reports/`.
 5. `SettingsModel`: a Codable struct saved to Application Support on change, with a `version`. An unreadable file is renamed to `settings-broken.json` and replaced with defaults.
-6. A run marker file is written at launch and removed on a clean stop. If it exists at launch, log `previousRunCrashed` and offer the report.
+6. A run marker file is written at launch and removed on a clean stop. Going to the background counts as a clean stop, because iOS ends apps there without a word, and coming back writes the file again. If it exists at launch, log `previousRunCrashed` and offer the report.
 
 | Folder | Content |
 | --- | --- |
@@ -77,7 +77,7 @@ The first build isn’t a camera to shoot with. It proves the repository, the cl
 | `Documents/Photos/2026-12-26/` | RAW files, finished photos |
 | `Documents/LUTs/` | `.cube` files that tony drops in from Windows |
 | `Documents/Reports/` | Logs and reports |
-| `Application Support/` | `settings.json`, `calibration.json`, `queue.json`, imported LUTs |
+| `Application Support/` | `settings.json`, `calibration.json`, `queue.json`, `running.json` (the run marker), `LUTs/`, `Looks/` |
 
 **Done when:** `AppTests` raise an `NSException` inside `ObjC.catching` and get a Swift error, a report round-trips through JSON, and a damaged settings file doesn’t stop the launch.
 
