@@ -188,7 +188,8 @@ extension BenchContext {
         bench.note(name("skipped"), skipped)
         bench.note(name("drawnPerSecond"), drawnPerSecond)
         if let worstSecond { bench.note(name("drawnWorstSecond"), worstSecond) }
+        guard let slowest = milliseconds.max() else { return }
         bench.note(name("gpuMedianMs"), BayerBenchmarkResult.percentile(0.5, of: milliseconds))
-        bench.note(name("gpuWorstMs"), milliseconds.max() ?? 0)
+        bench.note(name("gpuWorstMs"), slowest)
     }
 }
