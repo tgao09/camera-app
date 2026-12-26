@@ -133,3 +133,11 @@ private struct Run {
     run.governor.refuse(backTo: .full, now: run.now)
     #expect(run.governor.step == .full)
 }
+
+@Test func aPhotoGlowsAndGrainsLikeThePreview() {
+    #expect(LiveLookMath.photoGrain(scale: 1) == 1 && LiveLookMath.photoGrain(scale: 4) == 1.7)
+    // Never larger than for the preview, and never empty.
+    for (width, height, wanted) in [(8064, 6048, (960, 720)), (4032, 3024, (960, 720)), (256, 144, (128, 72)), (1, 1, (1, 1))] {
+        #expect(LiveLookMath.photoGlowSize(width: width, height: height) == wanted)
+    }
+}

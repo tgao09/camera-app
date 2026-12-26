@@ -595,7 +595,16 @@ WP-40 put one `LiveLookPipeline` in both look places:
 - `model.lookConditions` tells it the phone’s heat, the focal length for the vignette, and `AppSettings.usesFilmEngineLive`. With that setting off, film looks use their LUTs in the preview. Bench check 14 sets it.
 - `step` says how far the look is simplified right now.
 - A finished copy makes its own: `LiveLookPipeline(cube: CubeRenderer(…), film: FilmEngine.makeRenderer(.finish), quality: .finish)`. Call `update(LiveLookConditions(focalLength35: …))` with the take’s `stop`, or the vignette is that of 24 mm. It never simplifies. Its `output` needs the usages `.renderTarget` and `.shaderWrite`.
-- `renderStill` passes a photo on to the engine or to `CubeRenderer`. The `effects` of a LUT look aren’t applied to photos yet: WP-42.
+- `renderStill` passes a photo on to the engine or to `CubeRenderer`.
+
+WP-42 added the sliders and the saved looks:
+
+- `looks`, `videoLook`, `photoLook` and `active` always have the moved sliders in them. Pass such a look on as it is, to a take, a photo or a job.
+- Sliders: `move(_:to:)` while a finger drags, `endMove()` when it lifts, `reset(_:)`, `resetAll()`, `value(of:)`, `isChanged(_:)`. `LookSlider` in `CamCore/Looks` has names, ranges and steps, and `look[.grain]` reads or sets one. Moved sliders are kept in `AppSettings.lookChanges` by look ID, for video and photo together.
+- `saved` holds the looks tony saved, with IDs that start with `mine.`. `saveAsNew(_:name:)`, `saveChanges(of:)`, `rename(_:to:)` and `delete(_:)` change them. The last two also take the look of an imported LUT.
+- While `isComparing`, the live picture is the normal view. `prompt` opens the questions of the editor.
+- `CubeRenderer.renderStill` applies `effects` to photos. The version with `focalLength35:` gives the vignette of that lens, the one of `LookRendering` that of 24 mm.
+- `LookChip(name:isActive:isChanged:action:)` is one look in a strip.
 
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 

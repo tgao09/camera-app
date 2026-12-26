@@ -87,7 +87,7 @@ As built:
 - The finished file is `P0001_1530_24mm_LOOK-portrait400-print83.heic`, or `.jpg`. The normal view is `LOOK-normal`. A photo has one finished file: a new look replaces it. One that tony deletes in the Files app isn’t made again.
 - Memory: the photo, a strip and the picture, plus 480 MB for iOS and the engine. That is 1.2 GB for 48 megapixels and 0.7 GB for 12. Half the width and height of 48 megapixels needs 0.7 GB. A photo that got less than its full size gets another try whenever the app comes back to the front.
 - `Application Support/developing.json` counts photos in whose middle the app was ended. After one such end the photo is made at half size first, after two it is left alone until tony picks a look for it. An end in the background doesn’t count.
-- If the engine fails, the look’s baked LUT makes the photo, and the log says so.
+- If the engine fails, the look’s baked LUT makes the photo, with the app’s own grain, halation and mist, and the log says so.
 - The RAW decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one’s own.
 - For bench check 13: `DevelopRAW.card(in:mode:)` measures a grey card in the middle of a RAW file, and `stops(to:)` compares two. Put the difference in `DevelopRAW.offsetEV`. `brightest` must be well above 1.0 with a lamp in the picture. If it stops at 1.0, iOS cuts off the highlights, and `extendedDynamicRangeAmount` has to go up to 1 or 2.
 
@@ -118,7 +118,6 @@ As built:
 - The noise is made once in the app with `LiveLookMath.blueNoise`, by taking coarse blotches out of random numbers. One value covers one pixel up to about 2,880 pixels of width and two in a 4K copy. The same `frameIndex` always gives the same grain.
 - LUT looks carry their sliders in `Look.effects`. A film look that uses its LUT keeps its exposure and vignette too, so the picture doesn’t jump.
 - `LookGovernor` in `CamCore` decides the steps, and skips those that change nothing for the look. Slow means an average above 14 ms over at least 24 and at most 60 frames, measured anew after each step. Hot phones get 20 seconds between two steps. Steps return one at a time, each after 60 calm seconds. If a return fails within a minute, the wait doubles, up to 16 minutes, so the look doesn’t flicker back and forth.
-- Photos ignore the `effects` of a LUT look. WP-42 adds that.
 - The shaders ran on Linux as C++ to get the stored results. *Verify on phone:* the time per frame with mist on, and whether 14 ms is the right limit while the GPU runs at a low clock.
 
 ## WP-41 Finished copies
@@ -151,6 +150,18 @@ As built:
 5. *Compare*: press and hold on the picture shows the normal view.
 
 **Done when:** screenshots show the strip and the editor. `AppTests` cover saving, resetting and reloading.
+
+As built:
+
+- The editor takes the place of the dial: name and buttons, one chip per slider, and one wide slider for the chip that is picked. It opens with the slider button of the strip or by swiping up on a look. The value moves by as much as the finger does, so it never jumps when a finger lands.
+- Steps are a tenth of a stop, or a hundredth. LUTs have no print light and no push or pull. They get *Strength* instead, which mixes them with the normal view.
+- Moved sliders belong to the look, count for video and photo, and survive a relaunch until they are saved or reset. `LooksModel` keeps them apart from the look, so a built-in look never changes itself. *Save as new* puts the old look back to how it was. A look tony saved can also take the changes with *Save changes*.
+- Saved looks stand between the app’s looks and the LUTs, by name. The ID in the file name comes from the first name and stays when the look is renamed. A file that can’t be read stays where it is, and the app says so.
+- An imported LUT that a saved look uses can’t be deleted before that look. A new answer to what a LUT expects also counts for the saved looks made from it.
+- Comparing works while the strip or the editor is open and a look is active. Otherwise a hold locks the focus.
+- Photos get mist, halation, vignette, exposure and grain of a LUT look in one pass per strip, `liveLookPhoto`. The glow comes from small pictures of the whole photo, at most 960 wide, so the strips fit together and a photo glows as wide as in the preview. Grain spreads over several pixels of a large photo. The noise between them is blended, which takes contrast away, so the amplitude is 1.7 times higher there.
+- The shaders ran on Linux as C++: a photo of 256 x 144 gives exactly the live picture, and strips give exactly the whole photo.
+- *Verify on phone:* the feel of the slider and of the hold, push and pull without stutter, grain and halation of a LUT on a 48 MP photo beside the preview, and the time and memory for it.
 
 ## WP-43 Scopes and grid
 

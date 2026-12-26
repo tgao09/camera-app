@@ -65,7 +65,7 @@ As built:
 
 - The places are rectangles in `CamCore/Layout/MainLayout.swift`, and a Linux test proves that nothing overlaps. On an 18 Pro the side bars of a 16:9 picture are taken by the Dynamic Island, so there the controls sit on capsules over the picture. Beside a 4:3 picture they fit into the bars.
 - The looks strip and the look editor open in place of the dial, so the picture stays visible. Modes, library and settings are sheets.
-- Hold to lock: focus there once, then keep the lens position by hand. The dial, another lens or another mode clears the box.
+- Hold to lock: focus there once, then keep the lens position by hand. While the looks are open and one is active, a hold shows the picture without it instead (WP-42). The dial, another lens or another mode clears the box.
 - The brightness slider runs from -3 to 3 stops in tenths. A double tap sets it to 0.
 - *Unsupported phone* is a failed camera that has no `capabilities` at all. Otherwise the card says *The camera stopped* and offers *Try again*. Too hot means thermal level critical or shutdown. Serious only shows a label.
 - The defaults in Settings apply when the app opens, which is WP-10’s part. The switch back from Photo returns to the last video mode.

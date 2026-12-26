@@ -93,4 +93,4 @@ If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview
 2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
 3. Red changes fastest, and the header is `TITLE "<look id>"`.
 
-`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.
+`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. It finds the LUT by film and print, so a saved look has one too. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.
