@@ -58,7 +58,7 @@ import UIKit
         let calibration = CalibrationModel()
         self.calibration = calibration
         photo = PhotoModel()
-        scopes = ScopesModel()
+        scopes = ScopesModel(settings: settings)
         finish = FinishModel()
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
         report = ReportModel(environment: environment, calibration: calibration)

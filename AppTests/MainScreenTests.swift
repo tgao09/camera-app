@@ -164,8 +164,20 @@ import UIKit
     try await screenshot(model, "drawer")
     model.screen.isDrawerOpen = false
 
+    model.scopes.showsHistogram = true
+    model.scopes.showsGrid = true
+    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, homeSideLeft: false)
+    try await screenshot(model, "scopes")
+    model.scopes.showsFalseColour = true
+    model.scopes.level.show(gravityX: -1, y: 0, z: 0, homeSideLeft: false)
+    try await screenshot(model, "scopes-false-color")
+
     model.screen.show(photo: true)
     try await eventually { model.screen.isPhoto }
+    try await screenshot(model, "photo-scopes")
+    model.scopes.showsHistogram = false
+    model.scopes.showsGrid = false
+    model.scopes.showsFalseColour = false
     try await screenshot(model, "photo")
     model.screen.show(photo: false)
     try await eventually { !model.screen.isPhoto }

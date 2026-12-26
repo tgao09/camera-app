@@ -160,7 +160,7 @@ Each package owns its files, so packages in the same wave can run at the same ti
 | WP-40 | Film look live on video | 22, 30 | `App/Render/LiveLook*` |
 | WP-41 | Finishing queue | 25, 30, 40 | `App/Finish/` |
 | WP-42 | Look library, sliders, LUTs on photos | 22, 32 | `App/UI/LookEditor/`, `App/Resources/looks.json` |
-| WP-43 | Histogram, false color, grid | 12, 21 | `App/Render/Scopes*`, `Shaders/Scopes*`, `App/UI/Scopes/` |
+| WP-43 | Histogram, false color, grid | 12, 21 | `App/Render/Scopes*`, `Shaders/Scopes*`, `App/UI/Scopes/`, `CamCore/Scopes/` |
 | WP-50 | Own Log, full-size open gate | 13, 14, 25 | `App/Record/OwnLog*` |
 | WP-51 | Baked-in looks | 40, 50 | `App/Record/BakedLook*` |
 | WP-52 | External SSD, 4K 60 to 120 | 25 | `App/Store/External*` |

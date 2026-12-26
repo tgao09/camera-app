@@ -464,7 +464,7 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 - `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
 - `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `DialModel`: `owner`, `tap(_:)`, `toggleAuto(_:)`, `note`, and `isCoveredBySystem`, which WP-26 sets while the Camera Control overlay is on screen.
-- `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
+- `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`. WP-43 added `showsHistogram`, `showsGrid`, `histogram` (the newest `HistogramReading`, about 12 a second while it is on) and `level`. False color, histogram and grid are kept in `AppSettings`.
 
 Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for modes) or `DrawerToggle` (with `usesLiveFrames` for zebras, false color and the histogram, which dims it in the basic preview). Any other button that needs live frames gets `.needsLiveFrames(model)`.
 
@@ -487,6 +487,20 @@ WP-03 added what every later package uses for failures, files and settings:
 - `AppSettings.remember(_:for:iosBuild:works:)` and `layouts(for:iosBuild:thatWork:)` keep the result of each capture layout. `bytesPerSecond` is keyed by `VideoMode.settingsKey`.
 - `model.report.store.set(.checks, results)` puts a part into the report. `SendReportButton(report: model.report)` makes the file and opens the share sheet.
 - `DeviceInfo.iosBuild`, `.model` and `.freeBytes()`.
+
+WP-11 added the real recorders. What their callers rely on:
+
+- `Recorders.factory(settings:storage:)` in `App/Record/RecorderFactory.swift` is the real `RecorderFactory`. It returns a new recorder for every take.
+- `start` returns when the recorder is armed. Frames and sound that arrive before that are ignored.
+- When a take breaks, the status becomes `.failed(text)` and stays that way. The file is only closed by `stop(reason:)`, so call it then too. Its result has `endReason` `error: …`. Without an error, `endReason` is the reason that was passed in.
+- Keep sending sound until `stop` has returned. The recorder takes it for up to 0.3 seconds, and no more frames.
+- `SampleRecorder` writes `rotationDegrees` as the track transform. For `MovieFileRecorder` the engine sets the angle on the movie output’s video connection before `start`, except for RAW, which stays at 0.
+- A take without a single frame returns 0 frames, `error: no frames`, and leaves no file.
+- `droppedFrames` counts the holes between time stamps plus the frames the writer wasn’t ready for. `MovieFileRecorder` only knows it once the file is closed.
+- `ProStorage.state` is `.busy` with 0 bytes until its first reading, a moment after launch. A new kind of recorder calls `takeStarted()` and `takeEnded()` on it, which turns the reading once a second on and off.
+- ProRes without Pro Video Storage is refused inside the phone, and allowed on a drive (WP-52).
+- A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
+- The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
 
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
@@ -520,7 +534,7 @@ struct AppEnvironment: Sendable {
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
-    @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
+    @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View { EmptyView() }   // over `layout.picture`
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }   // strip above the shutter

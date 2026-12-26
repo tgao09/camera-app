@@ -47,7 +47,7 @@ struct MainScreen: View {
         if model.screen.isTakeRunning, notice == .tooHot(isCameraOff: false) { notice = nil }
         return ZStack {
             MainSlots.picture(model)
-            MainSlots.overlays(model, picture: layout.picture).allowsHitTesting(false)
+            MainSlots.overlays(model, layout: layout).allowsHitTesting(false)
             FocusLayer(model: model, layout: layout)
             controls(layout)
             if let notice {

@@ -25,18 +25,18 @@ struct AppEnvironment: Sendable {
     @MainActor static func live() -> AppEnvironment {
         let folders = AppFolders.standard
         let settings = SettingsStore(folders: folders)
-        let storage = FakeProStorage()
-        let recorderFactory: RecorderFactory = { _, _ in FakeRecorder(storage: storage) }
+        let storage = ProStorage()
+        let recorderFactory = Recorders.factory(settings: settings, storage: storage)
         return AppEnvironment(
             folders: folders,
             settings: settings,
-            camera: FakeCamera(recorderFactory: recorderFactory),
+            camera: FakeCamera(),       // with its own fake recorder: it has no writer settings for a real one
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
             cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
             filmLooks: nil,
-            fakeParts: ["camera", "recorder", "Pro Video Storage"])
+            fakeParts: ["camera"])
     }
 
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
