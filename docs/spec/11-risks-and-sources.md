@@ -25,8 +25,7 @@ No camera code from this project has run on tony’s phone yet. This tab lists w
 | --- | --- |
 | iOS code can’t be type-checked on Linux, so the first Mac builds show many errors at once | Build at the end of a wave, fix the whole list, then build again |
 | Mac minutes run out | The tally in `docs/mac-minutes.md`. Stop at 170 minutes and tell the coordinator, because more costs money and that is tony’s decision |
-| The film engine doesn’t build for iOS, or 4:2:2 color comes out wrong | The RGBA input path, then the baked LUTs. WP-30 has the limits |
-| `spectral_film_lut`, the generator for baked LUTs, changes or fails to install | The version is pinned. Without it, ship *Neutral 709* and let tony import LUTs |
+| The film engine is too slow on the phone, or its colors come out wrong there | The baked LUTs, which are in the app. Bench 14 decides |
 | Sideloadly or free signing changes | TestFlight with the $99 account. The code doesn’t change |
 | An iOS update changes behavior | Layouts and calibration remember the iOS build and get tested again after an update |
 | A take is lost | Fragments every few seconds, a sidecar from the first frame, recovery at launch, and no automatic deletion |

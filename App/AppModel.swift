@@ -54,7 +54,7 @@ import UIKit
         dial = DialModel(camera: camera)
         takes = TakesModel()
         looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
-                           settings: settings, camera: camera, banner: banner, showsFilm: environment.filmLooks != nil)
+                           settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel()
         self.calibration = calibration
         photo = PhotoModel()
@@ -62,6 +62,7 @@ import UIKit
         finish = FinishModel()
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
         report = ReportModel(environment: environment, calibration: calibration)
+        report.filmEngineVersion = FilmEngine.version
         report.appLaunched()
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)

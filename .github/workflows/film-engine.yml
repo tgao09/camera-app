@@ -21,4 +21,4 @@ jobs:
             exit 0
           fi
           gh release create film-engine-04abfa62 build/film-engine/film-engine.zip \
-            --title "Film engine 04abfa62" --notes "Vogel from DhaliwalX/fotufilm-engine, Apache-2.0"
+            --target "$GITHUB_SHA" --title "Film engine 04abfa62" --notes "Vogel from DhaliwalX/fotufilm-engine, Apache-2.0"
