@@ -1,9 +1,8 @@
 import CamCore
 import Observation
 
-/// Which overlays are on, and the histogram. The switches of false color, histogram and grid survive a relaunch.
+/// Which overlays are on, and the histogram. The switches of zebras, false color, histogram and grid survive a relaunch.
 @MainActor @Observable final class ScopesModel {
-    var showsZebras = true
     var desqueeze: Double = 1             // anamorphic, 1 = off, set by WP-53
 
     /// The newest one, about 12 times a second. nil while it is off, and until the first frame.
@@ -29,6 +28,11 @@ import Observation
                 if self.showsHistogram { self.histogram = reading }
             }
         }
+    }
+
+    var showsZebras: Bool {
+        get { settings.showsZebras }
+        set { settings.showsZebras = newValue }
     }
 
     var showsFalseColour: Bool {

@@ -64,6 +64,7 @@ struct StatusLabels: View {
                model.camera.snapshot.phase == .running {
                 label("Stripes: preview clip", colour: .white)
             }
+            if let text = model.calibration.zebraLabel(for: model) { label(text, colour: .white) }
             if model.screen.isTakeRunning, CameraNotice(model.camera.snapshot) == .tooHot(isCameraOff: false) {
                 label("Too hot, the take is being stopped", colour: .red)
             } else if model.camera.snapshot.thermal == .serious {

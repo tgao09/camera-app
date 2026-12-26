@@ -68,7 +68,7 @@ A check for a part that isn’t built yet reports `skipped` with the package ID.
   "takes": [ { "result": { "...": "a TakeResult" }, "readBack": { "codec": "apch", "width": 3840, "height": 2160,
                "frames": 480, "gapMinMs": 41.6, "gapMaxMs": 41.7, "logTransfer": "AppleLog2", "matrix": "ITU_R_2020",
                "primaries": null, "audio": "lpcm 48000 24", "bytesPerSecond": 88300000 } } ],
-  "calibration": [ { "...": "a LensCalibration, plus every measured point" } ],
+  "calibration": [ { "...": "a LensCalibration, plus iosBuild, points, variants and rawCheck" } ],
   "log": [ "the last 300 warnings and errors, one JSON line each" ]
 }
 ```
