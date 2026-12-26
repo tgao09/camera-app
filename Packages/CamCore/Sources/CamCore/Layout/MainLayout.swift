@@ -34,6 +34,8 @@ public struct MainLayout: Equatable, Sendable {
     public var status: CGRect               // small labels such as "Basic preview"
     public var dial: CGRect                 // value pill, dial, and the looks panel in their place
     public var blockedReason: CGRect        // beside the record button
+    public var legend: CGRect               // of the false colors, at the left edge of the picture
+    public var histogram: CGRect
     public var card: CGRect                 // no permission, too hot and so on, in place of the dial
 
     public init(screen size: CGSize, insets: Insets, picture: CGRect) {
@@ -75,6 +77,9 @@ public struct MainLayout: Equatable, Sendable {
         dial = centred(from: lensRail.maxX + wideGap, to: columnX - wideGap, y: safe.maxY - 140, height: 140)
         blockedReason = CGRect(x: columnX - wideGap - 220, y: status.maxY + gap,
                                width: 220, height: dial.minY - status.maxY - 2 * gap)
+        // Side by side, because there isn't enough height for both on top of each other.
+        legend = CGRect(x: lensRail.maxX + wideGap, y: status.maxY + gap, width: 120, height: 112)
+        histogram = CGRect(x: legend.maxX + 8, y: legend.minY, width: 200, height: 90)
         card = CGRect(x: size.width / 2 - 170, y: status.maxY + gap, width: 340, height: 190)
     }
 

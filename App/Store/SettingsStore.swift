@@ -26,6 +26,9 @@ struct AppSettings: Codable, Hashable, Sendable {
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view
     var photoLookID: String?
+    var showsFalseColour = false
+    var showsHistogram = false
+    var showsGrid = false
     var layouts: [LayoutRecord] = []
     /// Measured on finished takes, keyed by `VideoMode.settingsKey`.
     var bytesPerSecond: [String: Double] = [:]

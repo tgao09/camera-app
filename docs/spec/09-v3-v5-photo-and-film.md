@@ -136,6 +136,16 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 
 **Done when:** `AppTests` feed a ramp with known values: every patch gets the right false color, and the histogram peaks land in the right bins.
 
+As built:
+
+- The shader reads every fourth pixel of every fourth row. The 256 bins are equal steps of the Log code. `StopAxis` in `CamCore/Scopes` lays them out in stops, spreading the few codes near black over the many columns they cover. Everything below -8 stops is in the first column. Codes end at +6.1.
+- Frames that aren’t Log 2 are first turned into Log 2 codes, like for the zebras. The histogram says *preview* in photo mode and *estimated* in RAW modes.
+- One mark shows the lowest clip point of the three channels. Photo mode has none, because the measured clip point doesn’t belong to Apple’s finished picture.
+- Full height is the tallest column inside the axis, but at most 8 times the average. A large flat area then runs over the top and doesn’t flatten the rest.
+- The legend and the histogram stand side by side at the left edge of the picture, below the status labels. Their places are in `MainLayout`. Both disappear while there are no live frames. The grid stays, in the basic preview too.
+- The level line is hidden while the phone points within 15 degrees of straight up or down, where nothing on the screen is level.
+- The histogram’s average GPU time over its first 60 frames is written to the log as *Histogram GPU time*. *Verify on phone:* together with the overlay it must stay under 1.5 ms.
+
 # Version 5: maybe
 
 ## WP-50 Our own open gate Log

@@ -15,8 +15,11 @@ import SwiftUI
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.
     @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
-    /// Drawn over the picture. `picture` is in points of the whole screen. Gets no touches.
-    @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
+    /// Drawn over the picture, `layout.picture`, in points of the whole screen. Gets no touches.
+    /// WP-24 puts its framing guides first, so that they don't dim the scopes.
+    @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View {
+        ScopesOverlay(model: model, layout: layout)
+    }
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
@@ -27,7 +30,9 @@ import SwiftUI
     /// What to do about `takes.blockedReason`, under its text beside the record button. 220 points wide.
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }
     /// `DrawerRow` and `DrawerToggle`.
-    @ViewBuilder static func drawerRows(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
+        ScopesRows(model: model)
+    }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
 }
