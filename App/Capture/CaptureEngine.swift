@@ -21,6 +21,7 @@ actor CaptureEngine: CameraControlling {
     let hub = FrameHub()
     let state: Broadcaster<CameraSnapshot>
     nonisolated let previewSource: any CameraPreviewSource
+    let controlPanel: CameraControlPanel            // WP-26
 
     // MARK: What is connected now. Filled by `configure`.
 
@@ -73,6 +74,7 @@ actor CaptureEngine: CameraControlling {
         self.storage = storage
         self.recorderFactory = recorderFactory
         previewSource = SessionPreview(session: session)
+        controlPanel = CameraControlPanel(queue: queue)
         var snapshot = CameraSnapshot()
         snapshot.mode = .video(FormatChoice.standardMode(settings.value.defaultVideoSource,
                                                          rate: settings.value.defaultFrameRate))
