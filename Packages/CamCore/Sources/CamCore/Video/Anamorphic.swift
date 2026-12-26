@@ -22,6 +22,13 @@ public enum Anamorphic {
     public static func width(_ width: Int, stretchedBy factor: Double) -> Int {
         factor == 1 ? width : Int((Double(width) * factor / 2).rounded()) * 2
     }
+
+    /// How wide the finished file gets, seen from a preview of `output` size: the engine fits its grain to that.
+    /// The shape of the output tells how far the frame is stretched.
+    public static func recordedWidth(frame: (width: Int, height: Int), output: (width: Int, height: Int)) -> Int {
+        guard output.height > 0 else { return frame.width }
+        return max(frame.width, Int((Double(frame.height) * Double(output.width) / Double(output.height)).rounded()))
+    }
 }
 
 extension TakePlan {

@@ -61,6 +61,10 @@ import Testing
     #expect(Anamorphic.width(3840, stretchedBy: 1.33) == 5108 && Anamorphic.width(3840, stretchedBy: 1.55) == 5952)
     #expect(Anamorphic.width(4224, stretchedBy: 1.55) == 6548 && Anamorphic.width(1920, stretchedBy: 1) == 1920)
     #expect(Anamorphic.choices.map(Anamorphic.label) == ["1.33x", "1.55x"])
+    // The small preview and the copy tell the engine about the same file.
+    #expect(Anamorphic.recordedWidth(frame: (3840, 2160), output: (1280, 720)) == 3840)
+    #expect(Anamorphic.recordedWidth(frame: (3840, 2160), output: (5108, 2160)) == 5108)
+    #expect(abs(Anamorphic.recordedWidth(frame: (3840, 2160), output: (1702, 720)) - 5108) < 4)
     // The guide is meant for the picture as it is seen, so it crops the stretched one.
     let crop = FramingGuide.r239.rect(width: Anamorphic.width(3840, stretchedBy: 1.33), height: 2160)
     #expect(crop.height < 2160 || crop.width < 5108)
