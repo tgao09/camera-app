@@ -5,7 +5,6 @@ import Foundation
 import Metal
 import QuartzCore
 import UIKit
-import os
 
 /// Draws the live picture. It never holds up the media queue: a frame that comes too early is left out and counted.
 /// `@unchecked Sendable`: the variables under "Any queue" are guarded by `lock`, the ones under "Render queue" are
@@ -13,7 +12,6 @@ import os
 final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     static let drawableFormat = MTLPixelFormat.bgr10a2Unorm
     private static let maximumInFlight = 2
-    private static let log = Logger(subsystem: "app.procam.camera", category: "preview")
 
     /// One frame with everything that decides how it looks.
     private struct Job {
@@ -113,7 +111,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
             pending = (frame, newestClipISO)
             return true
         }
-        if logsUntagged { Self.log.warning("Frames carry no known color tags. Reading them as sRGB with P3 primaries.") }
+        if logsUntagged { Log.warning(.preview, "Frames carry no known color tags. Reading them as sRGB with P3 primaries.") }
         for surface in resized { surface.notify(.frameSize(size)) }
         if wakes { renderQueue.async { self.drawPending() } }
     }
@@ -182,7 +180,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         commandBuffer.present(drawable)
         commandBuffer.addCompletedHandler { [weak self] done in
             withExtendedLifetime(textures) {}
-            if let error = done.error { Self.log.error("Preview frame failed: \(error.localizedDescription)") }
+            if let error = done.error { Log.error(.preview, "Preview frame failed", ["error": error.localizedDescription]) }
             self?.finish(gpuMilliseconds: done.error == nil ? (done.gpuEndTime - done.gpuStartTime) * 1000 : nil)
         }
         commandBuffer.commit()
@@ -326,7 +324,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     }
 
     private func report(_ problem: String) {
-        Self.log.error("\(problem)")
+        Log.error(.preview, problem)
         lock.withLock { surfaces.last }?.notify(.problem(problem))
     }
 

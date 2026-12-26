@@ -452,14 +452,22 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `photo` | `Photo/PhotoModel.swift` | WP-31 | Photo mode, pending develops, last picture |
 | `scopes` | `Render/ScopesModel.swift` | WP-43 | Histogram bins, which overlays are on |
 | `finish` | `Finish/FinishModel.swift` | WP-41 | The queue of finished copies and its progress |
+| `screen` | `UI/Main/MainScreenModel.swift` | WP-21 | What is open, the record button, the focus box |
 | `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
+| `report` | `Diagnostics/ReportModel.swift` | WP-03 | The offer after a crash, and the report file |
 
 WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
 
 - `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
 - `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
 - `LooksModel`: `looks`, `videoLook`, `photoLook`. `CalibrationModel`: `measured`, `calibration(for:)`.
+- `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
+- `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
+
+Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for modes) or `DrawerToggle` (with `usesLiveFrames` for zebras, false color and the histogram, which dims it in the basic preview). Any other button that needs live frames gets `.needsLiveFrames(model)`.
+
+`MainLayout` in `CamCore/Layout` holds the rectangle of every place on the main screen. Its Linux test proves that nothing overlaps, so change a place there and not in a view.
 
 Three helpers are shared by everyone:
 
@@ -468,6 +476,16 @@ Three helpers are shared by everyone:
 - `Broadcaster<Value>` (`App/Support/Broadcaster.swift`): the latest value plus any number of `AsyncStream`s, callable from any queue. Use it for `snapshots()`, `statuses()` and `states()`.
 
 `AppInfo` holds the version, the build number and the commit of the build, for the report.
+
+WP-03 added what every later package uses for failures, files and settings:
+
+- `Log.info`, `.warning`, `.error(_ category:, _ message:, _ values:)`, from any queue: `Log.error(.camera, "format refused", ["cost": 1.2])`. `banner.show(error)` logs by itself.
+- `try ObjC.catching("name of the call") { … }` returns what the call returns, or throws `ObjCError`. It logs by itself.
+- `AppFolders`: one throwing function per folder and file, which creates the folder if needed. Use `environment.folders`, so tests get temporary ones. `AppFolders.day(_:)` makes the `2026-12-26` names.
+- `SettingsStore` (`environment.settings`): `value`, `stream()` and `update { }` from any queue. `CaptureEngine` and the recorders get this one. Screens use `model.settings`, which has the same values by name. To add a setting, add a `var` with a default to `AppSettings`. Older files keep loading.
+- `AppSettings.remember(_:for:iosBuild:works:)` and `layouts(for:iosBuild:thatWork:)` keep the result of each capture layout. `bytesPerSecond` is keyed by `VideoMode.settingsKey`.
+- `model.report.store.set(.checks, results)` puts a part into the report. `SendReportButton(report: model.report)` makes the file and opens the share sheet.
+- `DeviceInfo.iosBuild`, `.model` and `.freeBytes()`.
 
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
@@ -478,6 +496,8 @@ WP-01 writes both files. Who changes which line is in the *Plugging in* table of
 ```swift
 // App/AppEnvironment.swift
 struct AppEnvironment: Sendable {
+    var folders: AppFolders
+    var settings: SettingsStore
     var camera: any CameraControlling
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
@@ -488,7 +508,8 @@ struct AppEnvironment: Sendable {
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
-    @MainActor static func fake() -> AppEnvironment
+    /// Without `folders` it starts empty in a temporary place, so tests never see each other's settings.
+    @MainActor static func fake(folders: AppFolders = .temporary()) -> AppEnvironment
 }
 
 // App/UI/Main/MainSlots.swift: every place on the main screen that another package fills.
@@ -501,7 +522,9 @@ struct AppEnvironment: Sendable {
     @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
-    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }   // strip above the shutter
+    @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { EmptyView() }  // under the looks button
+    @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }  // what to do when recording is off
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
 }

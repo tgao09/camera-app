@@ -50,6 +50,16 @@ Landscape only. The picture is centred and as large as fits. Controls sit in the
 7. States to draw: no camera permission (with a button to Settings), starting, interrupted, too hot, and unsupported phone.
 8. Settings screen: default mode and frame rate (24, 25, 30, 23.976, 29.97), default photo mode, finished copy on or off, sound on or off, credits, bench, send report.
 
+As built:
+
+- The places are rectangles in `CamCore/Layout/MainLayout.swift`, and a Linux test proves that nothing overlaps. On an 18 Pro the side bars of a 16:9 picture are taken by the Dynamic Island, so there the controls sit on capsules over the picture. Beside a 4:3 picture they fit into the bars.
+- The looks strip and the look editor open in place of the dial, so the picture stays visible. Modes, library and settings are sheets.
+- Hold to lock: focus there once, then keep the lens position by hand. The dial, another lens or another mode clears the box.
+- The brightness slider runs from -3 to 3 stops in tenths. A double tap sets it to 0.
+- *Unsupported phone* is a failed camera that has no `capabilities` at all. Otherwise the card says *The camera stopped* and offers *Try again*. Too hot means thermal level critical or shutdown. Serious only shows a label.
+- The defaults in Settings apply when the app opens, which is WP-10’s part. The switch back from Photo returns to the last video mode.
+- Under a sheet, the volume buttons only stop a running take.
+
 9) **Basic preview:** while the snapshot’s layout is `movieFile`, show a small *Basic preview* label. Dim the look, zebra, false color and histogram buttons, and explain on tap that this recording path has no live frames.
 
 **Done when:** Simulator screenshots of idle, recording, dial open, drawer open, no permission and too hot look right and nothing overlaps on a phone in either landscape direction.

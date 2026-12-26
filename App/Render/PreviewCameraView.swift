@@ -173,7 +173,8 @@ final class CameraUIView: UIView {
 
     private func publish(_ rect: CGRect) {
         // Apple's layer answers with an empty or endless rectangle until its session runs.
-        guard !rect.isEmpty, !rect.isInfinite, rect.width.isFinite, rect.height.isFinite, rect != lastRect else { return }
+        guard !rect.isEmpty, !rect.isInfinite, rect != lastRect,
+              [rect.minX, rect.minY, rect.width, rect.height].allSatisfy(\.isFinite) else { return }
         lastRect = rect
         onPictureRect(rect)
     }

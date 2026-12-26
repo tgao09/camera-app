@@ -152,6 +152,8 @@ Space the user reserves in Settings. It is shared by every app, holds only high-
 
 Set `UIApplication.shared.isIdleTimerDisabled = true` while the camera runs.
 
+iOS mutes haptics while the microphone records. Call `AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)` when the audio session is set up, or the record button can’t be felt.
+
 ## Calls that can raise an exception
 
 Wrap these in `ObjC.catching`, check the matching `isSupported` property first, and turn a caught exception into a logged Swift error: every setter on `AVCaptureDevice` for format, color space, frame duration, exposure, focus, white balance and zoom; `addInput`, `addOutput`, `addControl`; `videoSettings`; `recommendedVideoSettings` and `recommendedMovieMetadata`; `usesProVideoStorage`; `startWriting`, `startSession`, `append`; `startRecording`; `capturePhoto`; `maxPhotoDimensions`.
