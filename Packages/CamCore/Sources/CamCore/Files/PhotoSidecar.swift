@@ -66,8 +66,13 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
         self.iosVersion = iosVersion
     }
 
-    /// True while a finished picture, or its full-size version, is still to be made.
-    public var needsFinishing: Bool { wantsFinished && (finished?.isHalfSize ?? true) }
+    /// True while a finished picture, or its full-size version, is still to be made. Also after another look was picked:
+    /// `finished.look` is the look that was asked for, even if a simpler one had to stand in for it.
+    public var needsFinishing: Bool {
+        guard wantsFinished else { return false }
+        guard let finished else { return true }
+        return finished.isHalfSize || finished.look != look
+    }
 
     /// Dates are kept to the second.
     public func jsonData() throws -> Data { try SidecarJSON.encode(self) }

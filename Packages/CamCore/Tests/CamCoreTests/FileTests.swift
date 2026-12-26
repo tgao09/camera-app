@@ -237,5 +237,8 @@ private func photoSidecar(_ mode: PhotoMode = .proRAW48, wantsFinished: Bool = t
     #expect(record.needsFinishing)
     record.finished?.isHalfSize = false
     #expect(!record.needsFinishing)
+    // Another look picked in the viewer, which must survive a restart.
+    record.look = nil
+    #expect(record.needsFinishing)
     #expect(!photoSidecar(.heif48, wantsFinished: false).needsFinishing)
 }
