@@ -72,10 +72,16 @@ public struct TimeLeft: Equatable, Sendable {
     public init?(seconds: Double?) {
         guard let seconds, seconds.isFinite else { return nil }
         let whole = Int(min(max(0, seconds), 359_999))
-        text = if whole < 60 { "\(whole) s left" }
-            else if whole < 3600 { "\(whole / 60) min left" }
-            else { "\(whole / 3600) h \(whole / 60 % 60) min left" }
+        text = Self.duration(seconds) + " left"
         level = whole < 30 ? .almostGone : whole < 120 ? .low : .plenty
+    }
+
+    /// "45 s", "6 min", "2 h 10 min".
+    public static func duration(_ seconds: Double) -> String {
+        let whole = seconds.isFinite ? Int(min(max(0, seconds), 359_999)) : 0
+        return if whole < 60 { "\(whole) s" }
+            else if whole < 3600 { "\(whole / 60) min" }
+            else { "\(whole / 3600) h \(whole / 60 % 60) min" }
     }
 }
 

@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 
 enum CalibrationError: LocalizedError, Equatable {
-    case cameraNotRunning, cameraStopped, noLiveFrames, noFrames, exposureRefused, tooFewPoints, takeRunning
+    case cameraNotRunning, cameraStopped, noLiveFrames, noFrames, exposureRefused, tooFewPoints, takeRunning, alreadyRunning
 
     var errorDescription: String? {
         switch self {
@@ -15,6 +15,7 @@ enum CalibrationError: LocalizedError, Equatable {
         case .exposureRefused: "The camera didn’t accept shutter and ISO by hand."
         case .tooFewPoints: "Too few steps found the clip point, so the old values stay. Use a brighter lamp and hold the phone still."
         case .takeRunning: "The clip point can’t be measured during a take."
+        case .alreadyRunning: "The clip point is being measured already."
         }
     }
 }

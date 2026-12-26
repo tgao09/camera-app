@@ -2,7 +2,7 @@
 
 The app gets its film looks from **Vogel**, the engine inside the open source project `fotufilm-engine`. It models light hitting an emulsion, halation, dye layers affecting each other, grain, and the print, and it runs on the iPhone’s GPU for live video and for stills. That is the same chain the build plan describes. Its makers ship it in an iPhone app of their own.
 
-I read its source, headers and build files. Nobody on this project has built or run it yet, so WP-30 has a gate and a fallback.
+WP-30 built it for iOS and ran it on Linux with the engine’s own Vulkan backend and a software GPU. All eight looks render there, in the camera’s 4:2:2 format too, and the same tests pass with Metal in the Simulator. Its speed on the phone is still unknown, so there is a gate and a fallback.
 
 | Item | Value |
 | --- | --- |
@@ -15,38 +15,9 @@ I read its source, headers and build files. Nobody on this project has built or 
 
 ## Build it once
 
-`film-engine.yml` runs by hand on a cloud Mac, uploads the result as a release asset named `film-engine-04abfa62`, and nobody rebuilds it until the pin changes. Expect 10 to 20 Mac minutes.
+`film-engine.yml` runs by hand on a cloud Mac, uploads the result as a release asset named `film-engine-04abfa62`, and nobody rebuilds it until the pin changes. It took 2 Mac minutes.
 
-```bash
-#!/usr/bin/env bash
-# scripts/build-film-engine.sh, on macOS with Xcode 27
-set -euo pipefail
-PIN=04abfa62b40d0bca7f6b5e5d2aebd2305e0110e2
-SLANG=2026.24.2
-work="$PWD/build/film-engine"; mkdir -p "$work"; cd "$work"
-brew install flatbuffers
-curl -fsSLO "https://github.com/shader-slang/slang/releases/download/v$SLANG/slang-$SLANG-macos-aarch64.tar.gz"
-mkdir -p slang && tar -xzf "slang-$SLANG-macos-aarch64.tar.gz" -C slang
-git init -q src && cd src
-git fetch -q --depth 1 https://github.com/DhaliwalX/fotufilm-engine "$PIN" && git checkout -q FETCH_HEAD && cd ..
-mkdir -p headers && cp src/film-engine/include/film/capi/film_capi.h headers/
-printf 'module FilmEngineC {\n  header "film_capi.h"\n  link "c++"\n  export *\n}\n' > headers/module.modulemap
-libraries=()
-for sdk in iphoneos iphonesimulator; do     # the simulator slice lets AppTests run the engine
-  SLANG_ROOT="$PWD/slang" cmake -S src/film-engine -B "out-$sdk" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET=27.0 -DFILM_BUILD_TOOLS=OFF -DFILM_BUILD_TESTS=OFF
-  cmake --build "out-$sdk" -j"$(sysctl -n hw.ncpu)"
-  xcrun libtool -static -o "out-$sdk/libFilmEngine.a" "out-$sdk"/libFilm{CAPI,Session,Graph,Compute,Assets}.a
-  libraries+=(-library "$PWD/out-$sdk/libFilmEngine.a" -headers "$PWD/headers")
-  mkdir -p "Resources/shaders-$sdk" && cp "out-$sdk"/shaders/metal/*.metallib "Resources/shaders-$sdk/"
-done
-rm -rf FilmEngine.xcframework
-xcodebuild -create-xcframework "${libraries[@]}" -output FilmEngine.xcframework
-cp out-iphoneos/assets/full_catalog.ffpack Resources/
-cp src/LICENSE src/NOTICE src/THIRD_PARTY_NOTICES.md src/licenses/FILM-PROFILES.txt src/licenses/CC-BY-SA-4.0.txt Resources/
-rm -f film-engine.zip && zip -qry film-engine.zip FilmEngine.xcframework Resources && shasum -a 256 film-engine.zip
-```
+The script is `scripts/build-film-engine.sh`. It pins the engine and the Slang shader compiler, builds one slice for the phone and one for the Simulator so that AppTests can run the engine, links one call of each kind against both, and packs the XCFramework with the shaders, the film pack and the license files.
 
 The CMake file looks for the shader compiler in SLANG\_ROOT/bin. If it still doesn’t find `slangc` through `SLANG_ROOT`, pass `-DSLANGC_EXECUTABLE=$PWD/slang/bin/slangc`. `scripts/fetch-film-engine.sh` downloads the asset with `gh release download`, checks the SHA-256 in `Vendor/FilmEngine/version.txt`, and unpacks it to `Vendor/FilmEngine/`. The app links the XCFramework, Metal and `libc++`, and copies `Resources` into the bundle as `FilmEngine/`.
 
@@ -59,7 +30,7 @@ Make two `ff_context_t`: `live` for the preview, and `work` for finished copies 
 **One lock per context, held for every engine call.** `prepareLive` waits for the lock and for the frames still in flight, then prepares. `encodeLive` may wait for another encode, but never for a prepare: while one is running or waiting in the `live` context, it throws `LookBusy`, and the preview keeps its last picture for up to 500 ms, then draws the normal view until the look is ready. Work in the `work` context never blocks the preview.
 
 1. `ff_context_create_metal(&desc, device, queue, &context)` with `GPU.device` and `GPU.previewQueue` for `live` or `GPU.workQueue` for `work`, `compiled_shader_dir` = the bundled `FilmEngine/shaders-iphoneos`, `initial_pack_path` = the pack, `lut_cache_entries = 8`, `transient_pool_bytes = 48 MB`.
-2. Off the main thread at launch, `ff_context_prewarm_pipelines` with an archive in Caches, then `ff_context_save_binary_archive`. Without this the first frame stutters.
+2. Off the main thread at launch, `ff_context_prewarm_pipelines` with an archive in Caches, then prepare a small stream for a print, a slide and a paper look, because the first call leaves out the shaders for moving pictures, then `ff_context_save_binary_archive`. Without this the first frame stutters.
 3. `ff_stream_desc_init_default(&s)`, then set the fields in the table below. Swift strings passed as `stock_id` and `print_id` must outlive the call, so keep them in one C-string cache.
 4. `ff_stream_prepare(session, width, height, FF_FMT_RGBA16_FLOAT, &s)` when the size, stock, print, medium or push and pull changes. The engine refuses a frame whose settings differ from the prepared ones in any of these. All other sliders just change `s`. While a finger drags the push and pull slider, prepare at most every 250 ms, and once more when it lifts.
 5. Per frame, `ff_stream_encode_metal_ycbcr_command_buffer(session, commandBuffer, &input, &s, &target, &result)`. It encodes into our command buffer and doesn’t commit it. Never have more than 2 frames in flight.
@@ -71,15 +42,18 @@ Make two `ff_context_t`: `live` for the preview, and `work` for finished copies 
 | `print_tone_mode`, `delivery_intent` | `FF_PRINT_TONE_FIXED`, `FF_DELIVERY_SDR_BOUNDED`. Fixed, so the look never brightens or darkens by itself |
 | `ring_depth`, `realtime` | 3, 1 |
 | `enable_temporal_stats`, `apply_ema_auto_exposure` | 0, 0 |
-| `exposure_ev`, `print_exposure_ev`, `push_pull_stops` | from `FilmSettings` |
+| `exposure_ev`, `push_pull_stops` | from `FilmSettings` |
+| `print_exposure_ev`, `print_user_trim_ev` | Print light, so that plus is always brighter. Cinema print: only `print_user_trim_ev` = `printEV`, because fixed tone ignores the other field. Slide: `print_exposure_ev` = `printEV`. Black and white paper: `print_exposure_ev` = `-printEV`, because more light makes paper darker |
 | `grain_scale`, `halation_scale` | `grain`, `halation` |
-| `gate_width_mm` | `gateWidthMM`, so grain size follows the film format |
+| `gate_width_mm`, `gate_height_mm` | `gateWidthMM`, and that times height / width. Without the height the engine takes the film’s own, and grain and halation get the wrong size |
 | `export_width_px` | width of the recorded frame, which corrects grain in a smaller preview |
-| `base_frame_seed` | 1, with `freeze_grain = 0` so every frame gets fresh grain |
+| `base_frame_seed`, `freeze_grain` | `frameIndex + 1`, 1. Every frame gets fresh grain, and rendering the same frame again gives the same grain |
 
-The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_FMT_RG16_UNORM`, `mode = 0` (10-bit video range, BT.2020 matrix), `source_a = 1` (the Apple Log curve), `scene_scale = 1`, `input_gain = 1`, and `mat_to_rec2020` = our row-major AWG to Rec.2020 matrix. That last field is what makes it Log 2 instead of Log.
+The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_FMT_RG16_UNORM`, `mode = 0` (10-bit video range, BT.2020 matrix), `source_a = 1` (the Apple Log curve), `scene_scale = 1`, `input_gain = 1`, and `mat_to_rec2020` = our row-major AWG to Rec.2020 matrix. That last field is what makes it Log 2 instead of Log. `chroma_offset_x` = 0.5 / luma width, because chroma sits on the left one of its two pixels.
 
-- **4:2:2 chroma:** the engine documents 4:2:0 input. Its chroma is sampled with normalized coordinates, so 4:2:2 should work. WP-30 must prove it with a color-bar frame. If it doesn’t, decode to linear Rec.2020 in our own shader first and call `ff_stream_encode_metal_command_buffer`, which takes an RGBA16F texture.
+**Output textures need the usage `.renderTarget`**, live and for stills, because the engine draws into them.
+
+- **4:2:2 chroma:** the engine documents 4:2:0 input. 4:2:2 works as well: color bars match our own decode within 0.01, and their edges within 2 pixels. Frames in any other format are decoded to linear Rec.2020 in our own shader first and go through `ff_stream_encode_metal_command_buffer`, which takes an RGBA16F texture.
 - **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own two passes before the engine.
 
 ## Use it for photos and finished copies
@@ -88,8 +62,8 @@ The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_
 
 - Input is linear Rec.2020 in RGBA16F, `color_space = 0`. Output is RGBA16F with the same display fields as above.
 - `ff_graph_desc_t` takes the same names plus `lens_bloom_strength` = `mist * 0.35`, `lens_bloom_sigma_px` = 1.2% of the image width, `lens_vignette_cos4` = `vignette`, `frame_seed` = a number stored with the photo so a re-render has the same grain, and `print_or_paper_id`.
-- 48 megapixels in RGBA16F is about 390 MB. Render in strips of 2,048 rows through `optional_roi`. The engine refuses an output texture that isn’t exactly as big as the strip, so use a strip-sized one (132 MB), and a shorter one for the last strip. After each strip, our own shader writes it into the finished 10-bit picture, as WP-32 describes. Pass the same `input_content_hash` for every region so the engine measures the picture once.
-- Phone photos look finer than film at the same size, so start still grain at 2 times the slider value. tony’s check C settles it.
+- 48 megapixels in RGBA16F is about 390 MB. Render in strips of 2,048 rows through `optional_roi`. The engine refuses an output texture that isn’t exactly as big as the strip, so use a strip-sized one (132 MB), and a shorter one for the last strip. After each strip, our own shader writes it into the finished 10-bit picture, as WP-32 describes. Pass 0 as `input_content_hash`. With fixed tone the engine measures nothing in the picture, so a shared hash saves no time, and a reused texture could show an older photo. Strips came out identical to the whole picture.
+- Phone photos look finer than film at the same size, so still grain is 2 times the slider value. `FilmEngineRenderer` does that itself (`FilmSettings.stillGrain`). tony’s check C settles it.
 - Finished video copies use the **stream** session with `realtime = 0`, because its grain changes per frame.
 
 ## The first looks
@@ -107,16 +81,16 @@ Names on buttons are ours. Film brand names appear only on the credits screen, w
 | `film.slide64` | Old slide | `kodachrome64` | none |  |
 | `film.mono400` | Mono 400 | `trix400` | `vc_bw_multigrade` | Black and white |
 
-At launch, check each ID with `ff_pack_has_stock`, `ff_pack_has_print` and `ff_pack_has_paper`. Hide a look whose parts are missing, and log it.
+At launch, check each ID with `ff_pack_has_stock`, `ff_pack_has_print` and `ff_pack_has_paper`. Show the baked LUT instead of a look whose parts are missing, and log it. `FilmEngine.usable(_:)` does both, and also in a build without the engine.
 
 ## Fallback without the engine
 
 If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview frame on the phone, the app still has looks. `CubeRenderer` from WP-22 applies a 33-point LUT, and WP-40 adds bloom and grain.
 
-`scripts/bake_looks.py` makes those LUTs on a Linux runner with `spectral_film_lut` (MIT, version 0.20.1), which simulates film from published data sheets:
+`scripts/bake-looks.sh` makes those LUTs on Linux with the film engine itself, so a LUT has the same colors as the look it stands in for. `spectral_film_lut`, the first plan, would have been a second film model with different ones. The results are in `App/Resources/LUTs/<look id>.cube`:
 
-1. Build a 33 x 33 x 33 grid of Log 2 codes and decode it to linear AWG, then to XYZ with our matrix.
-2. Call its `film_conversion` with the negative and print film, `mode="print"`, output `Display P3` and `Gamma 2.4`.
-3. Write `.cube` files with red changing fastest and the header `TITLE "<look id>"`.
+1. `scripts/bake_looks.cpp` draws a 33 x 33 x 33 grid of Log 2 codes, one pixel each, with grain, halation and blur off and a huge film format, and stops if a pixel depends on its neighbors.
+2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
+3. Red changes fastest, and the header is `TITLE "<look id>"`.
 
-The script has not been run either. Its test: middle grey (code 0.4883) must come out neutral within 0.02 and between 0.35 and 0.55, and brighter input must never give darker output along the grey axis.
+`FilmEngine.bakedLUT(for:)` gives the LUT version of a look. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.

@@ -96,7 +96,8 @@ enum ZebraBasis: String, Sendable {
 
     /// Measures one lens and leaves the result on the screen. It counts only after `use`. The test bench calls this too.
     func run(_ lens: Lens, on model: AppModel) async throws -> CalibrationRecord {
-        guard !isRunning, !model.screen.isTakeRunning else { throw CalibrationError.takeRunning }
+        guard !isRunning else { throw CalibrationError.alreadyRunning }
+        guard !model.screen.isTakeRunning else { throw CalibrationError.takeRunning }
         self.lens = lens
         let calibrator = Calibrator(camera: model.environment.camera, lens: lens)
         stage = .running(calibrator.statuses.value)

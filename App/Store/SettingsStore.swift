@@ -30,6 +30,10 @@ struct AppSettings: Codable, Hashable, Sendable {
     var showsFalseColour = false
     var showsHistogram = false
     var showsGrid = false
+    /// At most two. The first one is noted in the take, see `framingGuides.main`.
+    var framingGuides: [FramingGuide] = []
+    /// What RAW means for the editor and the lenses is explained once.
+    var hasReadRAWNotes = false
     var layouts: [LayoutRecord] = []
     /// Measured on finished takes, keyed by `VideoMode.settingsKey`.
     var bytesPerSecond: [String: Double] = [:]
