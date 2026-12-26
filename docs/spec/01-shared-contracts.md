@@ -558,11 +558,17 @@ WP-15 added photo mode. What its callers rely on:
 
 WP-31 added the photo screen, and the seam to WP-32:
 
-- `PhotoFinishing` in `App/Photo/PhotoFinishing.swift` is what makes finished pictures. `PhotoModel.init` takes one as `finisher`, nil until WP-32 is in. It gets `start(report:)` once and `photoChanged(_:)` for each new photo or new look, and answers with `PhotoFinishEvent`s.
+- `PhotoFinishing` in `App/Photo/PhotoFinishing.swift` is what makes finished pictures. `AppModel` hands the `PhotoFinisher` from WP-32 to `PhotoModel` as `finisher`. It gets `start(report:)` once and `photoChanged(_:)` for each new photo or new look, and answers with `PhotoFinishEvent`s.
 - A photo is named by the URL of its sidecar, and the sidecar on disk is the truth. Change it only through `model.photoFiles.change(_:)`, which throws when the photo was deleted. `model.photoFiles` is the one `PhotoFiles` of the app.
 - `needsFinishing` is also true when `finished.look` isn't `look`, so a look picked in the viewer survives a restart. `finished.look` is therefore the look that was asked for, even when a baked LUT stood in for it.
 - *RAW only* deletes the finished file and sets `wantsFinished` to false. `settings.finishesPhotos` decides what new photos get.
 - `FakeCamera.setPhotoStep { }` makes a fake photo wait, fail or come out differently.
+
+WP-32 added the developing of photos:
+
+- `model.photoFinisher` is the only `PhotoFinisher`, and `model.photoFiles` the only `PhotoFiles`. `PhotoModel` calls `start(report:)` once at launch. After saving a photo or changing its look in the sidecar with `photoFiles.change`, call `photoChanged(_:)`. It pauses by itself.
+- `photoFinisher.isBusy` is a `Broadcaster<Bool>`: true while photos wait or are being developed. WP-41 waits for false.
+- `TakeName.finished(lookID:existing:ending:)` takes an ending for JPEG.
 
 WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
 

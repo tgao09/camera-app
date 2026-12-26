@@ -47,6 +47,8 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
     environment.camera = camera
     let model = AppModel(environment: environment)
     model.settings.defaultPhotoMode = mode
+    // The real finisher can't develop a fake RAW file, and would say so in the banner.
+    model.settings.finishesPhotos = false
     model.sceneChanged(to: .active)
     try await eventually { model.camera.snapshot.phase == .running }
     model.screen.show(photo: true)
@@ -58,6 +60,7 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
 @MainActor private func photos(of model: AppModel, finisher: FakeFinisher) async throws -> PhotoModel {
     let photos = PhotoModel(files: model.photoFiles, folders: model.environment.folders, camera: model.camera, looks: model.looks,
                             settings: model.settings, banner: model.banner, finisher: finisher)
+    model.settings.finishesPhotos = true
     try await eventually { finisher.isStarted }
     return photos
 }
@@ -127,6 +130,17 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
     // After a relaunch it is still there, under the same name.
     let later = AppModel(environment: .fake(folders: model.environment.folders))
     try await eventually { later.photo.photos.map(\.id) == [photo.id] && later.photo.thumbnail != nil }
+}
+
+/// The app's own model and finisher. A fake photo is no real RAW file, so either answer will do.
+@MainActor @Test func theAppHandsPhotosToTheFinisher() async throws {
+    let model = try await photoModel().model
+    defer { model.sceneChanged(to: .background) }
+    model.settings.finishesPhotos = true
+    await model.photo.capture()
+    let photo = try #require(model.photo.photos.first)
+    #expect(model.photo.isWaiting(photo) || model.photo.problems[photo.id] != nil)
+    try await eventually(30) { model.photo.problems[photo.id] != nil || model.photo.photos.first?.finished != nil }
 }
 
 @MainActor @Test func threePhotosAreTheLimit() async throws {

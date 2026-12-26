@@ -306,10 +306,13 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
             finishing.insert(id)
             problems[id] = nil
         case .preview(let id, let image):
+            // It may have become RAW only in the meantime.
+            guard photos.first(where: { $0.id == id })?.sidecar.wantsFinished == true else { return }
             preview = (id, image)
             if photos.first?.id == id, inProgress == 0 { show(thumbnail: image, of: lastShot) }
         case .finished(let id):
             finishing.remove(id)
+            problems[id] = nil      // it worked on another try
             Task { await reload(id) }
         case .failed(let id, let text):
             finishing.remove(id)

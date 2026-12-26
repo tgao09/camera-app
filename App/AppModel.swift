@@ -41,13 +41,15 @@ import UIKit
     let looks: LooksModel
     let calibration: CalibrationModel
     let photo: PhotoModel
-    /// The only one, because it remembers the numbers of photos that aren't on disk yet.
-    @ObservationIgnored let photoFiles: PhotoFiles
     let modeFade: ModeFade
     let scopes: ScopesModel
     let finish: FinishModel
     let screen: MainScreenModel
     let report: ReportModel
+    /// Names and writes photos. The only one, because it remembers the numbers of photos that aren't on disk yet.
+    @ObservationIgnored let photoFiles: PhotoFiles
+    /// Turns RAW photos into finished pictures.
+    @ObservationIgnored let photoFinisher: PhotoFinisher
 
     /// Consumers that only listen for a while, such as a calibration run or the test bench.
     @ObservationIgnored private var guests: [any FrameConsumer] = []
@@ -70,8 +72,11 @@ import UIKit
         self.calibration = calibration
         takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
+        photoFinisher = PhotoFinisher(files: photoFiles, folders: environment.folders, settings: environment.settings,
+                                      developer: PhotoDeveloper(files: LUTFiles(folders: environment.folders)))
+        photoFinisher.follow(environment.camera)
         photo = PhotoModel(files: photoFiles, folders: environment.folders, camera: camera, looks: looks,
-                           settings: settings, banner: banner)
+                           settings: settings, banner: banner, finisher: photoFinisher)
         modeFade = ModeFade(preview: environment.preview)
         scopes = ScopesModel(settings: settings)
         let finish = FinishModel()
@@ -100,10 +105,12 @@ import UIKit
         switch phase {
         case .active:
             report.appBecameActive()
+            photoFinisher.sceneChanged(isInFront: true)
             setCamera(running: true)
             Task { await looks.findDroppedFiles() }
         case .background:
             takes.appWentToBackground()     // before the camera ends the take
+            photoFinisher.sceneChanged(isInFront: false)
             setCamera(running: false)
             report.appWentToBackground()
         default: break
