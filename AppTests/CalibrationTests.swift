@@ -39,10 +39,10 @@ actor LampCamera: CameraControlling {
         }
     }
 
-    /// RAW is left out, because the Simulator has no Bayer frames.
+    /// RAW is left out, because the Simulator has no Bayer frames. Only the 24 mm lens has the small open gate.
     private static func capabilities(of lens: Lens) -> LensCapabilities {
         var all = FakeCamera.capabilities(of: lens)
-        all.videoModes.removeAll(where: \.isRAW)
+        all.videoModes.removeAll { $0.isRAW || (lens != .wide24 && $0.source == .log2OpenGate) }
         return all
     }
 
@@ -55,8 +55,17 @@ actor LampCamera: CameraControlling {
         source.stop()
         state.update { $0.phase = .idle }
     }
-    func apply(_ mode: CaptureMode, layout: CaptureLayout?) { state.update { $0.mode = mode } }
-    func select(_ stop: FocalStop) {
+    func apply(_ mode: CaptureMode, layout: CaptureLayout?) throws {
+        try check(mode, on: state.value.stop.lens)
+        state.update { $0.mode = mode }
+    }
+    private func check(_ mode: CaptureMode?, on lens: Lens) throws {
+        guard case .video(let video) = mode, Self.capabilities(of: lens).videoModes.contains(video) else {
+            throw FakeCameraError("This lens doesn't have the mode.")
+        }
+    }
+    func select(_ stop: FocalStop) throws {
+        try check(state.value.mode, on: stop.lens)
         state.update {
             $0.stop = stop
             $0.capabilities = Self.capabilities(of: stop.lens)
@@ -286,13 +295,17 @@ private func expectTheLamp(_ calibration: LensCalibration) {
 }
 
 /// A lamp that is too weak never gets past aiming, and cancelling brings everything back.
-@MainActor @Test func cancellingPutsTheCameraBack() async throws {
-    let camera = LampCamera(light: 2)
+@MainActor @Test(arguments: [
+    (VideoMode(source: .log2, width: 3840, height: 2160, rate: FrameRate(frames: 25), codec: .proRes422HQ), FocalStop.mm48),
+    (VideoMode(source: .log2OpenGate, width: 1920, height: 1440, rate: .fps24, codec: .proRes422HQ), .mm24),
+])
+func cancellingPutsTheCameraBack(video: VideoMode, stop: FocalStop) async throws {
+    let camera = LampCamera(light: 4)
     let model = try await makeRunningModel(camera)
     defer { model.sceneChanged(to: .background) }
-    let mode = CaptureMode.video(FakeCamera.capabilities(of: .wide24).videoModes[1])
+    let mode = CaptureMode.video(video)
     await model.camera.apply(mode)
-    await model.camera.select(.mm48)
+    await model.camera.select(stop)
     let exposure = ExposureRequest(aperture: .manual(2.8), iso: .manual(320))
     await camera.set(exposure: exposure)
     await camera.set(focus: .manual(0.4))
@@ -305,11 +318,11 @@ private func expectTheLamp(_ calibration: LensCalibration) {
         if case .running(let status) = model.calibration.stage { status.step == .tooDark } else { false }
     }
     #expect(camera.state.value.stop == .mm100 && camera.state.value.focus == .manual(0))
-    try await screenshot(model, "calibration-aiming")
+    try await screenshot(model, "calibration-aiming-\(stop.rawValue)")
     model.calibration.close()
     try await eventually { model.calibration.stage == .ready }
     let after = camera.state.value
-    #expect(after.mode == mode && after.stop == .mm48 && after.exposure == exposure)
+    #expect(after.mode == mode && after.stop == stop && after.exposure == exposure)
     #expect(after.focus == .manual(0.4) && after.whiteBalance == .manual(kelvin: 4300, tint: 7))
 }
 

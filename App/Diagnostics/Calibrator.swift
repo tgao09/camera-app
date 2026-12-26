@@ -68,6 +68,8 @@ final class Calibrator: FrameConsumer {
     @MainActor private var lastRequest: ExposureRequest?
     @MainActor private var jobs = 0
     @MainActor private var kelvin = ClipMeasurement.kelvin
+    /// After a run: the camera refused to go back to the mode or lens from before.
+    @MainActor private(set) var isCameraChanged = false
 
     @MainActor init(camera: any CameraControlling, lens: Lens) {
         self.camera = camera
@@ -168,15 +170,26 @@ final class Calibrator: FrameConsumer {
     @MainActor private func restore(_ before: CameraSnapshot) async {
         publish { $0.step = .restoring }
         state.withLock { $0.job = nil }
-        let camera = camera
-        await Task {
-            do {
-                // The mode first: 48 and 200 mm don't exist in open gate.
-                if let mode = before.mode { try await camera.apply(mode, layout: nil) }
-                try await camera.select(before.stop)
-            } catch {
-                Log.error(.calibration, "mode not restored", ["error": "\(error)"])
+        let camera = camera, lens = lens
+        isCameraChanged = await Task {
+            func attempt(_ step: String, _ call: @Sendable () async throws -> Void) async -> Bool {
+                do {
+                    try await call()
+                    return true
+                } catch {
+                    Log.error(.calibration, "camera not restored", ["step": step, "error": "\(error)"])
+                    return false
+                }
             }
+            // The old mode may not exist on this lens, and every lens has Log 2. So the lens goes back first.
+            if before.stop.lens != lens {
+                _ = await attempt("Log 2") { try await camera.apply(.video(FormatChoice.standardMode(.log2)), layout: nil) }
+                _ = await attempt("lens") { try await camera.select(before.stop.lens.baseStop) }
+            }
+            var isBack = true
+            if let mode = before.mode { isBack = await attempt("mode") { try await camera.apply(mode, layout: nil) } }
+            // Last, because 48 and 200 mm don't exist in open gate.
+            isBack = await attempt("focal length") { try await camera.select(before.stop) } && isBack
             // A request that the camera had to change counts as changed, or it would complain a second time.
             await camera.set(exposure: before.exposureChange == nil ? before.requestedExposure : before.exposure)
             await camera.set(focus: before.focus)
@@ -185,6 +198,7 @@ final class Calibrator: FrameConsumer {
             } else {
                 await camera.set(whiteBalance: before.whiteBalance)
             }
+            return !isBack
         }.value
     }
 
@@ -195,9 +209,10 @@ final class Calibrator: FrameConsumer {
         var failures = 0
         while true {
             // The lowest ISO needs the most light. A lamp too weak for it still gives the steps from ISO 200 on.
-            let iso = failures < 2 ? steps[0] : steps.first { $0 >= 200 } ?? steps[0]
+            let iso = failures < 4 ? steps[0] : steps.first { $0 >= 200 } ?? steps[0]
             let full = try await reading(iso: iso, shutter: Self.shutter, aperture: aperture, frames: 2, skip: 0)
             guard full.isFlatInAllChannels, statuses.value.share >= Self.wantedShare else {
+                failures = 0        // a new try, perhaps with another lamp
                 publish { $0.step = .aiming }
                 continue
             }

@@ -3,6 +3,9 @@ import Foundation
 /// Counts the 10-bit Log codes of red, green and blue in the middle of Log 2 frames, one bin per code.
 public struct ClipHistogram: Equatable, Sendable {
     public static let binCount = 1024
+    /// One stop above middle grey. A flat area below it can't be a clip point: black is flat too, and stays where it is
+    /// with half the light, so a covered lens would pass as a lamp.
+    public static let lowestClip = 64 + 876 * AppleLog.encode(0.36)
 
     public enum Channel: Int, CaseIterable, Sendable { case red, green, blue }
 
@@ -78,11 +81,12 @@ public struct ClipHistogram: Equatable, Sendable {
             if next == centre { break }
             centre = next
         }
+        guard mean >= Self.lowestClip else { return nil }
         return Plateau(code: mean, share: amount(centre) / Double(pixels))
     }
 
     /// How much of the area sits at its own brightest level, in the channel where that is least. It is close to 0 in
-    /// an ordinary picture and grows as a lamp that is too bright fills the area. The brightest 0.2% may be sparkle.
+    /// an ordinary picture and in a dark one, and grows as a lamp that is too bright fills the area. The brightest 0.2% may be sparkle.
     public var shareAtTop: Double {
         guard pixels > 0 else { return 0 }
         return Channel.allCases.map { channel in
@@ -92,6 +96,7 @@ public struct ClipHistogram: Equatable, Sendable {
                 above += Double(counts[first + top])
                 top -= 1
             }
+            guard Double(top) >= Self.lowestClip else { return 0 }
             let near = counts[(first + max(0, top - 6))..<(first + Self.binCount)].reduce(0.0) { $0 + Double($1) }
             return near / Double(pixels)
         }.min() ?? 0

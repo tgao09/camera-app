@@ -112,6 +112,7 @@ enum ZebraBasis: String, Sendable {
         defer {
             follower.cancel()
             model.removeFrameConsumer(calibrator)
+            if calibrator.isCameraChanged { model.banner.show("The camera couldn’t go back to your mode. Choose mode and lens again.") }
         }
         do {
             let record = try await calibrator.run()

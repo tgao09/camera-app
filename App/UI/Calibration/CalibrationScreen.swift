@@ -7,6 +7,11 @@ struct CalibrationScreen: View {
     let layout: MainLayout
 
     var body: some View {
+        // Without its layer nobody else clears the focus box, which belongs to one lens.
+        content.onChange(of: model.camera.snapshot.stop.lens) { model.screen.focus.clear() }
+    }
+
+    @ViewBuilder private var content: some View {
         switch model.calibration.stage {
         case .closed:
             EmptyView()
@@ -150,7 +155,7 @@ private struct RunningCard: View {
                     // Full when there is enough of the lamp for the run to start.
                     ProgressView(value: min(status.share / Calibrator.wantedShare, 1)).tint(.white)
                 }
-                Text("\(Int((status.share * 100).rounded()))% of the target is clipped")
+                Text("\(Int((status.share * 100).rounded()))% of the target is \(status.isFound ? "clipped" : "evenly bright")")
                     .font(.system(size: 13)).monospacedDigit().foregroundStyle(.white.opacity(0.8))
             }
             CalibrationButton(title: "Cancel", action: cancel)

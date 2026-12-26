@@ -84,11 +84,21 @@ private func model(_ curve: ClipCurve) throws -> ClipModel {
 
 @Test func aFlatWallIsNoClipPoint() {
     // Bright and even, but nothing clips: the plateau follows the light.
-    let wall = Lamp(light: 1)
+    let wall = Lamp(light: 2.5)
     let full = wall.reading(iso: 100)
     #expect(full.isFlatInAllChannels)
     let point = wall.point(iso: 100)
     #expect(point.red == nil && point.green == nil && point.blue == nil)
+}
+
+@Test func aCoveredLensIsNoLamp() {
+    // Black is flat and stays where it is with half the light.
+    let dark = Lamp(light: -20)
+    let histogram = dark.histogram(iso: 100, shutter: 1 / 48.0, aperture: 1.48, seed: 1)
+    #expect(histogram.shareAtTop == 0)
+    #expect(!dark.reading(iso: 100).isFlatInAllChannels)
+    #expect(ClipPoint(dark.reading(iso: 100)).green == nil)
+    #expect(dark.measurement().calibration(measuredAt: .now) == nil)
 }
 
 @Test func aDimLampLeavesTheLowStepsOut() throws {
