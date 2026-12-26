@@ -65,11 +65,17 @@ public enum RecordGate: Hashable, Sendable {
         // Our own take makes the storage busy, so that only matters before the start.
         case .busy where !isRecording:
             return .blocked(reason: .busy, fixes: [.wait])
+        case .busy where storage.remainingBytes < 0, .ready where storage.remainingBytes < 0:
+            // iOS reports -1 for a value it can't read.
+            return isRecording ? .ready(seconds: nil) : .blocked(reason: .unreadable, fixes: [.recordHEVC])
         case .busy, .ready:
+            let start = max(reservedStartBytes, Int64(reservedStartSeconds * rate))
             return decide(remaining: storage.remainingBytes,
-                          start: max(reservedStartBytes, Int64(reservedStartSeconds * rate)),
+                          start: start,
                           stop: max(reservedStopBytes, Int64(reservedStopSeconds * rate)),
-                          reason: .reservedSpaceLow, fixes: [.refill, .recordHEVC])
+                          reason: .reservedSpaceLow,
+                          // Refilling doesn't help when the whole reservation is too small.
+                          fixes: [storage.initialBytes < start ? .openSettings : .refill, .recordHEVC])
         }
     }
 }

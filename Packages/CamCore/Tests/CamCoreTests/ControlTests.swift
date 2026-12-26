@@ -38,7 +38,8 @@ private let readout = CameraReadout(aperture: 1.78, shutterSeconds: 1 / 60, iso:
 
 @Test func videoShutterScaleIsCutToTheLens() {
     // 360° at 24 is 0.04167 s. A limit rounded to microseconds still allows it, a shorter one doesn't.
-    #expect(DialScale.shutter(lens(shutter: 0.00002...0.041666), mode: video(.fps24)).entries.last?.label == "360°")
+    let full = DialScale.shutter(lens(shutter: 0.00002...0.041666), mode: video(.fps24)).entries.last
+    #expect(full?.label == "360°" && full?.value == 0.041666)
     #expect(DialScale.shutter(lens(shutter: 0.00002...0.04), mode: video(.fps24)).entries.last?.label == "270°")
     #expect(DialScale.shutter(lens(shutter: 0.002...0.0417), mode: video(.fps24)).entries.first?.label == "22.5°")
     // Never empty, even if no usual angle fits.
@@ -73,12 +74,16 @@ private let readout = CameraReadout(aperture: 1.78, shutterSeconds: 1 / 60, iso:
     #expect(focus[84].label == "0.42" && focus[85].label == "0.425")
     let white = DialScale.whiteBalance.entries
     #expect(white.count == 76 && white.first?.label == "2500K" && white.last?.label == "10000K")
+    #expect(DialScale.tint.entries.count == 101 && DialScale.tint.entries[56].label == "+6" && DialScale.tint.entries[44].label == "-6")
+    #expect(DialLabel.angle(degrees: 179.99) == "180°" && DialLabel.angle(degrees: 172.8) == "172.8°")
     #expect(white[31].value == 5600 && !white[31].isMajor && white[30].isMajor)
 }
 
 @Test func everyScaleRisesAndHasUniqueLabels() {
     let scales = [DialScale.iris(lens()), .iso(lens()), .shutter(lens(), mode: video(.fps24)),
-                  .shutter(lens(shutter: 0.00001...30), mode: .photo(.bayer12)), .focus, .whiteBalance]
+                  .shutter(lens(shutter: 0.00001...30), mode: .photo(.bayer12)),
+                  .shutter(lens(shutter: 0.001...0.29), mode: .photo(.bayer12)), .iso(lens(iso: 24.51...3000)),
+                  .focus, .whiteBalance, .tint]
     for scale in scales {
         #expect(zip(scale.entries, scale.entries.dropFirst()).allSatisfy { $0.value < $1.value })
         #expect(Set(scale.entries.map(\.label)).count == scale.entries.count)

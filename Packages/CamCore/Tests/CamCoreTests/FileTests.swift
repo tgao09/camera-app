@@ -20,15 +20,22 @@ private func nextVideo(after names: [String]) -> String {
     let first = TakeName.next(.video, in: [], at: halfPastThree, stop: .mm24, calendar: utc)
     #expect(first.take(.log2) == "A001_1530_24mm_LOG2.mov")
     #expect(first.sidecar == "A001_1530_24mm.json")
-    #expect(first.finished(lookID: "film.day250.print83") == "A001_1530_24mm_LOOK-day250-print83.mov")
-    #expect(first.finished(lookID: "cube.0123456789ab") == "A001_1530_24mm_LOOK-0123456789ab.mov")
-    #expect(first.finished(lookID: "film.my look/2") == "A001_1530_24mm_LOOK-my-look-2.mov")
+    #expect(first.finished(lookID: "film.day250.print83", existing: []) == "A001_1530_24mm_LOOK-day250-print83.mov")
+    #expect(first.finished(lookID: "cube.0123456789ab", existing: []) == "A001_1530_24mm_LOOK-0123456789ab.mov")
+    #expect(first.finished(lookID: "film.my look/2", existing: []) == "A001_1530_24mm_LOOK-my-look-2.mov")
     let photo = TakeName.next(.photo, in: ["A007_1200_24mm_LOG2.mov"], at: halfPastThree, stop: .mm24, calendar: utc)
     #expect(photo.photo(.proRAW48) == "P0001_1530_24mm.dng" && photo.photo(.bayer12) == "P0001_1530_24mm.dng")
     #expect(photo.photo(.heif48) == "P0001_1530_24mm.heic")
-    #expect(photo.finished(lookID: "film.portrait400.print83") == "P0001_1530_24mm_LOOK-portrait400-print83.heic")
+    #expect(photo.finished(lookID: "film.portrait400.print83", existing: []) == "P0001_1530_24mm_LOOK-portrait400-print83.heic")
     let early = TakeName(series: .video, number: 2, hour: 7, minute: 5, stop: .mm200)
     #expect(early.take(.raw) == "A002_0705_200mm_RAW.mov")
+}
+
+@Test func finishedCopiesNeverShareAName() {
+    let name = TakeName(series: .video, number: 1, hour: 15, minute: 30, stop: .mm24)
+    var folder: [String] = []
+    for id in ["film.a.b", "film.a-b", "film.a.b"] { folder.append(name.finished(lookID: id, existing: folder)) }
+    #expect(folder == ["A001_1530_24mm_LOOK-a-b.mov", "A001_1530_24mm_LOOK-a-b-2.mov", "A001_1530_24mm_LOOK-a-b-3.mov"])
 }
 
 @Test func namesUseLocalTime() {
@@ -171,12 +178,16 @@ private func seconds(_ gate: RecordGate) -> Double? {
     #expect(gate(.busy, 1_800_000_000, measured: 2e8, recording: true) == .ready(seconds: 1))
     // An unreadable value is no reason to end a take.
     #expect(gate(.error, -1, recording: true) == .ready(seconds: nil))
+    #expect(gate(.busy, -1, recording: true) == .ready(seconds: nil))
 }
 
 @Test func gateExplainsEachState() {
     #expect(gate(.unsupported, 0) == .blocked(reason: .unsupported, fixes: [.recordHEVC]))
     #expect(gate(.notConfigured, 0) == .blocked(reason: .notSetUp, fixes: [.openSettings, .recordHEVC]))
     #expect(gate(.error, -1) == .blocked(reason: .unreadable, fixes: [.recordHEVC]))
+    #expect(gate(.ready, -1) == .blocked(reason: .unreadable, fixes: [.recordHEVC]))
+    // A reservation of 40 GB can't hold 20 seconds at 3 GB a second, so refilling it wouldn't help.
+    #expect(gate(measured: 3e9) == .blocked(reason: .reservedSpaceLow, fixes: [.openSettings, .recordHEVC]))
     #expect(gate(.busy) == .blocked(reason: .busy, fixes: [.wait]))
 }
 
@@ -192,5 +203,5 @@ private func seconds(_ gate: RecordGate) -> Double? {
 @Test func gateIgnoresAUselessRate() {
     let normal = gate()
     for rate in [0, -5, Double.nan, .infinity] { #expect(gate(measured: rate) == normal) }
-    #expect(gate(measured: 1e300) == .blocked(reason: .reservedSpaceLow, fixes: [.refill, .recordHEVC]))
+    #expect(gate(measured: 1e300) == .blocked(reason: .reservedSpaceLow, fixes: [.openSettings, .recordHEVC]))
 }

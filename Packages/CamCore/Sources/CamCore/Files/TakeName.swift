@@ -35,7 +35,8 @@ public struct TakeName: Hashable, Sendable {
     }
 
     /// The next free name in a day's folder. `fileNames` is everything in it: sidecars and finished copies count
-    /// too, so a number isn't used again after its clean take was deleted.
+    /// too, so a number isn't used again after its clean take was deleted. A file that isn't written yet doesn't
+    /// count: create the sidecar or keep the number before asking for the next name.
     public static func next(_ series: Series, in fileNames: some Sequence<String>, at date: Date, stop: FocalStop,
                             calendar: Calendar = .current) -> TakeName {
         let highest = fileNames.lazy.compactMap { TakeName(fileName: $0) }
@@ -85,13 +86,22 @@ public struct TakeName: Hashable, Sendable {
     /// `A001_1530_24mm.json`
     public var sidecar: String { stem + ".json" }
 
-    /// `A001_1530_24mm_LOOK-day250-print83.mov`, or `.heic` for a photo.
-    public func finished(lookID: String) -> String {
-        var id = lookID[...]
-        for prefix in ["film.", "cube."] where id.hasPrefix(prefix) { id = id.dropFirst(prefix.count) }
+    /// `A001_1530_24mm_LOOK-day250-print83.mov`, or `.heic` for a photo. `existing` is what the folder holds: a
+    /// second copy with the same look, or a look with a similar name, gets `-2`, so nothing is overwritten.
+    public func finished(lookID: String, existing: some Sequence<String>) -> String {
+        let prefix = ["film.", "cube."].first { lookID.hasPrefix($0) } ?? ""
+        let id = lookID.dropFirst(prefix.count)
         // Looks that tony saved may hold characters that Windows doesn't allow in a file name.
         let safe = String(id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
-        return "\(stem)_LOOK-\(safe)\(series == .photo ? ".heic" : ".mov")"
+        let ending = series == .photo ? ".heic" : ".mov"
+        let taken = Set(existing)
+        var name = "\(stem)_LOOK-\(safe)\(ending)"
+        var copy = 2
+        while taken.contains(name) {
+            name = "\(stem)_LOOK-\(safe)-\(copy)\(ending)"
+            copy += 1
+        }
+        return name
     }
 
     private static let rolls = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")

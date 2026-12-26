@@ -10,13 +10,23 @@ public enum DialLabel {
         return seconds < 0.29 ? String(format: "1/%.0f", 1 / seconds) : short(seconds, decimals: 1) + " s"
     }
 
-    public static func angle(degrees: Double) -> String { short(degrees, decimals: 2) + "°" }
+    /// A live reading comes from a rounded time, so 179.99 counts as 180.
+    public static func angle(degrees: Double) -> String {
+        short(DialScale.angles.first { abs($0 - degrees) < 0.05 } ?? degrees, decimals: 2) + "°"
+    }
+
     public static func iso(_ value: Double) -> String { short(value, decimals: 0) }
 
     /// `0.42`, with a third decimal only when there is one.
     public static func focus(_ position: Double) -> String {
         let text = String(format: "%.3f", position)
         return text.hasSuffix("0") ? String(text.dropLast()) : text
+    }
+
+    /// `+6`, `0`, `-6`
+    public static func tint(_ value: Double) -> String {
+        let whole = Int(max(-150, min(150, value)).rounded())
+        return whole > 0 ? "+\(whole)" : "\(whole)"
     }
 
     public static func kelvin(_ value: Double) -> String { short(value, decimals: 0) + "K" }
@@ -72,6 +82,10 @@ public struct DialScale: Hashable, Sendable {
         Entry(value: Double(kelvin), label: DialLabel.kelvin(Double(kelvin)), isMajor: kelvin % 500 == 0)
     }, isInStops: false)
 
+    public static let tint = DialScale(entries: (-50...50).map { step in
+        Entry(value: Double(step), label: DialLabel.tint(Double(step)), isMajor: step % 10 == 0)
+    }, isInStops: false)
+
     /// The entry closest to a live reading, so the dial opens where the camera is.
     public func nearestIndex(to value: Double) -> Int {
         guard !value.isNaN else { return 0 }
@@ -92,6 +106,10 @@ public struct DialScale: Hashable, Sendable {
         // The camera's limits are fractions rounded to its own time scale, so 360° may miss by a hair.
         let entries = angles.map(entry).filter {
             $0.value >= range.lowerBound * 0.999 && $0.value <= range.upperBound * 1.001
+        }.map {
+            var allowed = $0
+            allowed.value = min(range.upperBound, max(range.lowerBound, $0.value))
+            return allowed
         }
         if !entries.isEmpty { return DialScale(entries: entries, isInStops: true) }
         let nearest = min(range.upperBound, max(range.lowerBound, Shutter.seconds(angle: 180, fps: fps)))
@@ -115,8 +133,10 @@ public struct DialScale: Hashable, Sendable {
         }
         let low = range.lowerBound, high = range.upperBound
         var entries = [entry(low, true)]
-        // A marked value within 1% of an end would only show the same number twice.
-        for (index, value) in marked.enumerated() where value > low * 1.01 && value < high / 1.01 {
+        // A marked value that is practically one of the ends would only show the same number twice.
+        let ends = [label(low), label(high)]
+        for (index, value) in marked.enumerated()
+        where value > low * 1.01 && value < high / 1.01 && !ends.contains(label(value)) {
             entries.append(entry(value, (index - wholeStop) % 3 == 0))
         }
         if high > low { entries.append(entry(high, true)) }
@@ -133,7 +153,7 @@ public struct DialScale: Hashable, Sendable {
                                            5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250,
                                            200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4]
         .map { 1 / $0 } + [0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30]
-    private static let angles: [Double] = [11.25, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 216, 270, 360]
+    fileprivate static let angles: [Double] = [11.25, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 216, 270, 360]
     private static let majorAngles: Set<Double> = [11.25, 22.5, 45, 90, 180, 360]
     private static let photoPreviewFPS = 30.0
 }

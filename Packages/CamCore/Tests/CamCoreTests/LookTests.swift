@@ -21,6 +21,7 @@ private let corners = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
     let rich = try cube(text)
     #expect(rich.title == "Day # 250" && rich.table == plain.table && rich.domainMax == SIMD3(1, 2, 1))
     #expect(try cube(text.replacingOccurrences(of: "\n", with: "\r\n")) == rich)
+    #expect(try cube("title x\nlut_3d_size 2\n" + corners).title == "x")
     #expect(try cube("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE -1 3\n" + corners).domainMin == SIMD3(-1, -1, -1))
 
     // An old title with a Latin-1 letter isn't valid UTF-8.
@@ -36,14 +37,14 @@ private let corners = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
     #expect(refusal("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n").contains("1D LUT"))
     #expect(refusal(head + corners + "0 0 0\n").contains("9 colours but should have 8"))
     #expect(refusal(head + corners.dropLast(6)).contains("7 colours but should have 8"))
-    for word in ["nan", "NaN", "inf", "-inf", "infinity", "1e999", "1e60", "0,5", "x"] {
+    for word in ["nan", "NaN", "inf", "-inf", "infinity", "1e999", "1e60", "65505", "0,5", "x"] {
         #expect(refusal(head + corners.dropLast(6) + "1 1 \(word)\n").contains("Line 9"), "\(word)")
         #expect(refusal(head + corners.dropLast(6) + "\(word) 1 1\n").contains("Line 9"), "\(word)")
     }
     #expect(refusal(head + "0 0\n" + corners).contains("3 numbers"))
     #expect(refusal("LUT_3D_SIZE 1\n0 0 0\n").contains("between 2 and 65"))
     #expect(refusal("LUT_3D_SIZE 66\n").contains("between 2 and 65"))
-    #expect(refusal("LUT_3D_SIZE 1e30\n").contains("between 2 and 65"))
+    #expect(refusal("LUT_3D_SIZE 1e4\n").contains("between 2 and 65"))
     #expect(refusal(head + head + corners).contains("more than one"))
     #expect(refusal(head + "DOMAIN_MAX 1 0 1\n" + corners).contains("range is empty"))
     #expect(refusal(head + "LUT_IN_VIDEO_RANGE\n" + corners).contains("LUT_IN_VIDEO_RANGE"))

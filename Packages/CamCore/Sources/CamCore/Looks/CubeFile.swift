@@ -11,6 +11,8 @@ public struct CubeFileError: LocalizedError, Hashable, Sendable {
 public struct CubeFile: Hashable, Sendable {
     public static let sizes = 2...65
     public static let maximumBytes = 32_000_000
+    /// The largest 16-bit float, because the shader's texture holds the table in that format.
+    static let maximumValue: Float = 65504
 
     public var title: String?
     public let size: Int                // points along each side
@@ -30,7 +32,9 @@ public struct CubeFile: Hashable, Sendable {
             let out = colour(Double(r) / last, Double(g) / last, Double(b) / last)
             table += [Float(out.0), Float(out.1), Float(out.2)]
         } } }
-        guard table.allSatisfy(\.isFinite) else { throw CubeFileError("The LUT has a value that isn't a number.") }
+        guard table.allSatisfy({ abs($0) <= Self.maximumValue }) else {
+            throw CubeFileError("The LUT has a value that isn't a usable number.")
+        }
         self.title = title
         self.size = size
         self.table = table
@@ -74,8 +78,8 @@ public struct CubeFile: Hashable, Sendable {
                     throw CubeFileError("Line \(lineNumber) of the LUT should have \(count) numbers.")
                 }
                 return try values.map {
-                    guard let value = $0, value.isFinite, Float(value).isFinite else {
-                        throw CubeFileError("Line \(lineNumber) of the LUT has a value that isn't a number.")
+                    guard let value = $0, abs(value) <= Double(Self.maximumValue) else {
+                        throw CubeFileError("Line \(lineNumber) of the LUT has a value that isn't a usable number.")
                     }
                     return value
                 }
@@ -85,7 +89,7 @@ public struct CubeFile: Hashable, Sendable {
                 for value in try numbers(words[...], count: 3) { table.append(Float(value)) }
                 continue
             }
-            switch String(decoding: first, as: UTF8.self) {
+            switch String(decoding: first, as: UTF8.self).uppercased() {
             case "TITLE":
                 let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
                     .dropFirst("TITLE".count)
