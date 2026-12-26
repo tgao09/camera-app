@@ -169,11 +169,14 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
                 if case FilmEngineError.failed = error { countError(error) }
                 throw error
             }
-            commandBuffer.addCompletedHandler { [frames] _ in frames.finish(frame) }
-            state.withLock { $0.errorsInARow = 0 }
+            commandBuffer.addCompletedHandler { [weak self, frames] done in
+                frames.finish(frame)
+                if let error = done.error { self?.countError(error) } else { self?.state.withLock { $0.errorsInARow = 0 } }
+            }
         }
-        if state.withLock({ $0.prepared == nil && $0.waiting > 0 }) { throw LookBusy() }
-        guard state.withLock({ $0.prepared != nil }) else { throw isBroken ? FilmEngineError.broken : .notPrepared }
+        // Before anything is prepared the context may not exist yet, and making it takes too long for a frame.
+        let now = state.withLock { $0 }
+        if now.prepared == nil { throw now.waiting > 0 ? LookBusy() : FilmEngineError.notPrepared as any Error }
         let gate = try liveContext().gate
         switch quality {
         case .live: try gate.encode(work)

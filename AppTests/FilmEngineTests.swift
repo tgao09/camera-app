@@ -7,10 +7,11 @@ import Testing
 
 // MARK: Without the engine
 
-@Test func framesGiveUpWhileAPrepareRuns() async throws {
+@Test(.timeLimit(.minutes(1))) func framesGiveUpWhileAPrepareRuns() async throws {
     let gate = FilmEngineGate()
     let isInside = Mutex(false), mayLeave = DispatchSemaphore(value: 0)
-    let prepare = Task.detached {
+    // Not a task: it blocks its thread, and there may be only one for tasks.
+    DispatchQueue.global().async {
         gate.prepare {
             isInside.withLock { $0 = true }
             mayLeave.wait()
@@ -19,7 +20,7 @@ import Testing
     try await eventually { isInside.withLock { $0 } }
     #expect(throws: LookBusy.self) { try gate.encode {} }
     mayLeave.signal()
-    await prepare.value
+    gate.wait {}
     try gate.encode {}
 }
 
@@ -159,17 +160,20 @@ private func shippedLooks() throws -> [Look] {
         let base = try look("film.day250.print83")
         try renderer.prepareLive(width: width, height: height, look: base, colour: .appleLog2)
         let end = ContinuousClock.now + .seconds(5)
-        let slider = Task.detached {
-            var step = 0
+        let steps = Mutex(0), problems = Mutex<[String]>([]), isDone = Mutex(false)
+        DispatchQueue.global().async {
             while ContinuousClock.now < end {
-                guard case .film(var film) = base.kind else { return }
-                step += 1
-                film.pushPullStops = Double(step % 9) / 4 - 1
+                guard case .film(var film) = base.kind else { break }
+                film.pushPullStops = Double(steps.withLock { $0 } % 9) / 4 - 1
                 var look = base
                 look.kind = .film(film)
-                try renderer.prepareLive(width: 1280, height: 720, look: look, colour: .appleLog2)
-                try await Task.sleep(for: .milliseconds(250))
+                do {
+                    try renderer.prepareLive(width: 1280, height: 720, look: look, colour: .appleLog2)
+                    steps.withLock { $0 += 1 }
+                } catch { problems.withLock { $0.append("\(error)") } }
+                Thread.sleep(forTimeInterval: 0.25)
             }
+            isDone.withLock { $0 = true }
         }
         let pattern = try FilmEnginePattern(width: width, height: height)
         var drawn = 0, busy = 0
@@ -182,7 +186,9 @@ private func shippedLooks() throws -> [Look] {
                 try await Task.sleep(for: .milliseconds(5))
             }
         }
-        try await slider.value
+        while !isDone.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(problems.withLock { $0 } == [])
+        #expect(steps.withLock { $0 } > 3)
         #expect(drawn > 5, "\(drawn) drawn, \(busy) busy")
         #expect(!renderer.isBroken)
     }
@@ -207,4 +213,7 @@ private func shippedLooks() throws -> [Look] {
         print("film engine probe:", String(decoding: try JSONEncoder().encode(result), as: UTF8.self))
     }
 }
+#else
+/// Fails when the app has the engine and these tests can't see it.
+@Test func thereIsNoEngineToTest() { #expect(FilmEngine.version == "none") }
 #endif

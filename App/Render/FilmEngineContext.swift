@@ -57,10 +57,28 @@ final class FilmEngineContext: @unchecked Sendable {
         try gate.prepare {
             let isKnown = FileManager.default.fileExists(atPath: archive.path)
             try filmEngineCheck("prewarm", ff_context_prewarm_pipelines(handle, archive.path, 0))
-            if !isKnown { try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, archive.path)) }
+            // That leaves out the shaders for moving pictures. A stream makes those when it prepares.
+            var stream: ff_session_stream_t?
+            try filmEngineCheck("create stream", ff_session_stream_create(handle, &stream))
+            defer { ff_session_stream_destroy(stream) }
+            for film in Self.oneOfEachMedium {
+                var settings = film.stream(width: 320, height: 180, recordedWidth: 320, realtime: true, frameIndex: 0)
+                try filmEngineCheck("prepare stream", ff_stream_prepare(stream, 320, 180, FF_FMT_RGBA16_FLOAT, &settings))
+            }
+            guard !isKnown else { return }
+            // Moved into place when complete, so the app can be closed at any moment.
+            let unfinished = archive.appendingPathExtension("new")
+            try? FileManager.default.removeItem(at: unfinished)
+            try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, unfinished.path))
+            try FileManager.default.moveItem(at: unfinished, to: archive)
         }
         Log.info(.looks, "film engine ready", ["seconds": (ContinuousClock.now - start) / .seconds(1)])
     }
+
+    private static let oneOfEachMedium = [
+        FilmSettings(stockID: "vision250d", printID: "vision2383"), FilmSettings(stockID: "velvia50", printID: nil),
+        FilmSettings(stockID: "trix400", printID: "vc_bw_multigrade"),
+    ]
 
     func missingParts(of film: FilmSettings) throws -> [String] {
         gate.wait {
