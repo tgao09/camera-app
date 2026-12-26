@@ -135,6 +135,7 @@ private func reference(_ buffer: CVPixelBuffer) throws -> CodeHistogram {
     let folders = AppFolders.temporary()
     let first = AppModel(environment: .fake(folders: folders))
     #expect(!first.scopes.showsFalseColour && !first.scopes.showsHistogram && !first.scopes.showsGrid)
+    first.scopes.showsZebras = false
     first.scopes.showsFalseColour = true
     first.scopes.showsHistogram = true
     first.scopes.showsGrid = true

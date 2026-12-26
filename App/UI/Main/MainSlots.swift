@@ -36,6 +36,7 @@ import SwiftUI
                   locksDuringTake: true) { model.screen.sheet = .modes }
         FramingRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
+        ZebraRows(model: model)
         ScopesRows(model: model)
         LibraryRow(model: model)
     }

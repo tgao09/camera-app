@@ -56,7 +56,7 @@ import UIKit
         dial = DialModel(camera: camera)
         looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
                            settings: settings, camera: camera, banner: banner)
-        let calibration = CalibrationModel()
+        let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
         takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
         photo = PhotoModel()
@@ -71,7 +71,8 @@ import UIKit
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         if let host = environment.camera as? any CameraButtonHosting {
-            cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen)
+            cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen,
+                                             calibration: calibration)
         }
         connectConsumers()
         followPreviewSettings()

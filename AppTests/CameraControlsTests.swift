@@ -89,7 +89,8 @@ private actor FakeButton: CameraButtonHosting {
 
 @MainActor @Test func theButtonDrivesTheSameModelsAsTheScreen() async throws {
     let model = AppModel(environment: .fake()), host = FakeButton()
-    let button = CameraButtonModel(host: host, camera: model.camera, dial: model.dial, looks: model.looks, screen: model.screen)
+    let button = CameraButtonModel(host: host, camera: model.camera, dial: model.dial, looks: model.looks,
+                                   screen: model.screen, calibration: model.calibration)
     try await eventually { model.camera.snapshot.readout != nil && model.camera.snapshot.capabilities != nil }
 
     host.press.yield(.covers(true))
