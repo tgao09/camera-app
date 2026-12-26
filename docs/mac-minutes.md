@@ -16,3 +16,4 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 26 Dec | App build 5 | both | 4 | 16 | Green, wave 1 without WP-30, and WP-20. 68 of 68 tests passed |
 | 26 Dec | App build 6 | both | 2 | 18 | Install file green with WP-11. Tests didn't compile: one #require inside another |
 | 26 Dec | App build 7 | tests | 4 | 22 | Red: 77 of 78. The Simulator's encoder fell behind for one frame of a recorder test |
+| 26 Dec | App build 8 | both | 5 | 27 | Install file green with the film engine in it. 92 of 93 tests passed, all of the engine's too. Red: the same recorder test as in build 7 |
