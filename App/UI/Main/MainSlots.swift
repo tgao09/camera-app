@@ -9,7 +9,7 @@ import SwiftUI
         CameraView(model: model) { model.screen.pictureRect = $0 }
     }
     /// Bottom centre, up to 140 points high, aligned to the bottom.
-    @ViewBuilder static func dial(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func dial(_ model: AppModel) -> some View { DialPanel(dial: model.dial) }
     /// 104 x 44 under the record button.
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.
