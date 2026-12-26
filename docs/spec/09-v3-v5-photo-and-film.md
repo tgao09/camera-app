@@ -36,6 +36,15 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 7. A thumbnail of the last photo sits under the shutter. It shows the untouched preview at once and swaps to the finished photo when WP-32 delivers it. Tap to open the viewer: zoom, look strip, *RAW only*, share, delete.
 8. *48 HEIF* is Apple’s finished picture. It is saved as it is and gets no film look. The look button is dimmed there and says why.
 
+As built:
+
+- `PhotoFinishing` is the seam to WP-32, described in **Shared contracts**.
+- The switch goes back to the last photo mode. The setting only decides the first one. If a lens turns out not to offer a mode, the nearest one comes on and the banner says so.
+- The exposure note names only what was set by hand and changed. The hint in the dark waits 1.5 seconds and until no other message is on screen. Both are in `CamCore/Controls/PhotoNotes.swift`.
+- The switch waits for photos in progress before it fades, says so in the banner, and the shutter is busy meanwhile. `ModeFade` draws the last frame through the preview renderer and lays it over the screen until the camera has changed.
+- The viewer pages through the last 200 photos. It shows up to 4096 pixels on the long side, because a whole 48 MP picture takes 200 MB of memory. A RAW-only photo is developed by iOS for the viewer if at least 1.5 GB is free, otherwise its small built-in picture has to do.
+- *Finish RAW photos with the look* in Settings is on by default. Off means that new photos are RAW only.
+
 **Done when:** `AppTests` cover switching modes, the 3-photo limit and the exposure warning on the fake camera. *Phone:* check 13 with real scenes.
 
 ## WP-32 Develop the photo
@@ -140,7 +149,7 @@ As built:
 - A copy starts only if 4 GB stay free after it. One that fails stays in the queue with its reason, *Try again* and *Remove*. A job whose take was deleted disappears. If the app ends twice in the middle of the same copy, that one waits for *Try again*. Time in which the copy itself was waiting doesn’t count.
 - ProRes RAW counts as unreadable if the reader refuses the format, delivers no frame, or frames without color tags. Another error only stops that one copy. Those takes then get no automatic copy until iOS changes, and the library says why.
 - The app keeps the screen on whenever it is in front, so a copy needs nothing of its own.
-- Copies by hand: hold a take in the library. The queue is on top of the library, and the drawer has a row while there is one.
+- Copies by hand: hold a take in the library. Takes on a drive get no copies, because the app can’t read them later. The queue is on top of the library, and the drawer has a row while there is one.
 - The shaders ran on Linux as C++ and match `FinishColour`. *Verify on phone:* that Log frames come out of the reader unconverted, ProRes 422 HQ written in the app’s folder, whether iOS reads ProRes RAW, the speed, and that the preview stays smooth meanwhile.
 
 ## WP-42 Look library and sliders
@@ -223,6 +232,20 @@ As built:
 4. Ask for writer settings with the version that takes an `outputFileURL`, because iOS allows more on a drive.
 5. Offer 60, 100 and 120 fps ProRes only while a drive is connected and only if the format list has them. The shutter angle follows the frame rate.
 6. **Unplugged during a take:** stop, keep what was written, tell tony, and try to recover the file when the drive returns. On a drive, write 10-second fragments: Apple recommends at least that for external storage. At most the last 10 seconds are lost.
+
+As built:
+
+- The drawer has a row *Record to*. Inside the phone the codec decides between the two places, because iOS takes only ProRes into the fast space. So *Phone* switches to HEVC and *Phone, fast space* to ProRes. *SSD* takes both.
+- iOS asks for permission when *SSD* is chosen for the first time. Developers report that it doesn’t always call back, so the app also watches the status.
+- The choice stays *SSD* while the drive is away. Takes go to the phone meanwhile, and to the drive again when it is back.
+- `FormatChoice.driveModes` lists 60, 100 and 120 fps for 4K Log 2, small open gate and RAW, as far as the format list has them. They are in `LensCapabilities.driveModes` and appear in the mode sheet only while takes go to the drive. If it goes, the mode changes to the nearest one for the phone.
+- The take’s details stay on the phone, with the drive’s name, the file’s place and a bookmark in `drive`. The library lists the take and says where its file is, but doesn’t play, rename or share it. *Remove* deletes only the entry. No finished copy is made from a drive.
+- An unplugged take ends with `TakeResult.driveLost`. When a drive comes, the app looks for the file of every take without a proper end, and marks it *recovered* if it has at least one second. The same happens after a crash.
+- A file is looked for by its bookmark. Its plain path counts only on the drive with the same ID, because every drive has a `DCIM/100APPLE/IMG_0001.MOV`.
+- Closing a file on a drive may take 20 seconds. After that the take ends as failed, so that a missing answer from iOS can’t block the camera.
+- A failed take on a drive never switches a capture layout off, because the drive is the likelier cause.
+- Of a drive, 20 seconds must be free to start, and 8 to go on, but at least 4 and 2 GB.
+- *Verify on phone:* the permission question, whether the bookmark still opens the file after the drive was away, whether the first fragment on exFAT survives a pulled cable, dropped frames at 4K 120, and whether iOS ends the writer quickly when the drive is gone.
 
 **Done when:** `AppTests` cover choosing, losing and regaining a fake drive. *Phone:* only if tony owns a USB-C SSD.
 

@@ -83,6 +83,7 @@ import Observation
 
     /// Why this take can't have a finished copy, in plain words. nil = it can.
     func reasonAgainst(_ take: LibraryTake) -> String? {
+        guard take.drive == nil else { return "This take is on a drive, and copies are only made of takes on the phone." }
         guard take.isCleanTake else { return "The clean take was deleted, and a copy can only be made from it." }
         guard let plan = take.plan else { return "The details of this take are missing, so its colors are unknown." }
         if plan.bakesLook { return "This take was recorded with its look, so it is finished already." }

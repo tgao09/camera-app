@@ -316,6 +316,8 @@ private func text(_ name: String, beside url: URL) throws -> String {
     try await eventually { (try? sidecar(next))?.finished != nil && !finisher.isBusy.value }
     #expect(try sidecar(photo).finished.map { $0.isHalfSize ? "half" : "full" } ?? "none" == size)
     #expect(!FileManager.default.fileExists(atPath: part.path))
+    // Without this the viewer would wait for it for ever.
+    if size == "none" { try await eventually { events.count("failed") == 1 } }
 
     // Someone who picks a look gets another full try.
     try bench.files.change(photo) { $0.look = night }

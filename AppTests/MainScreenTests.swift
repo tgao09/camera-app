@@ -211,4 +211,5 @@ import UIKit
     try await takeScreenshotsOfTheLooks()
     try await takeScreenshotOfTheLibrary()
     try await takeScreenshotsOfTheGuides()
+    try await takeScreenshotsOfPhotoMode()
 }

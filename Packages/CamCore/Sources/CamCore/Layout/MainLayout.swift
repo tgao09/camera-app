@@ -18,6 +18,7 @@ public struct MainLayout: Equatable, Sendable {
 
     public static let touch = 44.0          // smallest touch target
     public static let recordSize = 72.0
+    public static let photoStripWidth = 220.0   // three modes side by side
     public static let columnWidth = 104.0   // fits into the side bar of a 4:3 picture
 
     public var screen: CGRect
@@ -63,7 +64,8 @@ public struct MainLayout: Equatable, Sendable {
         }
         record = CGRect(x: columnX + (Self.columnWidth - Self.recordSize) / 2, y: safe.midY - Self.recordSize / 2,
                         width: Self.recordSize, height: Self.recordSize)
-        photoStrip = inColumn(record.minY - gap - Self.touch, Self.touch)
+        photoStrip = CGRect(x: safe.maxX - Self.photoStripWidth, y: record.minY - gap - Self.touch,
+                            width: Self.photoStripWidth, height: Self.touch)
         // One place in both modes, so that the switch doesn't move away under the thumb.
         modeSwitch = inColumn(photoStrip.minY - gap - Self.touch, Self.touch)
         handle = CGRect(x: safe.maxX - Self.touch, y: safe.minY, width: Self.touch, height: Self.touch)
@@ -116,9 +118,10 @@ public struct MainLayout: Equatable, Sendable {
     public static let focusSliderSize = CGSize(width: 44, height: 130)
 
     /// The brightness slider stands beside the focus box, on the side with room, and never on another control.
-    public func focusSlider(besideBoxAt centre: CGPoint) -> CGRect {
+    /// The strip of photo modes reaches further into the picture than the other buttons.
+    public func focusSlider(besideBoxAt centre: CGPoint, isPhoto: Bool = false) -> CGRect {
         let size = Self.focusSliderSize
-        let free = CGRect(x: lensRail.maxX + 6, y: status.maxY + 6, width: modeSwitch.minX - lensRail.maxX - 12,
+        let free = CGRect(x: lensRail.maxX + 6, y: status.maxY + 6, width: (isPhoto ? photoStrip : modeSwitch).minX - lensRail.maxX - 12,
                           height: dial.minY - status.maxY - 12)
         let distance = Self.focusBoxSize / 2 + 4
         let right = centre.x + distance

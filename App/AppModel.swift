@@ -6,15 +6,22 @@ import UIKit
 
 /// The one line at the top of the screen for errors and warnings. Any model may show a message here.
 @MainActor @Observable final class BannerModel {
+    /// One thing to do about the message, as a button beside it.
+    struct Action {
+        let title: String
+        let run: @MainActor () -> Void
+    }
     struct Message: Equatable, Identifiable {
         let id = UUID()
         var text: String
         var staysUntilTapped: Bool
+        var action: Action?
+        static func == (one: Message, other: Message) -> Bool { one.id == other.id }
     }
     private(set) var message: Message?
 
-    func show(_ text: String, staysUntilTapped: Bool = false) {
-        message = Message(text: text, staysUntilTapped: staysUntilTapped)
+    func show(_ text: String, staysUntilTapped: Bool = false, action: Action? = nil) {
+        message = Message(text: text, staysUntilTapped: staysUntilTapped, action: action)
     }
     func show(_ error: any Error) {
         Log.error(.app, "shown to the person", ["error": "\(error)"])
@@ -30,10 +37,12 @@ import UIKit
     let settings: SettingsModel
     let camera: CameraModel
     let dial: DialModel
+    let drive: ExternalDriveModel
     let takes: TakesModel
     let looks: LooksModel
     let calibration: CalibrationModel
     let photo: PhotoModel
+    let modeFade: ModeFade
     let scopes: ScopesModel
     let finish: FinishModel
     let screen: MainScreenModel
@@ -62,18 +71,23 @@ import UIKit
                            settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
-        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
+        drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
+        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration,
+                           drive: drive, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
         photoFinisher = PhotoFinisher(files: photoFiles, folders: environment.folders, settings: environment.settings,
                                       developer: PhotoDeveloper(files: LUTFiles(folders: environment.folders)))
         photoFinisher.follow(environment.camera)
-        photo = PhotoModel()
+        photo = PhotoModel(files: photoFiles, folders: environment.folders, camera: camera, looks: looks,
+                           settings: settings, banner: banner, finisher: photoFinisher)
+        modeFade = ModeFade(preview: environment.preview)
         scopes = ScopesModel(settings: settings)
         let finish = FinishModel(environment: environment, settings: settings, camera: camera, takes: takes,
                                  photosAreBusy: photoFinisher.isBusy, banner: banner)
         self.finish = finish
         takes.onFinished = { finish.takeFinished($0) }
-        screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
+        screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner,
+                                 fade: modeFade)
         report = ReportModel(environment: environment, calibration: calibration)
         report.filmEngineVersion = FilmEngine.version
         report.appLaunched()
@@ -149,7 +163,7 @@ import UIKit
     }
 
     private func connectConsumers() {
-        var consumers: [any FrameConsumer] = [environment.preview, takes.consumer]
+        var consumers: [any FrameConsumer] = [environment.preview, modeFade.grabber, takes.consumer]
         if let scopes = scopes.consumer { consumers.append(scopes) }
         consumers += guests
         let all = consumers
@@ -163,7 +177,7 @@ import UIKit
     }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: isPhotoMode ? looks.photoLook : looks.videoLook,
+        PreviewSettings(look: isPhotoMode ? photo.look : looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,

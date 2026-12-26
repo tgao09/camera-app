@@ -89,6 +89,8 @@ private func layouts() -> [MainLayout] {
                     #expect(!slider.intersects(control))
                 }
                 #expect(slider.height >= 120)
+                let photoSlider = layout.focusSlider(besideBoxAt: centre, isPhoto: true)
+                #expect(!photoSlider.intersects(layout.photoStrip) && !photoSlider.intersects(layout.lensRail))
             }
         }
     }

@@ -373,13 +373,25 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
 
     /// The newest frame as an image, for the screenshots in tests.
     func newestPicture(area: PreviewArea) async -> UIImage? {
+        await picture { self.newestFrame.map { ($0, area) } }
+    }
+
+    /// This frame as the screen shows it, as large as the screen. nil when there is no screen.
+    func picture(of frame: CameraFrame) async -> UIImage? {
+        await picture { self.surfaces.last.map { (frame, $0.area) } }
+    }
+
+    /// `choose` runs with `lock` held.
+    private func picture(_ choose: @escaping @Sendable () -> (CameraFrame, PreviewArea)?) async -> UIImage? {
         await withCheckedContinuation { continuation in
             renderQueue.async {
-                let job: Job? = self.lock.withLock {
-                    self.newestFrame.map { self.job($0, clipISO: self.newestClipISO) }
+                let next: (Job, PreviewArea)? = self.lock.withLock {
+                    choose().map { (self.job($0.0, clipISO: self.newestClipISO), $0.1) }
                 }
-                let texture = job.flatMap { self.renderOffscreen($0, area: area, format: .bgra8Unorm) }
-                continuation.resume(returning: texture.flatMap { Self.image(from: $0, scale: area.scale) })
+                let image: UIImage? = next.flatMap { job, area in
+                    self.renderOffscreen(job, area: area, format: .bgra8Unorm).flatMap { Self.image(from: $0, scale: area.scale) }
+                }
+                continuation.resume(returning: image)
             }
         }
     }
