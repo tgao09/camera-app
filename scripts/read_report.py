@@ -229,7 +229,7 @@ def main(path):
             if take["check"] == number_ and missing:
                 print(f"      {take['layout']}, frames missing at: {', '.join(f'{time:.1f} s' for time in missing)}")
         for key, text in check["values"].items():
-            if key.endswith(".skipped"):
+            if key.endswith(".skipped") and isinstance(text, str):
                 print(f"      Left out: {key.removesuffix('.skipped')}. {text}")
         # The app says the same things in its own words, so its errors come only where the numbers are silent.
         for line in found or check["errors"]:
