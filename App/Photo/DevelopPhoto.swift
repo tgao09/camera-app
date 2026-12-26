@@ -64,6 +64,7 @@ final class PhotoDeveloper: PhotoDeveloping, @unchecked Sendable {
     private func picture(_ raw: CIRAWFilter, scale: Double, _ job: DevelopJob, _ stop: DevelopStop) throws -> CVPixelBuffer {
         try stop.check()
         let photo = try autoreleasepool { try DevelopRAW.texture(raw, scale: scale, context: context) }
-        return try renderer.picture(from: photo, look: job.sidecar.look, seed: job.sidecar.seed, stop: stop)
+        return try renderer.picture(from: photo, look: job.sidecar.look, seed: job.sidecar.seed,
+                                    focalLength35: Double(job.sidecar.stop.rawValue), stop: stop)
     }
 }

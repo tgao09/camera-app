@@ -33,7 +33,7 @@ struct MainScreen: View {
     }
 
     private var isUncovered: Bool {
-        model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil
+        model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil && model.looks.prompt == nil
             && !model.calibration.isOpen
     }
 

@@ -42,6 +42,7 @@ struct StatusLabels: View {
             if model.camera.snapshot.layout == .movieFile {
                 label("Basic preview", colour: .white)
             }
+            if model.looks.isComparing { label("Without the look", colour: .white) }
             if let text = model.calibration.zebraLabel(for: model) { label(text, colour: .white) }
             if model.screen.isTakeRunning, CameraNotice(model.camera.snapshot) == .tooHot(isCameraOff: false) {
                 label("Too hot, the take is being stopped", colour: .red)

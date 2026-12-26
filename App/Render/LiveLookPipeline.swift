@@ -197,7 +197,7 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
         if quality == .live { watch(commandBuffer, number: now.number, isHot: conditions.isHot) }
     }
 
-    /// A LUT's own effects are for moving pictures only. The film engine does all of them for photos.
+    /// The film engine and `CubeRenderer` do every effect of a photo themselves.
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws {
         let plan = LiveLookPlan(look, usesEngine: film != nil)
         try renderer(for: plan).renderStill(input: input, look: plan.look, rows: rows, output: output, seed: seed)
