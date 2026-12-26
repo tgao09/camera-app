@@ -73,7 +73,8 @@ import Foundation
                 if await isGone(file, movie: place.movie, hadPicture: true) {
                     let result = Self.nothing(record, reason: TakeResult.driveLost)
                     await close(TakePlace(record: record, movie: place.movie, sidecar: place.sidecar), with: result)
-                    return Finished(take: nil, result: result, problem: nil)
+                    record.result = result
+                    return Finished(take: TakeStore.driveTake(record, sidecar: place.sidecar), result: result, problem: nil)
                 }
                 let result = await recover(UnfinishedTake(record: record, sidecar: place.sidecar, movie: place.movie),
                                            exposures: record.exposures)
@@ -110,6 +111,11 @@ import Foundation
         if result.isError, result.endReason != TakeResult.driveLost,
            await isGone(file, movie: place.movie, hadPicture: result.hasPicture) {
             result.endReason = TakeResult.driveLost
+        } else if result.isError, result.endReason != TakeResult.driveLost, result.hasPicture {
+            // The file is what counts, and one that can't be opened gets another try when the drive comes again.
+            do { result.durationSeconds = try await tools.inspect(place.movie).seconds } catch {
+                result.endReason = "\(TakeEnds.unreadable): \(result.endReason)"
+            }
         }
         if file.bookmark == nil, result.endReason != TakeResult.driveLost, result.hasPicture {
             place.record.drive?.bookmark = await drives.bookmark(of: place.movie)
@@ -200,7 +206,9 @@ import Foundation
         }
         // Another drive says nothing about this take.
         guard drives.state.drive?.id == file.driveID, old != TakeEnds.notOnDrive else { return nil }
-        let result = Self.nothing(take.record, reason: TakeEnds.notOnDrive)
+        // What the camera counted stays in the details.
+        var result = take.record.result ?? Self.nothing(take.record, reason: "")
+        result.endReason = TakeEnds.notOnDrive
         await close(TakePlace(record: take.record, movie: file.url, sidecar: take.sidecar), with: result)
         return result
     }

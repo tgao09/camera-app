@@ -56,6 +56,9 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
     private let queue = DispatchQueue(label: "procam.drive", qos: .utility)
     private let broadcaster: Broadcaster<ExternalDriveState>
     private var observation: NSKeyValueObservation?
+    /// The drive in use and its id, kept while it is connected. iOS may fail to read a drive's name and id at any time,
+    /// and that must not look like another drive.
+    private var current: (device: AVExternalStorageDevice, id: String, name: String)?
     /// Only for places that iOS really opened, because each open needs exactly one close.
     private var opened: [URL] = []
 
@@ -74,14 +77,23 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
     func states() -> AsyncStream<ExternalDriveState> { broadcaster.stream() }
     func refresh() { queue.async { self.read() } }
 
-    private var device: AVExternalStorageDevice? { session?.externalStorageDevices.first { $0.isConnected } }
+    private func findDevice() {
+        let listed = session?.externalStorageDevices.filter(\.isConnected) ?? []
+        if let known = current, known.device.isConnected,
+           listed.contains(where: { $0 == known.device || $0.uuid == nil || $0.uuid?.uuidString == known.id }) { return }
+        current = listed.first.map {
+            let name = $0.displayName ?? "SSD"
+            return ($0, $0.uuid?.uuidString ?? name, name)
+        }
+    }
 
     private func read() {
         guard session != nil else { return }
         let old = broadcaster.value
         var new = ExternalDriveState()
         new.access = Self.access(AVExternalStorageDevice.authorizationStatus)
-        new.drive = device.map(Self.describe)
+        findDevice()
+        new.drive = current.map { Self.describe($0.device, id: $0.id, name: $0.name) }
         guard new != old else { return }
         broadcaster.send(new)
         if new.drive?.id != old.drive?.id || new.access != old.access {
@@ -101,7 +113,7 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
         }
     }
 
-    private static func describe(_ device: AVExternalStorageDevice) -> ExternalDrive {
+    private static func describe(_ device: AVExternalStorageDevice, id: String, name: String) -> ExternalDrive {
         // -1 = iOS couldn't read it.
         func bytes(_ size: Int) -> Int64? { size < 0 ? nil : Int64(size) }
         let warnings = device.reasonsNotRecommendedForCaptureUse.map { reason -> DriveWarning in
@@ -113,8 +125,7 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
             default: .other
             }
         }
-        let name = device.displayName ?? "SSD"
-        return ExternalDrive(id: device.uuid?.uuidString ?? name, name: name, freeBytes: bytes(device.freeSize),
+        return ExternalDrive(id: id, name: name, freeBytes: bytes(device.freeSize),
                              totalBytes: bytes(device.totalSize), warnings: Set(warnings).sorted { $0.rawValue < $1.rawValue })
     }
 
@@ -139,7 +150,8 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
 
     func nextMovie() async throws -> DriveFile {
         let made: Result<DriveFile, DriveError> = await onQueue {
-            guard let device = self.device else { return .failure(.notConnected) }
+            self.findDevice()
+            guard let (device, id, name) = self.current else { return .failure(.notConnected) }
             do {
                 // The call throws a Swift error by itself, so it goes through as a Result.
                 let urls = try ObjC.catching("nextAvailableURLs") {
@@ -147,8 +159,7 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
                 }.get()
                 guard let url = urls.first else { return .failure(.noName) }
                 self.open(url)
-                let drive = Self.describe(device)
-                return .success(DriveFile(driveID: drive.id, driveName: drive.name, url: url))
+                return .success(DriveFile(driveID: id, driveName: name, url: url))
             } catch {
                 Log.error(.storage, "drive gave no place", ["error": "\(error)"])
                 return .failure(.system(error))
@@ -175,7 +186,9 @@ final class ExternalDrives: ExternalDriveProviding, @unchecked Sendable {
                     Log.warning(.storage, "bookmark not resolved", ["error": "\(error)"])
                 }
             }
-            candidates.append(file.url)
+            // Every drive has a DCIM/100APPLE/IMG_0001.MOV, so the plain path only counts on the same one.
+            self.findDevice()
+            if self.current?.id == file.driveID { candidates.append(file.url) }
             for url in candidates {
                 self.open(url)
                 if FileManager.default.fileExists(atPath: url.path) { return url }

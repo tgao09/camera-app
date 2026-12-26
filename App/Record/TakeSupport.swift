@@ -24,6 +24,9 @@ enum TakeRules {
         CMTime(seconds: isInsidePhone(url) ? 2 : 10, preferredTimescale: 600)
     }
 
+    /// How long a file on a drive may take to close. Without the drive, iOS might never answer, and the camera would wait forever.
+    static let drivePatience = Duration.seconds(20)
+
     static func check(_ plan: TakePlan, url: URL, storage: ProStorage) throws {
         guard !FileManager.default.fileExists(atPath: url.path) else { throw RecordError.fileExists }
         guard plan.usesProStorage else {
@@ -104,5 +107,12 @@ final class ResumeOnce: Sendable {
             return continuation
         }
         waiting?.resume()
+    }
+
+    func resume(after time: Duration) {
+        Task {
+            try? await Task.sleep(for: time)
+            resume()
+        }
     }
 }

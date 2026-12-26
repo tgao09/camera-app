@@ -23,6 +23,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     private var plan: TakePlan?
     private var setup: RecorderSetup?
     private var writer: AVAssetWriter?
+    private var isOnDrive = false
     private var video: AVAssetWriterInput?
     private var audio: TakeAudio?
     private var earlySound: [CMSampleBuffer] = []
@@ -65,6 +66,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             self.plan = plan
             self.setup = setup
             self.writer = writer
+            isOnDrive = !TakeRules.isInsidePhone(url)
             gaps = FrameGapCounter(rate: plan.mode.rate)
             phase = .armed
         }
@@ -312,6 +314,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         let began = ContinuousClock.now
         await withCheckedContinuation { continuation in
             let done = ResumeOnce(continuation)
+            if lock.withLock({ isOnDrive }) { done.resume(after: TakeRules.drivePatience) }
             do {
                 try ObjC.catching("finishWriting") { writer.finishWriting { done.resume() } }
             } catch {

@@ -165,7 +165,7 @@ actor TakeStore {
 
     /// A take on a drive, as its details describe it. nil = it isn't one, or it left nothing to look for.
     nonisolated static func driveTake(_ record: TakeSidecar, sidecar: URL) -> LibraryTake? {
-        guard let drive = record.drive, record.result?.hasPicture != false else { return nil }
+        guard let drive = record.drive, isWorthATry(record) || record.result?.hasPicture == true else { return nil }
         let folder = sidecar.deletingLastPathComponent()
         return LibraryTake(movie: file(record.plan.fileName, in: folder), sidecar: sidecar, plan: record.plan,
                            result: record.result, date: record.startedAt, day: folder.lastPathComponent,

@@ -51,6 +51,7 @@ struct TakeRow: View {
             return "Plug the drive in to save it"
         }
         guard let result = take.result, take.isCleanTake else { return nil }
+        if result.endReason == TakeEnds.notOnDrive { return "Not found on the drive" }
         if result.endReason == TakeResult.recovered { return "Recovered" }
         if !result.hasPicture { return "Damaged" }
         return result.isError ? "Broke off early" : nil

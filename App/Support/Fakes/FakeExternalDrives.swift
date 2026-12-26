@@ -60,7 +60,7 @@ final class FakeExternalDrives: ExternalDriveProviding {
     func bookmark(of url: URL) async -> Data? { Data(url.path.utf8) }
 
     func reopen(_ file: DriveFile) async -> URL? {
-        guard FileManager.default.fileExists(atPath: file.url.path) else { return nil }
+        guard state.drive?.id == file.driveID, FileManager.default.fileExists(atPath: file.url.path) else { return nil }
         openPlaces.withLock { $0 += 1 }
         return file.url
     }

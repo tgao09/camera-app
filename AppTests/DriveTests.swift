@@ -152,6 +152,36 @@ import Testing
         try await eventually { bench.mode?.codec == .proRes422HQ }
     }
 
+    @Test(.timeLimit(.minutes(1))) func phoneAtAHighRateMeansHEVC() async throws {
+        let bench = DriveBench(), model = bench.model
+        try await bench.run()
+        defer { model.sceneChanged(to: .background) }
+        try await bench.useDrive()
+        let fast = FormatChoice.standardMode(.log2, rate: FrameRate(frames: 120))
+        model.choose(fast)
+        try await eventually { bench.mode == fast }
+        await model.drive.choose(.phone)
+        model.drive.leaveDriveMode()        // what the clock does once a second
+        try await eventually { bench.mode?.codec == .hevc10 }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(bench.mode?.codec == .hevc10 && model.settings.recordPlace == .phone)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anotherDriveDoesntHaveTheTake() async throws {
+        let bench = DriveBench(), takes = bench.model.takes
+        try await bench.run()
+        defer { bench.model.sceneChanged(to: .background) }
+        try await bench.useDrive()
+        try await bench.record()
+        try bench.drives.unplug()
+        try await eventually { takes.status == .idle && takes.library.count == 1 }
+        // The same file name, on a drive with another id.
+        try bench.drives.plugIn(ExternalDrive(id: "other", name: "Other", freeBytes: 500_000_000_000))
+        try await Task.sleep(for: .seconds(4))
+        #expect(takes.takes.first?.endReason == TakeResult.driveLost)
+        #expect(bench.drives.openCount == 0)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRefusedDriveIsntUsed() async throws {
         let bench = DriveBench(drives: FakeExternalDrives(answer: .denied))
         try bench.drives.plugIn()

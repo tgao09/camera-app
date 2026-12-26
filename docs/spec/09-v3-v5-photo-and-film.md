@@ -42,7 +42,7 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 
 **Goal:** a RAW file becomes a finished film photo in the background, and the RAW is never touched.
 
-**Needs** WP-15, WP-22, WP-30. **Read** Film engine. **Owns** `App/Photo/Develop*`, `App/Photo/Finisher*`.
+**Needs** WP-15, WP-22, WP-30. **Read** Film engine. **Owns** `App/Photo/Develop*`, `App/Photo/Finisher*`, `Shaders/Develop*`, `CamCore/Files/DevelopPlan.swift`.
 
 1. **Save first.** The DNG and its sidecar are on disk before any developing starts.
 2. **Neutral RAW:** `CIRAWFilter(imageURL:)`. Turn off everything that makes it look finished:
@@ -63,13 +63,24 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 3. **Level:** ProRAW and plain RAW may land at different brightness. `developOffsetEV` is one constant per photo mode, 0 to begin with. Bench check 13 photographs the same grey card in both modes and prints the difference.
 4. **Film:** `LookRendering.renderStill` in strips of 2,048 rows, with the photo’s stored seed. The strip texture is as wide as the photo and exactly as high as the strip, and the last strip is shorter. After each strip, a compute shader applies the Display P3 curve and writes it into its rows of one 10-bit pixel buffer, `kCVPixelFormatType_ARGB2101010LEPacked`, bound as a `.bgr10a2Unorm` texture. Pass the slider’s grain as it is, because the renderer doubles it. The strip texture needs the usage `.renderTarget`. With a cube look: linear Rec.2020 to the LUT’s input space, then the same shader as live.
 5. **Memory:** 48 megapixels needs about 390 MB for the input, 132 MB for the strip and 195 MB for the 10-bit picture, together 720 MB plus what the engine uses itself. Develop one photo at a time. Before starting, check `os_proc_available_memory()`. With less than 1.2 GB free, develop at half size and mark it in the sidecar for a full-size pass later. Free the input texture before encoding.
-6. **Finish:** the 10-bit picture, rotated by the DNG’s orientation, written with `CIContext.writeHEIF10Representation` as 10-bit HEIC at quality 0.92, or with `CGImageDestination` as JPEG if tony picks it in settings. Copy date, lens, shutter, ISO, aperture and focal length from the DNG, and put the look’s name in the description. Don’t write a location.
+6. **Finish:** the 10-bit picture, rotated by the DNG’s orientation, written with `CIContext.writeHEIF10Representation` as 10-bit HEIC at quality 0.92, or with `writeJPEGRepresentation` as JPEG if tony picks it in settings. Copy date, lens, shutter, ISO, aperture and focal length from the DNG, and put the look’s name in the description. Don’t write a location.
 7. **Queue:** an actor that takes photos in order, survives a restart by looking for photos without a finished file, and waits while a take is recording or the phone is `serious` or hotter.
 8. **Change the look later:** the viewer’s look strip re-renders from the RAW with the same seed, first at screen size, then at full size, and replaces only the finished file.
 9. Aim for under 3 seconds for 48 megapixels. Record the real time in the sidecar.
 10. *Share* offers the finished photo or the RAW. The app never copies anything to the camera roll by itself. A picture gets there only when tony picks Save Image in the share sheet, which needs the add-only permission text in project.yml.
 
 **Done when:** `AppTests` develop a small synthetic DNG or, without one, a linear test texture: the file has the right size, profile, orientation and EXIF, and the same seed gives identical pixels. *Phone:* a 48 MP ProRAW and a 12 MP RAW of one scene match in brightness within 0.3 stops, and developing 10 photos in a row doesn’t kill the app.
+
+As built:
+
+- `PhotoFinisher` is the line of photos, `PhotoDeveloper` renders one. The photo screen talks to the finisher through `PhotoFinishing`, and the sidecar on disk says what is to be made. New photos and changed looks come first, in order, then what is left from an earlier launch. New ones also send a screen-size picture before the full size.
+- The finisher is a class with one serial queue and not an actor, because rendering blocks its thread. It stops between strips when a take starts, the phone gets hot or the app leaves the screen, and then develops that photo again from the start. Opening the RAW file and writing the finished one always run to their end.
+- The finished file is `P0001_1530_24mm_LOOK-portrait400-print83.heic`, or `.jpg`. The normal view is `LOOK-normal`. A photo has one finished file: a new look replaces it. One that tony deletes in the Files app isn’t made again.
+- Memory: the photo, a strip and the picture, plus 480 MB for iOS and the engine. That is 1.2 GB for 48 megapixels and 0.7 GB for 12. Half the width and height of 48 megapixels needs 0.7 GB. A photo that got less than its full size gets another try whenever the app comes back to the front.
+- `Application Support/developing.json` counts photos in whose middle the app was ended. After one such end the photo is made at half size first, after two it is left alone until tony picks a look for it. An end in the background doesn’t count.
+- If the engine fails, the look’s baked LUT makes the photo, and the log says so.
+- The RAW decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one’s own.
+- For bench check 13: `DevelopRAW.card(in:mode:)` measures a grey card in the middle of a RAW file, and `stops(to:)` compares two. Put the difference in `DevelopRAW.offsetEV`. `brightest` must be well above 1.0 with a lamp in the picture. If it stops at 1.0, iOS cuts off the highlights, and `extendedDynamicRangeAmount` has to go up to 1 or 2.
 
 # Version 4: film effects on video
 
@@ -207,6 +218,8 @@ As built:
 - `FormatChoice.driveModes` lists 60, 100 and 120 fps for 4K Log 2, small open gate and RAW, as far as the format list has them. They are in `LensCapabilities.driveModes` and appear in the mode sheet only while takes go to the drive. If it goes, the mode changes to the nearest one for the phone.
 - The take’s details stay on the phone, with the drive’s name, the file’s place and a bookmark in `drive`. The library lists the take and says where its file is, but doesn’t play, rename or share it. *Remove* deletes only the entry. No finished copy is made from a drive.
 - An unplugged take ends with `TakeResult.driveLost`. When a drive comes, the app looks for the file of every take without a proper end, and marks it *recovered* if it has at least one second. The same happens after a crash.
+- A file is looked for by its bookmark. Its plain path counts only on the drive with the same ID, because every drive has a `DCIM/100APPLE/IMG_0001.MOV`.
+- Closing a file on a drive may take 20 seconds. After that the take ends as failed, so that a missing answer from iOS can’t block the camera.
 - A failed take on a drive never switches a capture layout off, because the drive is the likelier cause.
 - Of a drive, 20 seconds must be free to start, and 8 to go on, but at least 4 and 2 GB.
 - *Verify on phone:* the permission question, whether the bookmark still opens the file after the drive was away, whether the first fragment on exFAT survives a pulled cable, dropped frames at 4K 120, and whether iOS ends the writer quickly when the drive is gone.

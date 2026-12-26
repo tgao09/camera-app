@@ -18,6 +18,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
     private var output: AVCaptureMovieFileOutput?
     private var plan: TakePlan?
     private var url: URL?
+    private var isOnDrive = false
     private var startedAt: Date?
     private var hasEnded = false
     private var failure: RecordError?
@@ -51,6 +52,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
             self.output = output
             self.plan = plan
             self.url = url
+            isOnDrive = !TakeRules.isInsidePhone(url)
         }
         status.send(.arming)
         do {
@@ -144,10 +146,11 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         let background = await BackgroundTime.begin("Finish take")
         await withCheckedContinuation { continuation in
             let done = ResumeOnce(continuation)
-            let hasEnded = lock.withLock {
+            let (hasEnded, isOnDrive) = lock.withLock {
                 waiting = done
-                return self.hasEnded
+                return (self.hasEnded, self.isOnDrive)
             }
+            if isOnDrive { done.resume(after: TakeRules.drivePatience) }
             if hasEnded { return done.resume() }
             do {
                 try ObjC.catching("stopRecording") { output.stopRecording() }
@@ -173,6 +176,8 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
     private func inspect(_ plan: TakePlan, url: URL, reason: String) async -> TakeResult {
         var seconds = 0.0, frames = 0, dropped = 0
         do {
+            // iOS gave no answer in time, so the file can't be read either.
+            guard lock.withLock({ hasEnded || failure != nil }) else { throw RecordError.tooSlow }
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw RecordError.noFrames }
             let (size, average, range) = try await track.load(.naturalSize, .nominalFrameRate, .timeRange)

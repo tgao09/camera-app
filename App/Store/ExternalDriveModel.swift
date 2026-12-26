@@ -8,7 +8,11 @@ import Observation
     /// Called after every change of the drive. `TakesModel` listens here, so both see changes in the same order.
     @ObservationIgnored var onChange: @MainActor () -> Void = {}
     /// Set by `TakesModel`. During a take the mode can't change, and the take has its own message.
-    @ObservationIgnored var isTakeRunning = false { didSet { if !isTakeRunning { leaveDriveMode() } } }
+    @ObservationIgnored var isTakeRunning = false { didSet {
+        guard !isTakeRunning else { return }
+        announce()
+        leaveDriveMode()
+    } }
 
     @ObservationIgnored private let drives: any ExternalDriveProviding
     @ObservationIgnored private let settings: SettingsModel
@@ -16,6 +20,8 @@ import Observation
     @ObservationIgnored private let banner: BannerModel
     /// The mode that was already asked to give way, so a refusal isn't repeated every second.
     @ObservationIgnored private var left: VideoMode?
+    /// The drive that the person knows takes go to. nil = the phone.
+    @ObservationIgnored private var announced: String?
 
     /// iOS may need a moment after the launch to find a drive.
     private static let launchPatience = Duration.seconds(4)
@@ -26,6 +32,7 @@ import Observation
         self.camera = camera
         self.banner = banner
         state = drives.state
+        announced = usableID
         Task { [weak self] in
             for await new in drives.states() {
                 guard let self else { return }
@@ -53,18 +60,33 @@ import Observation
     func refresh() { drives.refresh() }
 
     private func receive(_ new: ExternalDriveState) {
-        let old = state
-        guard new != old else { return }
+        guard new != state else { return }
         state = new
-        if settings.recordPlace == .drive, !isTakeRunning {
-            if new.isUsable, old.drive?.id != new.drive?.id || !old.isUsable, let drive = new.drive {
-                banner.show((["Takes go to \(drive.name)."] + drive.warnings.map(\.text)).joined(separator: " "))
-            } else if old.isUsable, !new.isUsable {
-                banner.show("The drive is gone. Takes go to the phone.")
-            }
-        }
+        // During a take this waits for its end.
+        if !isTakeRunning { announce() }
         onChange()
         leaveDriveMode()
+    }
+
+    private var usableID: String? { state.isUsable ? state.drive?.id : nil }
+
+    /// Says where takes go now, if that changed since the last time.
+    func announce() {
+        guard announced != usableID else { return }
+        announced = usableID
+        guard settings.recordPlace == .drive else { return }
+        if let drive = state.drive, state.isUsable {
+            banner.show((["Takes go to \(drive.name)."] + drive.warnings.map(\.text)).joined(separator: " "))
+        } else {
+            banner.show("The drive is gone. Takes go to the phone.")
+        }
+    }
+
+    private func remember(_ place: RecordPlace) {
+        // The caller changes the mode where that is needed, and nothing else may do it as well.
+        left = videoMode
+        settings.recordPlace = place
+        onChange()
     }
 
     /// The choice in the drawer. The mode follows where the place takes only one kind of file.
@@ -82,21 +104,21 @@ import Observation
             guard state.access == .allowed else {
                 return banner.show("ProCam may not use the drive. Allow it in the Settings app.")
             }
-            settings.recordPlace = .drive
+            remember(.drive)
             if let warning = state.drive?.warnings.first { banner.show(warning.text) }
         case .fast:
-            settings.recordPlace = .fast
+            remember(.fast)
             if let mode = videoMode, !mode.codec.usesProStorage {
                 await apply(FormatChoice.nearest(to: FormatChoice.standardMode(mode.source, rate: mode.rate), in: phoneModes))
+            } else if let mode = videoMode, mode.needsDrive {
+                await apply(FormatChoice.nearest(to: mode, in: phoneModes))
             }
-            leaveDriveMode()
         case .phone:
-            guard let mode = videoMode else { return settings.recordPlace = .phone }
-            guard mode.codec.usesProStorage else { return settings.recordPlace = .phone }
+            guard let mode = videoMode, mode.codec.usesProStorage else { return remember(.phone) }
             guard let hevc = mode.hevcInstead(from: phoneModes) else {
                 return banner.show("This lens offers no HEVC, and ProRes needs the fast space.")
             }
-            settings.recordPlace = .phone
+            remember(.phone)
             await apply(hevc)
         }
     }

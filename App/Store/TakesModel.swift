@@ -44,6 +44,7 @@ import UIKit
     /// The drive that was already searched for lost takes.
     @ObservationIgnored private var knownDrive: String?
     @ObservationIgnored private var isRecovering = false
+    @ObservationIgnored private var wantsRecovery = false
 
     @ObservationIgnored let drive: ExternalDriveModel
     @ObservationIgnored private let coordinator: TakeCoordinator
@@ -264,6 +265,7 @@ import UIKit
             banner.show("\(mode.rate.label) frames a second need the drive.")
             return
         }
+        drive.announce()        // the drive may have gone since the press
         do {
             runningPlace = place
             let problem = try await coordinator.start(draft(mode, place), onDrive: place == .drive)
@@ -347,6 +349,8 @@ import UIKit
         }
         if let problem = finished.problem {
             banner.show(problem)
+        } else if finished.take?.drive != nil, !result.hasPicture, result.endReason != TakeResult.driveLost {
+            banner.show("The take couldn’t be read. Its file is on the drive.")
         } else if let note = result.note, saysErrors || !result.isError || banner.message == nil
                     || result.endReason == TakeResult.driveLost {
             banner.show(note)
@@ -422,16 +426,25 @@ import UIKit
 
     /// Looks on a drive that has just come for takes it was pulled from, or that a crash left on it.
     private func recoverFromDrive() async {
+        wantsRecovery = true
         guard !isRecovering else { return }
         isRecovering = true
         defer { isRecovering = false }
+        // Once more if the drive came again meanwhile.
+        while wantsRecovery {
+            wantsRecovery = false
+            await searchDrive()
+        }
+    }
+
+    private func searchDrive() async {
         // Nothing reads the folders during a take.
         while isLoading || phase != .idle { try? await Task.sleep(for: .milliseconds(200)) }
         guard let unfinished = await reload()?.filter({ $0.record.drive != nil }), !unfinished.isEmpty else { return }
         let results = await coordinator.recoverAll(unfinished)
         guard !results.isEmpty else { return }
         await reload()
-        let saved = results.filter(\.hasPicture).count, lost = results.count - saved
+        let saved = results.filter { !$0.isError }.count, lost = results.count - saved
         func takes(_ count: Int) -> String { count == 1 ? "One take" : "\(count) takes" }
         var text: [String] = []
         if saved > 0 { text.append("\(takes(saved)) on the drive recovered.") }

@@ -42,5 +42,8 @@ import SwiftUI
         LibraryRow(model: model)
     }
     /// Rows of a Form, in the section Tools.
-    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { ExternalDriveInfo(model: model) }
+    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
+        FinishedPhotoRow(model: model)
+        ExternalDriveInfo(model: model)
+    }
 }

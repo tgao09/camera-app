@@ -557,6 +557,12 @@ WP-15 added photo mode. What its callers rely on:
 - `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
 - RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
 
+WP-32 added the developing of photos:
+
+- `model.photoFinisher` is the only `PhotoFinisher`, and `model.photoFiles` the only `PhotoFiles`. Nothing is developed until `PhotoModel` (WP-31) calls `start(report:)`, once at launch. After saving a photo or changing its look in the sidecar with `photoFiles.change`, call `photoChanged(_:)`. It pauses by itself.
+- `photoFinisher.isBusy` is a `Broadcaster<Bool>`: true while photos wait or are being developed. WP-41 waits for false.
+- `TakeName.finished(lookID:existing:ending:)` takes an ending for JPEG.
+
 WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
 
 - `CameraButtonModel` passes the button's actions on to `CameraModel`, `MainScreenModel.select(_:)` and `LooksModel.apply(_:)`, and sends the list of looks to the camera after every change. Nobody has to tell it about a new look.
