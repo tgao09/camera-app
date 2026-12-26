@@ -63,7 +63,8 @@ struct BayerFrameValues: Sendable, Equatable {
 }
 
 extension BayerPacking {
-    /// Looks at about a thousand groups spread over a `btp2` frame. Once per camera format is enough.
+    /// Looks at about a thousand groups spread over a `btp2` frame. The answer holds for
+    /// the whole camera format. Nil when this frame can't tell, so ask the next one.
     static func detect(in buffer: CVPixelBuffer) -> BayerPacking? {
         guard CVPixelBufferGetPixelFormatType(buffer) == BayerDeveloper.rawFormat,
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }

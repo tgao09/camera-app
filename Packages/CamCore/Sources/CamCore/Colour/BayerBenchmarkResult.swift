@@ -11,6 +11,8 @@ public struct BayerBenchmarkResult: Codable, Hashable, Sendable {
         }
     }
     public var seconds = 0.0
+    /// Nil when no frame came at all.
+    public var secondsToFirstFrame: Double?
     public var developed = 0
     /// Frames that never came, seen as gaps in the frame times.
     public var missingFromCamera = 0

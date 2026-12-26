@@ -68,6 +68,13 @@ final class BayerDeveloper: @unchecked Sendable {
         textures = cache
     }
 
+    /// Compiles the shaders for one kind of output, so that the first frame doesn't wait for them.
+    func prepare(codec: VideoCodec, isQuarter: Bool = false) throws {
+        for isMIPI in [false, true] {
+            _ = try pipeline(Variant(isQuarter: isQuarter, halvesRows: codec == .hevc10, isMIPI: isMIPI))
+        }
+    }
+
     /// Encodes one frame. The size of `output` picks the mode: as large as `raw` for the full develop, or half its
     /// width and height for the quick one without demosaic. Its pixel format picks 4:2:2 or 4:2:0.
     /// Commit `commandBuffer` even if you no longer want the frame, because its completion releases `raw`.

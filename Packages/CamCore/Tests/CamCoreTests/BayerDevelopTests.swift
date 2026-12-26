@@ -40,7 +40,11 @@ private func words(_ samples: [UInt16], _ packing: BayerPacking) -> (UInt32, UIn
             #expect(BayerPacking.detect(groups) == packing)
         }
     }
-    #expect(BayerPacking.detect([]) == .littleEndian)
+    for value: UInt16 in [0, 256, 4095] {            // nothing to see
+        let groups = [(UInt32, UInt32, UInt32)](repeating: words([UInt16](repeating: value, count: 8), .mipi), count: 64)
+        #expect(BayerPacking.detect(groups) == nil)
+    }
+    #expect(BayerPacking.detect([]) == nil)
 }
 
 @Test func parametersAreScaled() throws {

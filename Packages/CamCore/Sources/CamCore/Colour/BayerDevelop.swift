@@ -36,14 +36,17 @@ public enum BayerPacking: String, Codable, CaseIterable, Sendable {
 
     /// Finds the order from the picture itself. Read the wrong way, noise lands in the highest bits, and samples of
     /// the same colour that sit side by side differ wildly. `groups` are words from all over one frame.
-    public static func detect(_ groups: [(UInt32, UInt32, UInt32)]) -> BayerPacking {
+    /// Nil when both ways look alike, as in a frame that is black or blown all over. Then ask a later frame.
+    public static func detect(_ groups: [(UInt32, UInt32, UInt32)]) -> BayerPacking? {
         func roughness(_ packing: BayerPacking) -> Int {
             groups.reduce(0) { sum, words in
                 let s = packing.unpack(words.0, words.1, words.2).map(Int.init)
                 return sum + (0..<6).reduce(0) { $0 + abs(s[$1] - s[$1 + 2]) }
             }
         }
-        return roughness(.mipi) < roughness(.littleEndian) ? .mipi : .littleEndian
+        let mipi = roughness(.mipi), little = roughness(.littleEndian)
+        guard min(mipi, little) * 5 < max(mipi, little) * 4 else { return nil }
+        return mipi < little ? .mipi : .littleEndian
     }
 }
 

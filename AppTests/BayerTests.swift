@@ -45,8 +45,8 @@ private struct RawPicture {
     }
 
     func pixelBuffer(_ packing: BayerPacking) throws -> CVPixelBuffer {
-        let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: String](),
-                                           kCVPixelBufferMetalCompatibilityKey: true]
+        // Not marked as Metal compatible, because Metal has no texture format for it.
+        let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: String]()]
         var made: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, BayerDeveloper.rawFormat,
                                          attributes as CFDictionary, &made)
@@ -225,8 +225,8 @@ private func check(_ output: CVPixelBuffer, _ picture: RawPicture, _ parameters:
     }
     let sent = frames
     let result = try await within {
-        async let measured = benchmark.run(seconds: 1)
-        try await Task.sleep(for: .milliseconds(200))
+        async let measured = benchmark.run(seconds: 3)
+        while await !benchmark.hasBegun() { try await Task.sleep(for: .milliseconds(10)) }
         for frame in sent {
             benchmark.consume(frame)
             try await Task.sleep(for: .milliseconds(60))
@@ -236,9 +236,10 @@ private func check(_ output: CVPixelBuffer, _ picture: RawPicture, _ parameters:
     #expect(result.developed + result.skippedBusy + result.failed == 5)
     #expect(result.developed >= 1)
     #expect(result.failed == 0, "\(result.lastError ?? "")")
-    // The gap, plus the quiet rest of the second.
+    // The gap, plus the quiet rest of the time.
     #expect(result.missingFromCamera >= 1)
     #expect(result.gpu95thMs >= result.gpuMedianMs)
     #expect(!result.hasColourValues)
+    #expect(result.secondsToFirstFrame != nil)
     #expect(result.heat.count >= 2)
 }
