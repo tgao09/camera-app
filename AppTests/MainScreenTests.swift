@@ -142,6 +142,17 @@ import UIKit
     model.screen.focus.clear()
     model.banner.dismiss()
 
+    model.dial.tap(.iso)
+    try await screenshot(model, "dial-auto")
+    for control in DialControl.allCases { model.dial.toggleAuto(control) }
+    try await eventually { DialControl.allCases.allSatisfy { !model.dial.isAuto($0) } }
+    model.dial.tap(.shutter)
+    try await screenshot(model, "dial-manual")
+    model.dial.tap(.whiteBalance)
+    try await screenshot(model, "dial-white-balance")
+    model.dial.tap(.whiteBalance)
+    for control in DialControl.allCases { model.dial.toggleAuto(control) }
+
     model.takes.status = .recording(seconds: 12.34, dropped: 0)
     try await screenshot(model, "recording")
     model.takes.status = .idle
