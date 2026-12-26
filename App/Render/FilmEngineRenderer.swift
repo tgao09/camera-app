@@ -103,7 +103,8 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
 
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws {
-        try encode(commandBuffer, output: output, recordedWidth: luma.width, frameIndex: frameIndex) { settings, target, colour in
+        let recorded = Anamorphic.recordedWidth(frame: (luma.width, luma.height), output: (output.width, output.height))
+        try encode(commandBuffer, output: output, recordedWidth: recorded, frameIndex: frameIndex) { settings, target, colour in
             guard let matrix = colour.filmEngineMatrix else { throw FilmEngineError.needsLinearInput }
             guard luma.pixelFormat == .r16Unorm, chroma.pixelFormat == .rg16Unorm else {
                 throw FilmEngineError.wrongTexture("planes must be r16Unorm and rg16Unorm")

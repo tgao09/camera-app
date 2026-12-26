@@ -38,6 +38,24 @@ import Testing
     #expect(second.settings.framingGuides.main == .r239)
 }
 
+@MainActor @Test func theAnamorphicLensStretchesOnlyVideo() async throws {
+    let folders = AppFolders.temporary()
+    let first = try await runningModel(folders)
+    #expect(first.desqueeze == 1 && first.previewSettings.desqueeze == 1)
+    first.scopes.desqueeze = 1.33
+    #expect(first.previewSettings.desqueeze == 1.33)
+    await first.camera.apply(.photo(.proRAW48))
+    try await eventually { first.isPhotoMode }
+    #expect(first.previewSettings.desqueeze == 1)
+    first.sceneChanged(to: .background)
+    await first.environment.settings.flush()
+    let second = AppModel(environment: .fake(folders: folders))
+    #expect(second.previewSettings.desqueeze == 1.33)
+    // A broken settings file must not break the screen.
+    second.settings.desqueeze = 0
+    #expect(second.previewSettings.desqueeze == 1)
+}
+
 /// Called by `screenshotsOfTheMainScreen`, so that only one window is on screen at a time.
 @MainActor func takeScreenshotsOfTheGuides() async throws {
     let model = try await runningModel()
@@ -56,6 +74,8 @@ import Testing
         model.settings.framingGuides = [.r239, .r9x16]
         try await screenshot(model, "guides-two-on-\(shape)")
     }
+    model.scopes.desqueeze = 1.33
+    try await screenshot(model, "guides-two-on-anamorphic")
     model.screen.isDrawerOpen = true
     try await screenshot(model, "guides-drawer")
     model.screen.isDrawerOpen = false

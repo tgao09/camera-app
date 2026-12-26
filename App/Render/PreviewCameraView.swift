@@ -15,7 +15,7 @@ struct CameraView: View {
                       source: model.environment.camera.previewSource,
                       showsBasicPreview: model.camera.snapshot.layout == .movieFile,
                       thermal: model.camera.snapshot.thermal,
-                      desqueeze: model.scopes.desqueeze,
+                      desqueeze: model.desqueeze,
                       onPictureRect: onPictureRect,
                       onProblem: { [banner = model.banner] in banner.show($0) })
     }
@@ -143,13 +143,21 @@ final class CameraUIView: UIView {
         defer { CATransaction.commit() }
 
         if let basicLayer {
-            if basicLayer.frame != bounds { basicLayer.frame = bounds }
+            // The layer keeps the picture's shape by itself. Made narrower first and then stretched, it fits an anamorphic one.
+            let box = CGRect(x: 0, y: 0, width: bounds.width / desqueeze, height: bounds.height)
+            let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+            let stretch = CGAffineTransform(scaleX: desqueeze, y: 1)
+            if basicLayer.bounds != box { basicLayer.bounds = box }
+            if basicLayer.position != centre { basicLayer.position = centre }
+            if basicLayer.affineTransform() != stretch { basicLayer.setAffineTransform(stretch) }
             let angle: CGFloat = area.isUpsideDown ? 180 : 0
             if let connection = basicLayer.connection, connection.videoRotationAngle != angle,
                connection.isVideoRotationAngleSupported(angle) {
                 connection.videoRotationAngle = angle
             }
-            publish(basicLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1)))
+            let picture = basicLayer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !picture.isEmpty, !picture.isInfinite else { return }     // until its session runs
+            publish(basicLayer.convert(picture, to: layer))
             return
         }
         if metalLayer.frame != bounds { metalLayer.frame = bounds }

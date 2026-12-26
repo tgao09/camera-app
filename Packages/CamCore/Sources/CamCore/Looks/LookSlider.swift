@@ -2,7 +2,7 @@ import Foundation
 
 /// The sliders of the look editor. The raw values are written to the settings, so they never change.
 public enum LookSlider: String, Codable, CaseIterable, Sendable {
-    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette
+    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette, gateWeave
 
     /// For the screen.
     public var title: String {
@@ -15,6 +15,7 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         case .halation: "Halation"
         case .mist: "Mist"
         case .vignette: "Vignette"
+        case .gateWeave: "Gate weave"
         }
     }
 
@@ -23,7 +24,7 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .exposure, .printLight, .pushPull: -2...2
         case .grain, .halation: 0...2
-        case .strength, .mist, .vignette: 0...1
+        case .strength, .mist, .vignette, .gateWeave: 0...1
         }
     }
 
@@ -49,7 +50,7 @@ extension Look {
     /// be mixed with the normal view.
     public var sliders: [LookSlider] {
         switch kind {
-        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .vignette]
+        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .vignette, .gateWeave]
         case .cube: [.strength, .exposure, .grain, .halation, .mist, .vignette]
         }
     }
@@ -104,13 +105,14 @@ extension Look {
         case .halation: \.halation
         case .mist: \.mist
         case .vignette: \.vignette
+        case .gateWeave: \.gateWeave
         }
     }
 
     private static func effectPath(_ slider: LookSlider) -> WritableKeyPath<LookEffects, Double>? {
         switch slider {
         case .exposure: \.exposureEV
-        case .printLight, .pushPull, .strength: nil
+        case .printLight, .pushPull, .strength, .gateWeave: nil
         case .grain: \.grain
         case .halation: \.halation
         case .mist: \.mist
