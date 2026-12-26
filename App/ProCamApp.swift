@@ -16,6 +16,7 @@ struct ProCamApp: App {
             MainScreen(model: model)
                 .overlay(alignment: .bottomLeading) { TestPartsLabel(names: model.environment.fakeParts) }
                 .modifier(CrashReportOffer(report: model.report))
+                .modifier(LUTImport(model: model))
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     model.report.appWillTerminate()
                 }

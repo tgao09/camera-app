@@ -14,6 +14,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
 
     private let settings: SettingsStore
     private let storage: ProStorage
+    private let patience: Duration
     private let status = Broadcaster(RecorderStatus.idle)
     private let lock = NSLock()
 
@@ -36,9 +37,11 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     private var notReadyInARow = 0
     private var failedAppends = 0
 
-    init(settings: SettingsStore, storage: ProStorage) {
+    /// `patience` is how long the media queue may wait for the writer. Tests on a busy Mac give more.
+    init(settings: SettingsStore, storage: ProStorage, patience: Duration = .milliseconds(5)) {
         self.settings = settings
         self.storage = storage
+        self.patience = patience
     }
 
     func statuses() -> AsyncStream<RecorderStatus> { status.stream() }
@@ -186,9 +189,9 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         status.send(.recording(seconds: Double(frames) / rate.value, dropped: gaps.missing + notReady))
     }
 
-    /// Up to 5 ms, the one place where the media queue may wait. Then the frame is dropped and counted.
+    /// The one place where the media queue may wait. After `patience`, the frame is dropped and counted.
     private func waitUntilReady(_ input: AVAssetWriterInput) -> Bool {
-        let end = ContinuousClock.now + .milliseconds(5)
+        let end = ContinuousClock.now + patience
         while !input.isReadyForMoreMediaData {
             guard ContinuousClock.now < end else { return false }
             usleep(250)

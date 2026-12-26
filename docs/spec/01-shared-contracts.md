@@ -461,7 +461,7 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 
 - `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
 - `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
-- `LooksModel`: `looks`, `videoLook`, `photoLook`. `CalibrationModel`: `measured`, `calibration(for:)`.
+- `LooksModel`: `looks`, `videoLook`, `photoLook`. Since WP-22 also `active` and `apply(_:)` for the current mode, `luts` for the imported ones and `isPickingFiles`, which opens the file picker. Every change of a look is saved. `CalibrationModel`: `measured`, `calibration(for:)`.
 - `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
 - `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `DialModel`: `owner`, `tap(_:)`, `toggleAuto(_:)`, `note`, and `isCoveredBySystem`, which WP-26 sets while the Camera Control overlay is on screen.
@@ -518,7 +518,7 @@ struct AppEnvironment: Sendable {
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
-    var cubeLooks: (any LookRendering)?   // nil until WP-22
+    var cubeLooks: (any LookRendering)?   // LUTs
     var filmLooks: (any LookRendering)?   // nil in a build without the film engine
     var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()

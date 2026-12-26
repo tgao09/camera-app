@@ -106,8 +106,14 @@ import UIKit
     #expect(focus.box == nil)
 }
 
+/// True once the live picture has its stand-in image, see `CameraUIView`.
+@MainActor private func showsPicture(_ view: UIView) -> Bool {
+    if view is CameraUIView { return view.subviews.contains { ($0 as? UIImageView)?.image != nil } }
+    return view.subviews.contains { showsPicture($0) }
+}
+
 /// Shows the screen in a window of its own and adds a picture of it to the test result.
-@MainActor private func screenshot(_ model: AppModel, _ name: String,
+@MainActor func screenshot(_ model: AppModel, _ name: String,
                                    orientation: UIInterfaceOrientationMask = .landscapeRight) async throws {
     func scene() -> UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
     try await eventually { scene() != nil }
@@ -122,6 +128,10 @@ import UIKit
     windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
     #expect(window.bounds.width > window.bounds.height)
+    // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
+    if model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile {
+        try await eventually { showsPicture(window) }
+    }
     let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
         window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
     }
@@ -194,4 +204,5 @@ import UIKit
     try await change(made) { $0.phase = .interrupted("Another app is using the camera.") }
     try await screenshot(model, "interrupted")
     model.sceneChanged(to: .background)
+    try await takeScreenshotsOfTheLooks()
 }

@@ -89,9 +89,18 @@ As built:
    - Rec.709 input: linear, AWG to Rec.709, the normal view’s shoulder, power 1/2.4, then feed in.
    - Output is read as Rec.709 with gamma 2.4: raise to 2.4, then Rec.709 to P3. `strength` mixes with the normal view in linear light.
 4. Store the table in a 3D `.rgba16Float` texture and interpolate tetrahedrally in the shader, matching `CubeFile.sample` within 1/1023.
-5. Pass the looks from `looks.json` through `FilmEngine.usable(_:)` first. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
+5. The looks from `looks.json` go through `FilmEngine.usable(_:)` first. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
 6. The active look is saved per mode, video and photo. The take’s sidecar names it.
 7. Ship one LUT of our own, *Neutral 709*, in App/Resources/LUTs/. A small Swift script writes it from the normal view with the CamCore functions. A cube look whose file starts with bundle: is read from the app bundle instead of Application Support, by its file name alone because XcodeGen copies resources flat, and baked film looks use the same rule. Add its entry to looks.json, or create that file if WP-30 hasn’t yet. The feature can then be tested without any import.
+
+As built:
+
+- `CubeLook.apply` in `CamCore/Looks/CubeLook.swift` is the reference for the whole step from frame to screen, and `CubeInput.guess` reads the title and the file name. For a Rec.709 LUT, only the shoulder of the normal view is used and not its clamp to P3, because that clamp would shift colors that lie outside P3.
+- `CubeRenderer` is a compute shader, so `output` needs the usage `.shaderWrite`. It holds one prepared look for live frames. Whoever renders beside the preview makes a second one with `CubeRenderer(files: LUTFiles(folders: environment.folders))`.
+- `LUTLibrary` copies a file before the question about its input, and removes the copy if the answer is *Don't import*. `library.json` beside the copies is the list. Files in `Documents/LUTs/` are never changed or deleted, and each one is offered once, or again after its size or date changed.
+- A picked or opened LUT is applied at once. One found in `Documents/LUTs/` only joins the strip. The question waits while a take runs or a sheet is open.
+- The strip changes an imported LUT in its own place, so a new input shows on the live picture. Looks that ship with the app can't be changed.
+- `scripts/make-neutral-lut.sh` writes *Neutral 709*. With 33 points it is up to 1% of the light away from the normal view, around the start of the shoulder. A Linux test compares the shipped file with the maths.
 
 **Done when:** Linux tests cover the parser, and `AppTests` compare the shader with `CubeFile.sample` on 1,000 colors. *Phone:* the recorded file stays Log with a LUT on.
 

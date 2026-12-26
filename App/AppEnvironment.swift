@@ -8,7 +8,7 @@ struct AppEnvironment: Sendable {
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
-    var cubeLooks: (any LookRendering)?   // nil until WP-22
+    var cubeLooks: (any LookRendering)?   // LUTs
     var filmLooks: (any LookRendering)?   // nil in a build without the film engine
     /// Names of parts that are still fake, shown in red on a real phone. Empty in the finished app.
     var fakeParts: [String]
@@ -23,7 +23,6 @@ struct AppEnvironment: Sendable {
     }
 
     @MainActor static func live() -> AppEnvironment {
-        FilmEngine.warmUp()
         let folders = AppFolders.standard
         let settings = SettingsStore(folders: folders)
         let storage = ProStorage()
@@ -35,7 +34,7 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: nil,
+            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
             filmLooks: FilmEngine.makeRenderer(.live),
             fakeParts: ["camera"])
     }
@@ -53,7 +52,7 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: nil,
+            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
             filmLooks: FilmEngine.makeRenderer(.live),
             fakeParts: ["camera", "recorder", "Pro Video Storage"])
     }

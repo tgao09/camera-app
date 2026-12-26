@@ -20,11 +20,11 @@ enum FilmEngine {
     static func makeRenderer(_ quality: Quality) -> (any LookRendering)? { FilmEngineRenderer(quality: quality) }
 
     /// Compiles the engine's shaders into a file in Caches, so that the first look doesn't stutter.
-    static func warmUp() {
-        Task.detached(priority: .utility) {
-            do { try FilmEngineContext.live().warmUp() } catch {
-                Log.error(.looks, "film engine not warmed up", ["error": "\(error)"])
-            }
+    /// Works once, however often it is called.
+    static func warmUp() { _ = warmUpTask }
+    private static let warmUpTask = Task.detached(priority: .utility) {
+        do { try FilmEngineContext.live().warmUp() } catch {
+            Log.error(.looks, "film engine not warmed up", ["error": "\(error)"])
         }
     }
 

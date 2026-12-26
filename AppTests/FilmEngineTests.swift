@@ -54,6 +54,12 @@ private func shippedLooks() throws -> [Look] {
     #expect((usable == looks) == (FilmEngine.version != "none"))
 }
 
+@MainActor @Test func filmLooksReachTheStrip() async throws {
+    let model = AppModel(environment: .fake())
+    try await eventually(60) { model.looks.looks.count == 9 }
+    #expect(model.looks.looks.filter { $0.id.hasPrefix("film.") }.count == 8)
+}
+
 // MARK: With the engine
 
 #if canImport(FilmEngineC)
