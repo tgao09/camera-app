@@ -109,7 +109,7 @@ private struct StretchedPicture: View {
     let player: TakePlayer
 
     var body: some View {
-        let factor = player.take.isCleanTake ? player.take.plan?.desqueeze ?? 1 : 1
+        let factor = player.take.isCleanTake ? player.take.plan?.playerStretch ?? 1 : 1
         // The lens squeezes along the sensor's width, which stands upright when the phone did.
         let isSideways = Int((player.turn / 90).rounded()) % 2 != 0
         let x = isSideways ? 1 : factor, y = isSideways ? factor : 1

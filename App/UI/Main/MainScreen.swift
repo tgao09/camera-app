@@ -34,7 +34,7 @@ struct MainScreen: View {
 
     private var isUncovered: Bool {
         model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil && model.looks.prompt == nil
-            && !model.calibration.isOpen && !model.bench.isOpen
+            && !model.calibration.isOpen && !model.bench.isOpen && !model.baked.showsNote
     }
 
     private func usualPicture(in size: CGSize) -> CGRect {
@@ -109,6 +109,8 @@ struct MainScreen: View {
     @ViewBuilder private var bottom: some View {
         switch model.screen.panel {
         case _ where model.photo.looksOffReason != nil: MainSlots.dial(model)
+        // A look in the file can't change halfway.
+        case _ where model.takes.bakedLook != nil: MainSlots.dial(model)
         case .looks: MainSlots.looksSheet(model)
         case .lookEditor: MainSlots.lookEditor(model)
         case nil: MainSlots.dial(model)

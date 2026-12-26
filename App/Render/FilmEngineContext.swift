@@ -47,7 +47,8 @@ final class FilmEngineContext: @unchecked Sendable {
         return path
     }
 
-    func warmUp() throws {
+    /// `savesShaders` false: only reads the file. One context writes it.
+    func warmUp(savesShaders: Bool = true) throws {
         let folder = URL.cachesDirectory.appending(path: "FilmEngine", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The compiled shaders belong to one build of iOS.
@@ -67,7 +68,7 @@ final class FilmEngineContext: @unchecked Sendable {
                 try filmEngineCheck("prepare stream", ff_stream_prepare(stream, 320, 180, FF_FMT_RGBA16_FLOAT, &settings))
             }
         }
-        if !isKnown { try save(to: archive) }
+        if !isKnown, savesShaders { try save(to: archive) }
         Log.info(.looks, "film engine ready", ["seconds": (ContinuousClock.now - start) / .seconds(1)])
     }
 

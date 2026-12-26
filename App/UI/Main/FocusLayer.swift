@@ -37,6 +37,7 @@ struct FocusLayer: View {
     /// While the looks are open, a hold compares with the normal view instead of locking the focus.
     private var comparesLooks: Bool {
         model.screen.panel != nil && model.looks.active != nil && model.photo.looksOffReason == nil
+            && model.takes.bakedLook == nil                     // the strip is hidden then
             && model.camera.snapshot.layout != .movieFile      // the basic preview shows no look
     }
 

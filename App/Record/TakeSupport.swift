@@ -65,6 +65,8 @@ enum TakeRules {
         Log.info(.record, "take finished", values)
         // The file's fixed parts would distort the rate of a very short take.
         guard result.durationSeconds >= 1, result.bytes > 0 else { return }
+        // The rate of a baked take isn't that of the mode's clean ones.
+        guard !result.plan.bakesLook else { return }
         // Missing frames would make the rate look too low, and the time left too long.
         guard result.droppedFrames * 50 <= result.videoFrames else { return }
         settings.update {

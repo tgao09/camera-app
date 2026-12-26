@@ -23,8 +23,9 @@ extension CaptureEngine {
         // The mode or lens may have changed while this waited for its turn.
         guard now.mode == .video(plan.mode), now.stop.lens == plan.stop.lens else { throw CameraError.modeChanged }
         guard !plan.mode.isTooHot(at: now.thermal) else { throw CameraError.tooHot }
-        // A baked look is drawn from the frames, and the movie file layout has none.
-        guard !plan.bakesLook || layout == .singleStream || plan.mode.source == .ownLogOpenGate else {
+        guard !plan.isTooHot(at: now.thermal) else { throw CameraError.tooHotForBakedLook }
+        // A baked look is drawn from the Log 2 frames, and the movie file layout has none.
+        guard !plan.bakesLook || (layout == .singleStream && plan.mode.canBakeLook) else {
             throw CameraError.bakedLookNeedsFrames
         }
         if plan.usesProStorage, [.unsupported, .notConfigured].contains(storage.state.status) {

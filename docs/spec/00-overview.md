@@ -197,7 +197,7 @@ WP-01 creates every file in this table with fakes and empty views. The package t
 | Place | What goes in | By |
 | --- | --- | --- |
 | `App/AppEnvironment.swift`, `live()` | The real part instead of its fake, and its name removed from `fakeParts` | `camera`: WP-10. `recorderFactory`, `proStorage`: WP-11. `preview`: WP-12. `cubeLooks`: WP-22. `filmLooks`: WP-30. WP-40 then puts its pipeline in both look places |
-| `App/Record/RecorderFactory.swift`, made by WP-11 | One case per kind of recorder | WP-11, then `OwnLogRecorder`: WP-50, `BakedLookRecorder`: WP-51 |
+| `App/Record/RecorderFactory.swift`, made by WP-11 | One case per kind of recorder | WP-11, then `OwnLogRecorder`: WP-50, the same with `BakedLookFrames`: WP-51 |
 | `App/UI/Main/MainSlots.swift` | Your view instead of `EmptyView()` in the function with its name | `picture`: WP-12. `dial`: WP-20. `looksButton`, `looksSheet`: WP-22. `overlays`: WP-24, 43. `modes`: WP-24. `library`: WP-25. `blockedActions`: WP-25. `photoControls`, `photoThumbnail`: WP-31. `lookEditor`: WP-42 |
 | `MainSlots.drawerRows`, `MainSlots.settingsRows` | One row per feature | WP-13, 22, 23, 24, 25, 31, 32, 41, 43, 50, 51, 52, 53 |
 | `App/AppModel.swift` | Whatever your model needs from the environment or from another model, passed in at `init` | Every package with a model |

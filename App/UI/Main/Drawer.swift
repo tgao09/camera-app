@@ -93,7 +93,7 @@ struct DrawerToggle: View {
         Toggle(isOn: $isOn) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 16)).frame(width: 24)
-                Text(title).font(.system(size: 16)).lineLimit(1)
+                Text(title).font(.system(size: 16)).lineLimit(1).minimumScaleFactor(0.85)
                 if let value {
                     Spacer(minLength: 8)
                     Text(value).font(.system(size: 14)).lineLimit(1).foregroundStyle(.white.opacity(0.7))

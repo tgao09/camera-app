@@ -39,6 +39,7 @@ import SwiftUI
         RecordPlaceRow(model: model)
         FramingRow(model: model)
         AnamorphicRow(model: model)
+        BakedLookRow(model: model)
         PhotosRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)

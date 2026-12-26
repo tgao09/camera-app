@@ -46,6 +46,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var desqueeze = 1.0
     /// What RAW means for the editor and the lenses is explained once.
     var hasReadRAWNotes = false
+    /// So is a look in the file.
+    var hasReadBakedLookNote = false
     /// Bench check 14 turns this off when the film engine is too slow. Film looks then use their LUTs in the preview.
     var usesFilmEngineLive = true
     var layouts: [LayoutRecord] = []

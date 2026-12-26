@@ -24,7 +24,7 @@ extension TakeResult {
         switch endReason {
         case "storageLow": return "The storage is almost full, so the take was stopped. It’s saved."
         case "thermal": return "The phone is too hot, so the take was stopped. It’s saved."
-        case Self.tooSlow: return Self.tooSlowNote
+        case Self.tooSlow: return plan.tooSlowNote
         case "interrupted": return "The camera was interrupted, so the take was stopped. It’s saved."
         case _ where isError: return "The take broke off. It’s saved up to that point."
         default:

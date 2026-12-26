@@ -40,6 +40,7 @@ import UIKit
     let drive: ExternalDriveModel
     let takes: TakesModel
     let looks: LooksModel
+    let baked: BakedLookModel
     let calibration: CalibrationModel
     let photo: PhotoModel
     let modeFade: ModeFade
@@ -72,9 +73,10 @@ import UIKit
                            files: LUTFiles(folders: environment.folders), settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
+        baked = BakedLookModel(settings: settings, camera: camera, looks: looks)
         drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
         takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration,
-                           drive: drive, banner: banner)
+                           drive: drive, baked: baked, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
         photoFinisher = PhotoFinisher(files: photoFiles, folders: environment.folders, settings: environment.settings,
                                       developer: PhotoDeveloper(files: LUTFiles(folders: environment.folders)))
@@ -98,7 +100,7 @@ import UIKit
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         if let host = environment.camera as? any CameraButtonHosting {
             cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen,
-                                             calibration: calibration, bench: bench)
+                                             takes: takes, calibration: calibration, bench: bench, banner: banner)
         }
         connectConsumers()
         followPreviewSettings()
@@ -186,7 +188,7 @@ import UIKit
     var desqueeze: Double { isPhotoMode ? 1 : scopes.desqueeze }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : looks.videoLook,
+        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : takes.bakedLook ?? looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,
@@ -203,8 +205,10 @@ import UIKit
     }
 
     var lookConditions: LiveLookConditions {
-        LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(camera.snapshot.stop.rawValue),
-                           usesEngine: settings.usesFilmEngineLive)
+        // The vignette of a look in the file stays that of the start, also after a crop to 48 mm.
+        let stop = takes.bakedLook == nil ? camera.snapshot.stop : takes.runningPlan?.stop ?? camera.snapshot.stop
+        return LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(stop.rawValue),
+                                  usesEngine: settings.usesFilmEngineLive)
     }
 
     /// The same for what the live look needs besides the look itself.
