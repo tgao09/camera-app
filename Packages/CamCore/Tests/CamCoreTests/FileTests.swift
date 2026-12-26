@@ -27,6 +27,7 @@ private func nextVideo(after names: [String]) -> String {
     #expect(photo.photo(.proRAW48) == "P0001_1530_24mm.dng" && photo.photo(.bayer12) == "P0001_1530_24mm.dng")
     #expect(photo.photo(.heif48) == "P0001_1530_24mm.heic")
     #expect(photo.finished(lookID: "film.portrait400.print83", existing: []) == "P0001_1530_24mm_LOOK-portrait400-print83.heic")
+    #expect(photo.finished(lookID: "normal", existing: [], ending: ".jpg") == "P0001_1530_24mm_LOOK-normal.jpg")
     let early = TakeName(series: .video, number: 2, hour: 7, minute: 5, stop: .mm200)
     #expect(early.take(.raw) == "A002_0705_200mm_RAW.mov")
 }

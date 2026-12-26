@@ -39,5 +39,7 @@ import SwiftUI
         ScopesRows(model: model)
     }
     /// Rows of a Form, in the section Tools.
-    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
+        FinishedPhotoRow(model: model)
+    }
 }
