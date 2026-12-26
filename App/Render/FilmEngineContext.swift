@@ -54,22 +54,26 @@ final class FilmEngineContext: @unchecked Sendable {
         let system = ProcessInfo.processInfo.operatingSystemVersionString.filter { $0.isLetter || $0.isNumber }
         let archive = folder.appending(path: "\(FilmEngine.version)-\(system).metalarchive")
         let start = ContinuousClock.now
-        try gate.prepare {
-            let isKnown = FileManager.default.fileExists(atPath: archive.path)
-            try filmEngineCheck("prewarm", ff_context_prewarm_pipelines(handle, archive.path, 0))
-            // That leaves out the shaders for moving pictures. A stream makes those when it prepares.
-            var stream: ff_session_stream_t?
-            try filmEngineCheck("create stream", ff_session_stream_create(handle, &stream))
-            defer { ff_session_stream_destroy(stream) }
-            for film in Self.oneOfEachMedium {
+        // The gate opens after each part, so a look that someone is waiting for can go first.
+        let isKnown = FileManager.default.fileExists(atPath: archive.path)
+        try gate.prepare { try filmEngineCheck("prewarm", ff_context_prewarm_pipelines(handle, archive.path, 0)) }
+        // That leaves out the shaders for moving pictures. A stream makes those when it prepares.
+        for film in Self.oneOfEachMedium {
+            try gate.prepare {
+                var stream: ff_session_stream_t?
+                try filmEngineCheck("create stream", ff_session_stream_create(handle, &stream))
+                defer { ff_session_stream_destroy(stream) }
                 var settings = film.stream(width: 320, height: 180, recordedWidth: 320, realtime: true, frameIndex: 0)
                 try filmEngineCheck("prepare stream", ff_stream_prepare(stream, 320, 180, FF_FMT_RGBA16_FLOAT, &settings))
             }
-            guard !isKnown else { return }
+        }
+        if !isKnown {
             // Moved into place when complete, so the app can be closed at any moment.
             let unfinished = archive.appendingPathExtension("new")
             try? FileManager.default.removeItem(at: unfinished)
-            try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, unfinished.path))
+            try gate.prepare {
+                try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, unfinished.path))
+            }
             try FileManager.default.moveItem(at: unfinished, to: archive)
         }
         Log.info(.looks, "film engine ready", ["seconds": (ContinuousClock.now - start) / .seconds(1)])

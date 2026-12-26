@@ -46,7 +46,11 @@ final class PreviewLooks: @unchecked Sendable {
         observer = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
             guard let self else { return }
-            lock.withLock { self.forgetFailures() }
+            lock.withLock {
+                self.forgetFailures()
+                // The renderer may have failed after the last frame that could have said so.
+                self.prepared = nil
+            }
         }
     }
 

@@ -14,8 +14,8 @@ All of this runs inside the `CaptureEngine` actor. The actor’s executor is a `
 6. `lockForConfiguration()`. Set `activeFormat`, then `activeColorSpace`, then `activeVideoMinFrameDuration` and `activeVideoMaxFrameDuration` to the same value. Leave `isAutoVideoFrameRateEnabled` false, because setting durations throws while it is on.
 7. Set output pixel formats now. The lists of formats and codecs are only complete once the output is attached.
 8. `commitConfiguration()`, then set both frame durations again, because adding an input can reset them. If ProRes is missing from the codec list, run one empty `beginConfiguration` and `commitConfiguration` pair and look again.
-9. Check `session.hardwareCost <= 1`. Above that the session refuses to run. Log the value for every layout.
-10. `startRunning()`, then reapply the exposure, focus and white balance requests.
+9. Check `session.hardwareCost <= 1`. Above that the session refuses to run. Log the value for every layout. Apple only fills it in for several outputs, so 0 is normal for `singleStream`.
+10. `startRunning()`, wait up to 3 seconds for the first frame, because some setups are accepted and then never deliver one, then reapply the exposure, focus and white balance requests.
 
 For every output used for recording, set `isDeferredStartEnabled = false` before the commit when `isDeferredStartSupported`. Otherwise the first RAW take can stall.
 
@@ -47,14 +47,15 @@ device.setExposureModeCustom(lensAperture: aperture, duration: duration, iso: is
 - **All three on auto** means `exposureMode = .continuousAutoExposure`, not a custom call with three autos.
 - **Ranges:** clamp the shutter to `minExposureDuration` and `maxExposureDuration` by comparing `CMTime` values, not seconds, so rounding can’t push it outside. Clamp ISO to `minISO` and `maxISO`, and the iris to `minLensAperture` and `maxLensAperture`. All five belong to the active format, so read them again after every format change.
 - **Fixed iris:** when the lens has a fixed iris, pass its one f-number, `device.lensAperture`, like any other value. `.currentLensAperture` is the second try.
-- **Shutter longer than the frame:** the system stretches the frame time to fit, which changes the frame rate. In video, clamp the shutter to the frame time.
+- **Shutter longer than the frame:** the system stretches the frame time to fit, which changes the frame rate. In video, clamp the shutter to the frame time, and set the frame durations again if iOS changed them.
+- **Manual shutter with iris or ISO on auto:** iOS cuts it to `activeMaxExposureDuration`. Set that to the wanted time first, and back to `.invalid` when the shutter is on auto or all three are manual.
 - **Bias:** `setExposureTargetBias` only does something while at least one value is auto.
 - **When it lands:** the completion handler’s time is on the device clock. Convert it with `session.synchronizationClock` before comparing with frame times. With all three values explicit, an iris change is immediate. Otherwise `autoExposureLensApertureRateLimit` smooths it.
 - **Focus:** `setFocusModeLocked(lensPosition:)` after checking `isLockingFocusWithCustomLensPositionSupported`. Tap to focus sets `focusPointOfInterest`, then `focusMode = .autoFocus`.
 - **White balance:** iOS 26 and later take temperature and tint directly with `setWhiteBalanceModeLocked(whiteBalanceTemperatureAndTintValues:handler:)`. Going through gains instead means clamping each gain to 1...`maxWhiteBalanceGain` first, or it throws.
 - **Dial moves:** keep only the newest request. While one call waits for its completion handler, store the next value and send it when the handler fires.
 
-**All three by hand isn’t certain either.** Apple’s documentation allows it, but one published app had to work around an iPhone 18 Pro that raised “Unsupported combination of auto/locked parameters (lensAperture locked, duration locked, ISO locked)” ([its fix](https://github.com/security-union/remote-shutter/pull/272)). It may depend on the format. So all-manual goes through the same question, and bench check 2 asks it for every mode. Never call the older `setExposureModeCustom(duration:iso:)`: on iOS 27 it means “lock the iris where it is”, which is the refused mix.
+**All three by hand isn’t certain either.** Apple’s documentation allows it, but one published app had to work around an iPhone 18 Pro that raised “Unsupported combination of auto/locked parameters (lensAperture locked, duration locked, ISO locked)” ([its fix](https://github.com/security-union/remote-shutter/pull/272)). It may depend on the format: in [Apple’s forum](https://developer.apple.com/forums/thread/848520), another iPhone 18 Pro accepted all three at 4K and 29.97 fps. Don’t set `activeLockedVideoFrameDuration`, because there it limited the shutter to half a frame. So all-manual goes through the same question, and bench check 2 asks it for every mode. Never call the older `setExposureModeCustom(duration:iso:)`: on iOS 27 it means “lock the iris where it is”, which is the refused mix.
 
 **Reading values back.** Observe `lensAperture`, `exposureDuration`, `iso`, `lensPosition`, `deviceWhiteBalanceGains`, `exposureTargetOffset` and `isAdjustingFocus` with key-value observation, and publish at most 15 snapshots a second. For zebras, read ISO, shutter and iris from the frame itself: `CMGetAttachment(sampleBuffer, key: kCGImagePropertyExifDictionary, attachmentModeOut: nil)`. *Verify on phone* that Log 2 frames carry it. Fallback: the device’s values, with `infoIsFromFrame = false`.
 

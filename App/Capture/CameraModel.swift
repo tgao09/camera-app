@@ -17,10 +17,21 @@ import Observation
         Task { [weak self] in
             for await snapshot in await camera.snapshots() {
                 guard let self else { return }
-                self.snapshot = snapshot
-                if snapshot.exposureChange != nil { self.wantedExposure = snapshot.exposure }
+                self.receive(snapshot)
             }
         }
+    }
+
+    private func receive(_ new: CameraSnapshot) {
+        let old = snapshot
+        snapshot = new
+        if let from = old.mode?.video?.rate, let to = new.mode?.video?.rate, from != to {
+            // The camera keeps the shutter angle too.
+            wantedExposure = ExposureLogic.changingFrameRate(wantedExposure, from: from, to: to)
+        }
+        // Only the answer to the newest request counts. A late one to an older request must not undo it.
+        if new.exposureChange != nil, new.requestedExposure == wantedExposure { wantedExposure = new.exposure }
+        if let message = new.message, message.id != old.message?.id { banner.show(message.text) }
     }
 
     var framesPerSecond: Double {

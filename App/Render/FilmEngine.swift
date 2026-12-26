@@ -21,8 +21,9 @@ enum FilmEngine {
 
     /// Compiles the engine's shaders into a file in Caches, so that the first look doesn't stutter.
     /// Works once, however often it is called.
-    static func warmUp() { _ = warmUpTask }
-    private static let warmUpTask = Task.detached(priority: .utility) {
+    static func warmUp() { warmUpOnce }
+    // On a queue, like everything that waits for the engine: a task would block a thread that all other tasks share.
+    private static let warmUpOnce: Void = DispatchQueue.global(qos: .userInitiated).async {
         do { try FilmEngineContext.live().warmUp() } catch {
             Log.error(.looks, "film engine not warmed up", ["error": "\(error)"])
         }
@@ -30,19 +31,21 @@ enum FilmEngine {
 
     /// Swaps each film look whose film, print or paper isn't in the engine's pack for its baked LUT, and logs it.
     static func usable(_ looks: [Look]) async -> [Look] {
-        await Task.detached(priority: .userInitiated) {
-            looks.compactMap { look in
-                guard case .film(let film) = look.kind else { return look }
-                do {
-                    let missing = try FilmEngineContext.live().missingParts(of: film)
-                    guard !missing.isEmpty else { return look }
-                    Log.error(.looks, "film look not available", ["look": look.id, "missing": missing.joined(separator: ", ")])
-                } catch {
-                    Log.error(.looks, "film look not available", ["look": look.id, "error": "\(error)"])
-                }
-                return bakedLUT(for: look)
-            }
-        }.value
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: looks.compactMap(usable)) }
+        }
+    }
+
+    private static func usable(_ look: Look) -> Look? {
+        guard case .film(let film) = look.kind else { return look }
+        do {
+            let missing = try FilmEngineContext.live().missingParts(of: film)
+            guard !missing.isEmpty else { return look }
+            Log.error(.looks, "film look not available", ["look": look.id, "missing": missing.joined(separator: ", ")])
+        } catch {
+            Log.error(.looks, "film look not available", ["look": look.id, "error": "\(error)"])
+        }
+        return bakedLUT(for: look)
     }
     #else
     static let version = "none"

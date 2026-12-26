@@ -24,6 +24,7 @@ actor FakeCamera: CameraControlling {
     private let recorderFactory: RecorderFactory
     private let supportsExposure: @Sendable (ExposureRequest) -> Bool
     private var recorder: (any TakeRecording)?
+    private var follower: Task<Void, Never>?
 
     /// `supportsExposure` stands in for a phone that refuses some mixes of auto and manual.
     init(recorderFactory: @escaping RecorderFactory = { _, _ in FakeRecorder() },
@@ -93,6 +94,7 @@ actor FakeCamera: CameraControlling {
         let auto = Self.automaticReadout(for: capabilities)
         let new = state.update {
             $0.exposure = resolution.request
+            $0.requestedExposure = wanted
             $0.exposureChange = resolution.request == clamped && !resolution.wasRefused ? nil : resolution
             $0.readout?.aperture = resolution.request.aperture.manualValue ?? auto.aperture
             $0.readout?.shutterSeconds = resolution.request.shutterSeconds.manualValue ?? auto.shutterSeconds
@@ -135,11 +137,19 @@ actor FakeCamera: CameraControlling {
         guard snapshot.phase == .running else { throw FakeCameraError("The camera isn't running.") }
         let new = try recorderFactory(plan, snapshot.layout ?? .singleStream)
         recorder = new      // before the wait, so a second start is refused
+        state.update {
+            $0.recording = .arming
+            $0.endedTake = nil
+        }
+        let statuses = new.statuses()
+        follower = Task { [weak self] in
+            for await status in statuses { await self?.recorderChanged(to: status) }
+        }
         do {
             try await new.start(plan, to: url, setup: RecorderSetup(videoSettings: [:], metadata: [], timeScale: 24_000,
                                                                     rotationDegrees: 0, movieOutput: nil))
         } catch {
-            recorder = nil
+            forgetTake()
             throw error
         }
         source.setRecorder(new)
@@ -148,8 +158,18 @@ actor FakeCamera: CameraControlling {
     func stopRecording(reason: String) async throws -> TakeResult {
         guard let recorder else { throw FakeCameraError("No take is running.") }
         source.setRecorder(nil)
-        defer { self.recorder = nil }
+        defer { forgetTake() }
         return try await recorder.stop(reason: reason)
+    }
+
+    private func recorderChanged(to status: RecorderStatus) {
+        if recorder != nil, status != .idle { state.update { $0.recording = status } }
+    }
+
+    private func forgetTake() {
+        follower?.cancel()
+        recorder = nil
+        state.update { $0.recording = .idle }
     }
 
     /// A JPEG of the test picture, whatever the mode. It isn't a RAW file.
