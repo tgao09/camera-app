@@ -32,6 +32,7 @@ import SwiftUI
     /// `DrawerRow` and `DrawerToggle`.
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
+        ZebraRows(model: model)
         ScopesRows(model: model)
     }
     /// Rows of a Form, in the section Tools.

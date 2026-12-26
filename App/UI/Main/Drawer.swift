@@ -80,6 +80,8 @@ struct DrawerToggle: View {
     let title: String
     let icon: String
     @Binding var isOn: Bool
+    /// A short word about the state, before the switch.
+    var value: String?
     /// For everything drawn from live frames. Dimmed with an explanation while there are none.
     var usesLiveFrames = false
 
@@ -92,6 +94,10 @@ struct DrawerToggle: View {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 16)).frame(width: 24)
                 Text(title).font(.system(size: 16)).lineLimit(1)
+                if let value {
+                    Spacer(minLength: 8)
+                    Text(value).font(.system(size: 14)).lineLimit(1).foregroundStyle(.white.opacity(0.7))
+                }
             }
             .foregroundStyle(.white)
         }

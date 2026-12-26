@@ -24,7 +24,7 @@ struct MainScreen: View {
         .background(Color.black.ignoresSafeArea())
         // Left to right in every language: the buttons belong to the hand that holds the phone.
         .environment(\.layoutDirection, .leftToRight)
-        // Volume buttons and Camera Control. Under a sheet, the file picker or a question about a LUT they only stop a
+        // Volume buttons and Camera Control. Under a sheet, the file picker, a question about a LUT or the calibration they only stop a
         // take, so it can always be stopped.
         .onCameraCaptureEvent(isEnabled: isUncovered || screen.isTakeRunning, defaultSoundDisabled: true) { event in
             if event.phase == .ended { screen.pressRecord() }
@@ -33,7 +33,7 @@ struct MainScreen: View {
     }
 
     private var isUncovered: Bool {
-        model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil
+        model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil && !model.calibration.isOpen
     }
 
     private func usualPicture(in size: CGSize) -> CGRect {
@@ -48,14 +48,18 @@ struct MainScreen: View {
         return ZStack {
             MainSlots.picture(model)
             MainSlots.overlays(model, layout: layout).allowsHitTesting(false)
-            FocusLayer(model: model, layout: layout)
-            controls(layout)
-            if let notice {
-                NoticeCard(notice: notice) { model.restartCamera() }.placed(layout.card)
+            if model.calibration.isOpen {
+                CalibrationScreen(model: model, layout: layout)
             } else {
-                bottom.placed(layout.dial, alignment: .bottom)
+                FocusLayer(model: model, layout: layout)
+                controls(layout)
+                if let notice {
+                    NoticeCard(notice: notice) { model.restartCamera() }.placed(layout.card)
+                } else {
+                    bottom.placed(layout.dial, alignment: .bottom)
+                }
+                drawer(layout)
             }
-            drawer(layout)
             BannerView(banner: model.banner)
                 .placed(model.screen.isDrawerOpen ? layout.banner(besideDrawer: Drawer.width + 12) : layout.banner)
         }

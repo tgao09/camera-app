@@ -55,7 +55,7 @@ import UIKit
         takes = TakesModel()
         looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
                            settings: settings, camera: camera, banner: banner, showsFilm: environment.filmLooks != nil)
-        let calibration = CalibrationModel()
+        let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
         photo = PhotoModel()
         scopes = ScopesModel(settings: settings)
