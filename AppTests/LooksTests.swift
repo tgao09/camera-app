@@ -162,11 +162,10 @@ private func copies(_ folders: AppFolders) throws -> [String] {
 
     // Changes reach the active look, and deleting it brings the normal view back.
     let record = try #require(later.luts.first)
-    later.edit(mine)
     await later.setInput(record, to: .appleLog)
     #expect(later.videoLook?.kind == .cube(file: record.file, input: .appleLog))
     await later.delete(record)
-    #expect(later.videoLook == nil && later.editedID == nil)
+    #expect(later.videoLook == nil && later.luts.isEmpty)
 }
 
 @MainActor @Test func aLUTFromTheComputerDoesNotReplaceTheLook() async throws {
@@ -193,8 +192,18 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     model.screen.panel = .looks
     try await screenshot(model, "looks")
     try await Task.sleep(for: .milliseconds(300))   // closing the last window also ends the editing, a moment later
-    model.looks.edit(try #require(model.looks.luts.first).look)
+    model.looks.move(.strength, to: 0.7)
+    model.looks.move(.grain, to: 1)
+    model.looks.endMove()
+    let changed = try #require(model.looks.active)
+    await model.looks.saveAsNew(changed, name: "Late summer")
+    model.looks.move(.halation, to: 0.8)
+    model.looks.endMove()
+    // The strip with a saved look and its dot, then the sliders.
+    try await screenshot(model, "looks-changed")
+    try await Task.sleep(for: .milliseconds(300))
+    model.screen.panel = .lookEditor
     try await screenshot(model, "looks-edit")
-    #expect(model.looks.edited != nil)
+    #expect(model.looks.active.map(model.looks.isChanged) == true)
     model.sceneChanged(to: .background)
 }

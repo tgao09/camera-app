@@ -12,9 +12,9 @@ struct FocusLayer: View {
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(PictureTap { focus(at: $0, holds: false) })
-                .gesture(PictureHold { focus(at: $0, holds: true) })
+                .gesture(PictureHold { hold(at: $0, isDown: $1) })
                 .accessibilityLabel("Picture")
-                .accessibilityHint("Tap to focus there, hold to lock the focus")
+                .accessibilityHint(comparesLooks ? "Hold to see it without the look" : "Tap to focus there, hold to lock the focus")
                 .placed(layout.picture)
             if let box = model.screen.focus.box {
                 let centre = CGPoint(x: layout.picture.minX + box.place.x * layout.picture.width,
@@ -30,6 +30,23 @@ struct FocusLayer: View {
         .onChange(of: model.camera.snapshot.focus) { _, request in model.screen.focus.focusChanged(to: request) }
         .onChange(of: model.camera.snapshot.stop) { model.screen.focus.clear() }
         .onChange(of: model.camera.snapshot.mode) { model.screen.focus.clear() }
+        // The finger may still be down when the layer goes away.
+        .onDisappear { model.looks.isComparing = false }
+    }
+
+    /// While the looks are open, a hold compares with the normal view instead of locking the focus.
+    private var comparesLooks: Bool {
+        model.screen.panel != nil && model.looks.active != nil && model.photo.looksOffReason == nil
+            && model.camera.snapshot.layout != .movieFile      // the basic preview shows no look
+    }
+
+    private func hold(at point: CGPoint, isDown: Bool) {
+        if isDown, comparesLooks {
+            model.looks.isComparing = true
+        } else {
+            model.looks.isComparing = false
+            if isDown { focus(at: point, holds: true) }
+        }
     }
 
     /// `point` is inside the picture's own view.
@@ -65,12 +82,17 @@ private struct PictureTap: UIGestureRecognizerRepresentable {
 }
 
 private struct PictureHold: UIGestureRecognizerRepresentable {
-    let action: (CGPoint) -> Void
+    /// The second value is false when the finger lifts.
+    let action: (CGPoint, Bool) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer { UILongPressGestureRecognizer() }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        if recognizer.state == .began { action(context.converter.localLocation) }
+        switch recognizer.state {
+        case .began: action(context.converter.localLocation, true)
+        case .ended, .cancelled, .failed: action(context.converter.localLocation, false)
+        default: break
+        }
     }
 }
 

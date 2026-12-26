@@ -1,0 +1,147 @@
+import Foundation
+
+/// The sliders of the look editor. The raw values are written to the settings, so they never change.
+public enum LookSlider: String, Codable, CaseIterable, Sendable {
+    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette
+
+    /// For the screen.
+    public var title: String {
+        switch self {
+        case .exposure: "Exposure"
+        case .printLight: "Print light"
+        case .pushPull: "Push or pull"
+        case .strength: "Strength"
+        case .grain: "Grain"
+        case .halation: "Halation"
+        case .mist: "Mist"
+        case .vignette: "Vignette"
+        }
+    }
+
+    /// The same ranges as in `LookCatalog.problem(with:)`.
+    public var range: ClosedRange<Double> {
+        switch self {
+        case .exposure, .printLight, .pushPull: -2...2
+        case .grain, .halation: 0...2
+        case .strength, .mist, .vignette: 0...1
+        }
+    }
+
+    public var isInStops: Bool { range.lowerBound < 0 }
+
+    /// The nearest value that the slider can stand on: tenths of a stop, or hundredths.
+    public func rounded(_ value: Double) -> Double {
+        guard value.isFinite else { return range.lowerBound <= 0 ? 0 : range.lowerBound }
+        let steps = isInStops ? 10.0 : 100
+        // Adding 0 turns -0 into 0.
+        return (min(max(value, range.lowerBound), range.upperBound) * steps).rounded() / steps + 0
+    }
+
+    /// "+0.5" for stops, "50" for half of the full effect.
+    public func text(_ value: Double) -> String {
+        guard isInStops else { return String(format: "%.0f", value * 100) }
+        return value == 0 ? "0" : String(format: "%+.1f", value)
+    }
+}
+
+extension Look {
+    /// What this look can be changed by, in the order of the screen. A LUT has no print and can't be pushed, but it can
+    /// be mixed with the normal view.
+    public var sliders: [LookSlider] {
+        switch kind {
+        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .vignette]
+        case .cube: [.strength, .exposure, .grain, .halation, .mist, .vignette]
+        }
+    }
+
+    /// nil for a slider that this look doesn't have. Setting one of those changes nothing.
+    public subscript(slider: LookSlider) -> Double? {
+        get {
+            switch kind {
+            case .film(let film):
+                return Self.path(slider).map { film[keyPath: $0] }
+            case .cube:
+                if slider == .strength { return strength }
+                return Self.effectPath(slider).map { (effects ?? LookEffects())[keyPath: $0] }
+            }
+        }
+        set {
+            guard let newValue else { return }
+            switch kind {
+            case .film(var film):
+                guard let path = Self.path(slider) else { return }
+                film[keyPath: path] = newValue
+                kind = .film(film)
+            case .cube:
+                if slider == .strength {
+                    strength = newValue
+                } else if let path = Self.effectPath(slider) {
+                    var changed = effects ?? LookEffects()
+                    changed[keyPath: path] = newValue
+                    // The plain LUT again, which costs nothing extra to draw.
+                    effects = changed == LookEffects() ? nil : changed
+                }
+            }
+        }
+    }
+
+    /// The look with its sliders moved. `values` is keyed by `LookSlider.rawValue`. What this look doesn't have is left out.
+    public func moved(to values: [String: Double]) -> Look {
+        var look = self
+        for slider in sliders {
+            if let value = values[slider.rawValue] { look[slider] = slider.rounded(value) }
+        }
+        return look
+    }
+
+    private static func path(_ slider: LookSlider) -> WritableKeyPath<FilmSettings, Double>? {
+        switch slider {
+        case .exposure: \.exposureEV
+        case .printLight: \.printEV
+        case .pushPull: \.pushPullStops
+        case .strength: nil
+        case .grain: \.grain
+        case .halation: \.halation
+        case .mist: \.mist
+        case .vignette: \.vignette
+        }
+    }
+
+    private static func effectPath(_ slider: LookSlider) -> WritableKeyPath<LookEffects, Double>? {
+        switch slider {
+        case .exposure: \.exposureEV
+        case .printLight, .pushPull, .strength: nil
+        case .grain: \.grain
+        case .halation: \.halation
+        case .mist: \.mist
+        case .vignette: \.vignette
+        }
+    }
+}
+
+/// The names and IDs of looks that a person saves.
+public enum SavedLookName {
+    public static let prefix = "mine."
+
+    /// "mine.warm-evening". The ID becomes a part of file names on Windows too, so only plain letters and digits go in.
+    /// It stays the same when the look gets another name.
+    public static func id(for name: String, taken: some Sequence<String>) -> String {
+        let words = name.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+        let slug = String(words.joined(separator: "-").prefix(40))
+        return free(prefix + (slug.isEmpty ? "look" : slug), separator: "-", taken: Set(taken))
+    }
+
+    /// "Day 250 copy", or "Day 250 copy 2" when that is taken.
+    public static func suggestion(for name: String, taken: some Sequence<String>) -> String {
+        free(name.hasSuffix(" copy") ? name : name + " copy", separator: " ", taken: Set(taken))
+    }
+
+    private static func free(_ name: String, separator: String, taken: Set<String>) -> String {
+        var result = name, number = 2
+        while taken.contains(result) {
+            result = "\(name)\(separator)\(number)"
+            number += 1
+        }
+        return result
+    }
+}

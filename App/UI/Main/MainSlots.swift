@@ -14,7 +14,7 @@ import SwiftUI
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { LooksButton(model: model) }
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.
     @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { LooksPanel(model: model) }
-    @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { LookEditor(model: model) }
     /// Drawn over the picture, `layout.picture`, in points of the whole screen. Gets no touches.
     /// The framing guides come first, so that they don't dim the scopes.
     @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View {
@@ -43,9 +43,11 @@ import SwiftUI
         ZebraRows(model: model)
         ScopesRows(model: model)
         LibraryRow(model: model)
+        FinishRow(model: model)
     }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
+        FinishSettings(model: model)
         PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
         BenchRow(model: model)

@@ -592,12 +592,29 @@ WP-25 added the take flow. What later packages rely on:
 - `AppEnvironment.takeTools` holds what tests replace: the free space and the length of a movie.
 - `FakeCamera.endTake(reason:)` ends a take the way heat or a call do, and `loseTake()` leaves it without a result.
 
+WP-41 added the finished copies:
+
+- `FinishModel`: `queue`, `runningID`, `progress`, `hold` (why it waits), `add(_:look:preset:crops:)` for a copy by hand, `reasonAgainst(_:)` for a take that can’t have one, `remove`, `tryAgain`. `AppModel` tells it when the app comes and goes.
+- `FinishWork.make(_:gate:report:)` makes one copy, and `FinishRenderer` its frames. A `FinishGate` holds or stops it from any queue. A finishing touch for WP-53 goes into `Finish.metal`, where the look is read, or between the look and it. The seed is in `FinishJob`.
+- `FinishColour` in `CamCore/Finish` has the colors of a finished file, and `FinishColour.gamma` is the one constant.
+- `takes.hasLoaded` is true once the library was read for the first time.
+- `AppSettings.finishPreset`, `cropsFinishedCopies`, and `rawUnreadableIOSBuild`, the iOS build that couldn’t read ProRes RAW.
+
 WP-40 put one `LiveLookPipeline` in both look places:
 
 - `model.lookConditions` tells it the phone’s heat, the focal length for the vignette, and `AppSettings.usesFilmEngineLive`. With that setting off, film looks use their LUTs in the preview. Bench check 14 sets it.
 - `step` says how far the look is simplified right now.
 - A finished copy makes its own: `LiveLookPipeline(cube: CubeRenderer(…), film: FilmEngine.makeRenderer(.finish), quality: .finish)`. Call `update(LiveLookConditions(focalLength35: …))` with the take’s `stop`, or the vignette is that of 24 mm. It never simplifies. Its `output` needs the usages `.renderTarget` and `.shaderWrite`.
-- `renderStill` passes a photo on to the engine or to `CubeRenderer`. The `effects` of a LUT look aren’t applied to photos yet: WP-42.
+- `renderStill` passes a photo on to the engine or to `CubeRenderer`.
+
+WP-42 added the sliders and the saved looks:
+
+- `looks`, `videoLook`, `photoLook` and `active` always have the moved sliders in them. Pass such a look on as it is, to a take, a photo or a job.
+- Sliders: `move(_:to:)` while a finger drags, `endMove()` when it lifts, `reset(_:)`, `resetAll()`, `value(of:)`, `isChanged(_:)`. `LookSlider` in `CamCore/Looks` has names, ranges and steps, and `look[.grain]` reads or sets one. Moved sliders are kept in `AppSettings.lookChanges` by look ID, for video and photo together.
+- `saved` holds the looks tony saved, with IDs that start with `mine.`. `saveAsNew(_:name:)`, `saveChanges(of:)`, `rename(_:to:)` and `delete(_:)` change them. The last two also take the look of an imported LUT.
+- While `isComparing`, the live picture is the normal view. `prompt` opens the questions of the editor.
+- `CubeRenderer.renderStill` applies `effects` to photos. The version with `focalLength35:` gives the vignette of that lens, the one of `LookRendering` that of 24 mm.
+- `LookChip(name:isActive:isChanged:action:)` is one look in a strip.
 
 WP-52 added recording to a drive:
 

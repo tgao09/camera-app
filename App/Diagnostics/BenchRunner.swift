@@ -131,6 +131,7 @@ struct BenchTools: Sendable {
         before = model.camera.snapshot
         last = nil
         stage = .intro
+        model.finish.waitsForTest = true
         lookAtPhone(model)
     }
 
@@ -237,6 +238,7 @@ struct BenchTools: Sendable {
     func close(on model: AppModel) {
         guard !isRunning, isOpen else { return }
         stage = .closed
+        model.finish.waitsForTest = false
         guard let before else { return }
         self.before = nil
         Task {

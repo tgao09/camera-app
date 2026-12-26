@@ -100,6 +100,7 @@ private func decode(_ url: URL) throws -> Report {
     try await start(model)
     defer { model.sceneChanged(to: .background) }
     bench.open(on: model)
+    #expect(model.finish.hold == .test)      // no finished copies while the phone is measured
     bench.begin()
     for _ in 1...5 { bench.skip() }
     #expect(bench.stage == .ready(6))
@@ -114,6 +115,7 @@ private func decode(_ url: URL) throws -> Report {
 
     // Nothing of the take is left behind.
     bench.close(on: model)
+    #expect(model.finish.hold != .test)
     await model.takes.reload()
     #expect(model.takes.library.isEmpty)
 }

@@ -155,7 +155,8 @@ private struct LookStrip: View {
                 LookChip(name: "RAW only", isActive: !sidecar.wantsFinished) { Task { await model.photo.keepRAWOnly(photo) } }
                 LookChip(name: "None", isActive: sidecar.wantsFinished && sidecar.look == nil) { pick(nil) }
                 ForEach(model.looks.looks) { look in
-                    LookChip(name: look.name, isActive: sidecar.wantsFinished && sidecar.look?.id == look.id) { pick(look) }
+                    LookChip(name: look.name, isActive: sidecar.wantsFinished && sidecar.look?.id == look.id,
+                             isChanged: model.looks.isChanged(look)) { pick(look) }
                 }
             }
             .padding(.horizontal, 16)

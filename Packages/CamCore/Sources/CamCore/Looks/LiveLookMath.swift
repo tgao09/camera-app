@@ -37,6 +37,17 @@ public enum LiveLookMath {
     /// Whole pixels that share one noise value, so grain in a 4K copy looks like grain in the preview.
     public static func grainScale(width: Int) -> Int { max(1, Int((Double(width) / designWidth).rounded())) }
 
+    /// Photos blend the noise values that `grainScale` spreads over several pixels, or single ones would show as squares.
+    /// That takes contrast away, and this gives it back. Measured on `blueNoise`: 1.8, 1.5 and 1.7 for a scale of 2, 3 and 4.
+    public static func photoGrain(scale: Int) -> Double { scale > 1 ? 1.7 : 1 }
+
+    /// The largest of the blurred pictures behind a photo's mist and halation: half the photo, but never more than half
+    /// of `designWidth`.
+    public static func photoGlowSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        let small = max(1, min(width / 2, Int(designWidth) / 2))
+        return (small, max(1, height * small / max(width, 1)))
+    }
+
     /// Where the noise tile starts for a frame. The same frame always gets the same grain.
     public static func grainOffset(frameIndex: Int, side: Int) -> (x: Int, y: Int) {
         var random = NoiseGenerator(state: UInt64(bitPattern: Int64(frameIndex)))

@@ -90,7 +90,7 @@ public struct TakeName: Hashable, Sendable {
     /// second copy with the same look, or a look with a similar name, gets `-2`, so nothing is overwritten.
     /// `ending` is for a photo that isn't HEIC, such as `.jpg`.
     public func finished(lookID: String, existing: some Sequence<String>, ending: String? = nil) -> String {
-        let prefix = ["film.", "cube."].first { lookID.hasPrefix($0) } ?? ""
+        let prefix = ["film.", "cube.", SavedLookName.prefix].first { lookID.hasPrefix($0) } ?? ""
         let id = lookID.dropFirst(prefix.count)
         // Looks that tony saved may hold characters that Windows doesn't allow in a file name.
         let safe = String(id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })

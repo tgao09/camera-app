@@ -68,8 +68,8 @@ import UIKit
         settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel(camera: camera)
-        looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
-                           settings: settings, camera: camera, banner: banner)
+        looks = LooksModel(library: LUTLibrary(folders: environment.folders), store: SavedLooks(folders: environment.folders),
+                           files: LUTFiles(folders: environment.folders), settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
         drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
@@ -83,7 +83,8 @@ import UIKit
                            settings: settings, banner: banner, finisher: photoFinisher)
         modeFade = ModeFade(preview: environment.preview)
         scopes = ScopesModel(settings: settings)
-        let finish = FinishModel()
+        let finish = FinishModel(environment: environment, settings: settings, camera: camera, takes: takes,
+                                 photosAreBusy: photoFinisher.isBusy, banner: banner)
         self.finish = finish
         takes.onFinished = { finish.takeFinished($0) }
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner,
@@ -115,10 +116,12 @@ import UIKit
             bench.appBecameActive()
             photoFinisher.sceneChanged(isInFront: true)
             setCamera(running: true)
+            finish.appBecameActive()
             Task { await looks.findDroppedFiles() }
         case .background:
             takes.appWentToBackground()     // before the camera ends the take
             bench.appWentToBackground()
+            finish.appWentToBackground()
             photoFinisher.sceneChanged(isInFront: false)
             setCamera(running: false)
             report.appWentToBackground()
@@ -180,7 +183,7 @@ import UIKit
     }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: isPhotoMode ? photo.look : looks.videoLook,
+        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,

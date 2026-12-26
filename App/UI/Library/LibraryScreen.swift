@@ -15,6 +15,7 @@ struct LibraryScreen: View {
     /// Empty = no question is open.
     @State private var doomed: [LibraryTake] = []
     @State private var problem: String?
+    @State private var copied: LibraryTake?
     /// A take on a drive that was tapped.
     @State private var located: LibraryTake?
 
@@ -30,6 +31,7 @@ struct LibraryScreen: View {
             .task { await reload() }
             .refreshable { await reload() }
             .fullScreenCover(item: $played) { TakePlayerScreen(model: model, take: $0) }
+            .sheet(item: $copied) { MakeCopyScreen(model: model, take: $0) }
             .sheet(item: $shared) { ShareFiles(urls: $0.urls).ignoresSafeArea() }
             .alert("Rename", isPresented: isPresented($renamed), presenting: renamed) { take in
                 TextField("Name", text: $newTitle)
@@ -65,6 +67,7 @@ struct LibraryScreen: View {
 
     private var list: some View {
         List(selection: $selection) {
+            FinishSection(model: model)
             ForEach(days) { day in
                 Section(title(of: day.id)) {
                     ForEach(day.takes) { take in row(take) }
@@ -107,6 +110,13 @@ struct LibraryScreen: View {
             .contextMenu {
                 if take.drive == nil {
                     Button("Share", systemImage: "square.and.arrow.up") { share([take]) }
+                    Button("Make finished copy", systemImage: "wand.and.stars") { copied = take }
+                    ForEach(take.finishedCopies) { copy in
+                        Menu(copy.copyName) {
+                            Button("Play", systemImage: "play") { played = copy }
+                            Button("Share", systemImage: "square.and.arrow.up") { share([copy]) }
+                        }
+                    }
                     Button("Rename", systemImage: "pencil") { askForName(take) }
                 }
                 Button(take.drive == nil ? "Delete" : "Remove", systemImage: "trash", role: .destructive) { doomed = [take] }

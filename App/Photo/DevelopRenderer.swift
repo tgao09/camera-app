@@ -19,42 +19,52 @@ final class DevelopStop: Sendable {
 /// Turns the linear photo into the finished 10-bit picture, strip by strip, with a look or in the normal view.
 /// Call it from one queue at a time.
 final class DevelopRenderer {
-    private let cube: any LookRendering
+    private let cube: CubeRenderer
     private let film: (any LookRendering)?
     private var pipeline: (any MTLComputePipelineState)?
 
-    init(cube: any LookRendering, film: (any LookRendering)?) {
+    init(cube: CubeRenderer, film: (any LookRendering)?) {
         self.cube = cube
         self.film = film
     }
 
     /// `photo` is linear Rec.2020 in .rgba16Float. The result is a Display P3 picture, as large as the photo.
-    func picture(from photo: any MTLTexture, look: Look?, seed: UInt32, stop: DevelopStop,
+    /// The focal length is for the vignette of a LUT look.
+    func picture(from photo: any MTLTexture, look: Look?, seed: UInt32, focalLength35: Double = 24, stop: DevelopStop,
                  stripRows: Int = DevelopPlan.stripRows) throws -> CVPixelBuffer {
-        guard let look, case .film = look.kind else {
-            return try picture(photo, renderer: look == nil ? nil : cube, look: look, seed, stop, stripRows)
+        guard let look else { return try picture(photo, stop, stripRows, draw: nil) }
+        func throughLUT(_ look: Look) throws -> CVPixelBuffer {
+            try picture(photo, stop, stripRows) { [cube] rows, strip in
+                try cube.renderStill(input: photo, look: look, rows: rows, output: strip, seed: seed, focalLength35: focalLength35)
+            }
         }
+        guard case .film = look.kind else { return try throughLUT(look) }
         if let film {
-            do { return try picture(photo, renderer: film, look: look, seed, stop, stripRows) } catch {
+            do {
+                return try picture(photo, stop, stripRows) { rows, strip in
+                    try film.renderStill(input: photo, look: look, rows: rows, output: strip, seed: seed)
+                }
+            } catch {
                 try stop.check()
                 if error is DevelopStopped { throw error }
                 Log.error(.photo, "film engine failed, using the look's LUT", ["look": look.id, "error": "\(error)"])
             }
         }
-        // Colors as with the engine, but no grain and no halation. Better than no photo.
+        // Colors as with the engine, and our own grain and halation. Print light and push or pull are lost.
         guard let baked = FilmEngine.bakedLUT(for: look) else { throw DevelopError.noLook }
-        return try picture(photo, renderer: cube, look: baked, seed, stop, stripRows)
+        return try throughLUT(baked)
     }
 
-    private func picture(_ photo: any MTLTexture, renderer: (any LookRendering)?, look: Look?, _ seed: UInt32,
-                         _ stop: DevelopStop, _ stripRows: Int) throws -> CVPixelBuffer {
+    /// `draw` puts the look of some rows into a strip. nil = the normal view.
+    private func picture(_ photo: any MTLTexture, _ stop: DevelopStop, _ stripRows: Int,
+                         draw: ((Range<Int>, any MTLTexture) throws -> Void)?) throws -> CVPixelBuffer {
         let plan = DevelopPlan(width: photo.width, height: photo.height, stripRows: stripRows)
         let (picture, target) = try Self.makePicture(width: plan.width, height: plan.height)
         var strip: (any MTLTexture)?
         for rows in plan.strips {
             try stop.check()
             try autoreleasepool {
-                guard let renderer, let look else {
+                guard let draw else {
                     try finish(photo, firstSourceRow: rows.lowerBound, rows: rows, isNormalView: true, into: target)
                     return
                 }
@@ -63,7 +73,7 @@ final class DevelopRenderer {
                     strip = try Self.makeStrip(width: plan.width, height: rows.count)
                 }
                 guard let strip else { throw DevelopError.noMemory }
-                try renderer.renderStill(input: photo, look: look, rows: rows, output: strip, seed: seed)
+                try draw(rows, strip)
                 try finish(strip, firstSourceRow: 0, rows: rows, isNormalView: false, into: target)
             }
         }
