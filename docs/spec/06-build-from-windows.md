@@ -46,6 +46,7 @@ gh api "$R/actions/runs/<run id>/jobs" --jq '.jobs[0].id'
 gh api "$R/actions/jobs/<job id>/logs" | sed -n '/=== Problems found/,/=== End of problems/p'   # every error and warning once
 ```
 
+- On December 26 the API did refuse, because `main` isn't the default branch and agents can't change that setting. Until tony switches it, start every run by pushing a branch.
 - If the API refuses to start a run, push the commit to a branch instead: `mac/ipa-<n>`, `mac/tests-<n>`, `mac/both-<n>` or `mac/film-engine-<n>`. It starts the same job. Starting by API works only once the workflow file is on the default branch.
 - Agents can read logs but can’t download build artifacts, because that storage host is blocked for them. `build-ipa.sh` therefore prints the contents of the install file into the log.
 - After a simulator run, `scripts/publish-screenshots.sh` puts the pictures on the `ci/screenshots` branch. Fetch that branch and look at them. Each run replaces the last one.
@@ -84,7 +85,6 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GIT_COMMIT: local
-    TARGETED_DEVICE_FAMILY: "1"
     DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 packages:
   CamCore:
@@ -100,6 +100,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.procam.camera
+        TARGETED_DEVICE_FAMILY: "1"      # here, because XcodeGen's own target default beats the project setting
         SWIFT_OBJC_BRIDGING_HEADER: App/Support/ProCam-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
@@ -132,7 +133,6 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationLandscapeLeft
-        UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIUserInterfaceStyle: Dark
         CADisableMinimumFrameDurationOnPhone: true

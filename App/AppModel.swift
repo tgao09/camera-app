@@ -1,0 +1,132 @@
+import CamCore
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+
+/// The one line at the top of the screen for errors and warnings. Any model may show a message here.
+@MainActor @Observable final class BannerModel {
+    struct Message: Equatable, Identifiable {
+        let id = UUID()
+        var text: String
+        var staysUntilTapped: Bool
+    }
+    private(set) var message: Message?
+
+    func show(_ text: String, staysUntilTapped: Bool = false) {
+        message = Message(text: text, staysUntilTapped: staysUntilTapped)
+    }
+    func show(_ error: any Error) { show(error.localizedDescription) }
+    func dismiss() { message = nil }
+}
+
+/// The only object the screens read. Each feature has its own small model, filled by the package that owns it.
+@MainActor @Observable final class AppModel {
+    @ObservationIgnored let environment: AppEnvironment
+    let banner: BannerModel
+    let settings: SettingsModel
+    let camera: CameraModel
+    let dial: DialModel
+    let takes: TakesModel
+    let looks: LooksModel
+    let calibration: CalibrationModel
+    let photo: PhotoModel
+    let scopes: ScopesModel
+    let finish: FinishModel
+
+    /// Consumers that only listen for a while, such as a calibration run or the test bench.
+    @ObservationIgnored private var guests: [any FrameConsumer] = []
+    @ObservationIgnored private var wantsCamera = false
+    /// Camera calls run one after the other, so a quick trip to the background can't end with the camera off.
+    @ObservationIgnored private var lastCameraCall: Task<Void, Never>?
+
+    init(environment: AppEnvironment) {
+        self.environment = environment
+        let banner = BannerModel()
+        self.banner = banner
+        settings = SettingsModel()
+        camera = CameraModel(camera: environment.camera, banner: banner)
+        dial = DialModel()
+        takes = TakesModel()
+        looks = LooksModel()
+        calibration = CalibrationModel()
+        photo = PhotoModel()
+        scopes = ScopesModel()
+        finish = FinishModel()
+        environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
+        connectConsumers()
+        followPreviewSettings()
+    }
+
+    // MARK: Start and stop
+
+    /// `.inactive` is ignored on purpose: Control Center and notifications cause it.
+    func sceneChanged(to phase: ScenePhase) {
+        switch phase {
+        case .active: setCamera(running: true)
+        case .background: setCamera(running: false)
+        default: break
+        }
+    }
+
+    private func setCamera(running: Bool) {
+        guard running != wantsCamera else { return }
+        wantsCamera = running
+        UIApplication.shared.isIdleTimerDisabled = running
+        enqueue { camera in
+            if running { await camera.start() } else { await camera.stop() }
+        }
+    }
+
+    private func enqueue(_ call: @escaping @Sendable (any CameraControlling) async -> Void) {
+        let camera = environment.camera
+        let previous = lastCameraCall
+        lastCameraCall = Task {
+            await previous?.value
+            await call(camera)
+        }
+    }
+
+    // MARK: Frames
+
+    func addFrameConsumer(_ consumer: any FrameConsumer) {
+        guests.append(consumer)
+        connectConsumers()
+    }
+
+    func removeFrameConsumer(_ consumer: any FrameConsumer) {
+        guests.removeAll { $0 === consumer }
+        connectConsumers()
+    }
+
+    private func connectConsumers() {
+        var consumers: [any FrameConsumer] = [environment.preview]
+        if let scopes = scopes.consumer { consumers.append(scopes) }
+        consumers += guests
+        let all = consumers
+        enqueue { camera in await camera.setConsumers(all) }
+    }
+
+    // MARK: What the preview shows
+
+    var isPhotoMode: Bool {
+        if case .photo = camera.snapshot.mode { true } else { false }
+    }
+
+    var previewSettings: PreviewSettings {
+        PreviewSettings(look: isPhotoMode ? looks.photoLook : looks.videoLook,
+                        calibration: calibration.calibration(for: camera.snapshot.stop.lens),
+                        showsZebras: scopes.showsZebras,
+                        showsFalseColour: scopes.showsFalseColour,
+                        desqueeze: scopes.desqueeze)
+    }
+
+    /// Sends the settings now, and again after every change to anything they are made from.
+    private func followPreviewSettings() {
+        let current = withObservationTracking { previewSettings } onChange: { [weak self] in
+            // Called just before the change, so the new value is read one step later.
+            Task { @MainActor [weak self] in self?.followPreviewSettings() }
+        }
+        environment.preview.update(current)
+    }
+}

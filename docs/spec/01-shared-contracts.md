@@ -454,6 +454,21 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `finish` | `Finish/FinishModel.swift` | WP-41 | The queue of finished copies and its progress |
 | `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
 
+WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
+
+- `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
+- `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
+- `LooksModel`: `looks`, `videoLook`, `photoLook`. `CalibrationModel`: `measured`, `calibration(for:)`.
+- `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
+
+Three helpers are shared by everyone:
+
+- `BannerModel` (`model.banner`): `show(_ text:)` or `show(_ error:)` puts a message in the one line at the top. Pass it to your model at `init`.
+- `model.addFrameConsumer(_:)` and `removeFrameConsumer(_:)`: for something that wants frames for a while, such as a calibration run. Don't call `setConsumers` on the camera yourself.
+- `Broadcaster<Value>` (`App/Support/Broadcaster.swift`): the latest value plus any number of `AsyncStream`s, callable from any queue. Use it for `snapshots()`, `statuses()` and `states()`.
+
+`AppInfo` holds the version, the build number and the commit of the build, for the report.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
@@ -470,6 +485,7 @@ struct AppEnvironment: Sendable {
     var cubeLooks: (any LookRendering)?   // nil until WP-22
     var filmLooks: (any LookRendering)?   // nil until WP-30
     var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
+    @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
     @MainActor static func fake() -> AppEnvironment
@@ -493,4 +509,4 @@ struct AppEnvironment: Sendable {
 
 ## Fakes
 
-WP-01 also writes `FakeCamera`, `FakeRecorder` and `FakeProStorage` in `App/Support/Fakes/`. The launch argument `--fake-camera` selects them, and the Simulator always does because it has no camera. FakePreview only counts frames and is gone once WP-12 is merged. `FakeCamera` publishes 24 frames a second of a synthetic Apple Log 2 frame in `x420`: a ramp from code 0 to 1, a red patch above the clip level, a patch a sixth of a stop under clip, and a frame counter drawn as 24 black or white squares.
+WP-01 also writes `FakeCamera`, `FakeRecorder` and `FakeProStorage` in `App/Support/Fakes/`. The launch argument `--fake-camera` selects them, and the Simulator always does because it has no camera. FakePreview only counts frames and is gone once WP-12 is merged. `FakeCamera` publishes 24 frames a second of a synthetic Apple Log 2 frame in `x420`: a ramp from code 0 to 1, a red patch above the clip level, a patch a sixth of a stop under clip, and a frame counter drawn as 24 black or white squares. `FakePattern` holds the place and the exact 10-bit value of each patch, so tests compare with it and never with typed-in numbers. `FakeCamera.simulate { $0.phase = .needsPermission }` sets any state for a screenshot, and its `supportsExposure` closure plays a phone that refuses a mix.

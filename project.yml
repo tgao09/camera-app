@@ -15,7 +15,6 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GIT_COMMIT: local
-    TARGETED_DEVICE_FAMILY: "1"
     DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 packages:
   CamCore:
@@ -31,6 +30,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.procam.camera
+        TARGETED_DEVICE_FAMILY: "1"      # here, because XcodeGen's own target default beats the project setting
         SWIFT_OBJC_BRIDGING_HEADER: App/Support/ProCam-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
@@ -63,7 +63,6 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationLandscapeLeft
-        UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIUserInterfaceStyle: Dark
         CADisableMinimumFrameDurationOnPhone: true
