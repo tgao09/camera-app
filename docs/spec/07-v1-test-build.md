@@ -97,18 +97,21 @@ actor CaptureEngine: CameraControlling {
 ```
 
 1. `FormatCatalog` turns each physical camera into `LensCapabilities` and picks formats by the table in **iOS camera rules**. It also exports the full raw list for the report.
-2. `apply(_:layout:)` follows the 10 steps in *Configure the session*. With `layout == nil`, use the first entry that hasn’t failed on this iOS build. Order: Log 2 uses `singleStream`, then `movieFile`. RAW uses `rawDual`, then `movieFile`. Own Log uses only `rawDual`, and a take with `bakesLook` only `singleStream`: if that fails, hide the mode and say why. Remember failures in settings, keyed by mode and iOS build.
+2. `apply(_:layout:)` follows the 10 steps in *Configure the session*. With `layout == nil`, use the first entry that hasn’t failed on this iOS build. Order: Log 2 uses `singleStream`, then `movieFile`. RAW uses `rawDual`, then `movieFile`. Own Log uses only `rawDual`, and a take with `bakesLook` only `singleStream`: if that fails, hide the mode and say why. Remember failures in settings, keyed by mode and iOS build. A layout gets two tries before it counts as failed, and when a mode has two layouts and both failed, it starts over with the first. A layout named by the caller is neither remembered nor replaced. Heat, calls and storage never count against a layout.
+   `FormatChoice.videoModes` in `CamCore` leaves own Log out until WP-50 adds a line there.
    At the first `start()`, apply the video mode made of `defaultVideoSource` and `defaultFrameRate` from the settings, or the nearest one the 24 mm lens offers. No other package does this.
-3. `FrameTap`, one delegate object per output, runs on the media queue. It reads `FrameInfo` from the frame’s Exif attachment, falls back to the device’s values, sets the `FrameKind`, reads `FrameColour` from the frame’s color tags once per format description, and calls every consumer. Consumers ignore kinds they don’t use. Dropped frames go to a counter that the recorder reads.
+3. `FrameTap`, one delegate object per output, runs on the media queue. It reads `FrameInfo` from the frame’s Exif attachment, falls back to the device’s values, sets the `FrameKind`, reads `FrameColour` from the frame’s color tags once per format description, and calls every consumer. Consumers ignore kinds they don’t use. Frames that iOS drops go to a counter for the diagnostics. The recorder finds missing frames by their time stamps instead.
 4. Audio frames go to the active recorder’s `consumeAudio`.
 5. `select(_:)`: 24 to 48 and 100 to 200 only change `videoZoomFactor`, also during a take. Another lens rebuilds the session, and is refused during a take. In open gate and RAW, 48 and 200 are refused.
 6. Exposure, focus and white balance follow *Exposure, focus, white balance*, including the newest-only queue and `resolveExposure` from `CamCore`. The snapshot’s `exposure` is what the camera accepted, and `exposureChange` holds the result whenever it differs from the request.
 7. `startRecording(_:to:)` locks white balance if the mode is RAW, asks the `RecorderFactory` for a recorder, builds a `RecorderSetup` with writer settings made for that URL, and starts the recorder. If the recorder fails within the first 2 seconds, mark that layout failed, apply the next one, and report the error. Don’t restart the take by itself.
+   A take that the engine ends itself puts its result in the snapshot’s `endedTake`, and a later `stopRecording` returns the same one.
+   The recorder gets frames and sound before `start` returns and ignores them until it is armed. Sound keeps coming until its `stop` has returned. After `.failed` the engine calls `stop` once.
 8. Pixels never rotate. `AVCaptureDevice.RotationCoordinator` gives the horizon-level angle. The recorder writes it as the track transform, frozen at the start of the take.
 9. React to every row of *Heat, calls, background*.
 10. `CameraModel` mirrors `snapshots()` on the main actor and exposes `setIris`, `setShutterAngle`, `setISO`, `setFocus`, `setWhiteBalance`, `tapFocus`, `select`, `apply`.
 
-11) `previewSource` connects the session to an `AVCaptureVideoPreviewLayer` and disconnects it again. Only the `movieFile` layout uses it. The snapshot’s `layout` tells the screen which picture to show.
+11) `previewSource` connects the session to an `AVCaptureVideoPreviewLayer` and disconnects it again. A layer that is still attached when the layout changes loses its connection. Only the `movieFile` layout uses it. The snapshot’s `layout` tells the screen which picture to show.
 12) `diagnostics()` returns `CameraDiagnostics` for the bench and the report.
 
 **Done when:** Mac build green, and `AppTests` drive the layout choice and the fallback order with a stubbed failure list. *Phone:* checks 1 to 4 of the bench.
@@ -225,7 +228,7 @@ static float3 logDecode(float3 p) {
 
 **Needs** WP-10. **Read** *Photos* in iOS camera rules. **Owns** `App/Capture/Photo*`.
 
-1. Extend `CaptureEngine` with the `photo` layout: `AVCapturePhotoOutput` plus one preview-sized `AVCaptureVideoDataOutput`.
+1. Extend `CaptureEngine` with the `photo` layout: `AVCapturePhotoOutput` plus one preview-sized `AVCaptureVideoDataOutput`. Replace the three places in `App/Capture/CaptureEngine*.swift` that throw `CameraError.notBuilt("Photo mode")`.
 2. `PhotoProcessor` is the delegate, one per shot, kept alive in a dictionary by `uniqueID` until `didFinishCaptureFor`. It resumes one continuation exactly once, on success and on every error path.
 3. Fill `CapturedPhoto`. Compare Exif shutter and ISO with the request to set `wasExposureChanged`.
 4. CameraModel gets an isCaptureReady value for the shutter button. Allow a new shot while the last one is still processing when `photoOutput.captureReadiness` says ready. Show it as busy otherwise.

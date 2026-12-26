@@ -316,10 +316,29 @@ struct CameraSnapshot: Sendable, Equatable {
     var capabilities: LensCapabilities?
     var exposure = ExposureRequest()      // what the camera accepted
     var exposureChange: ExposureResolution? // set when the last request had to be changed or was refused
+    var requestedExposure = ExposureRequest() // the request that the two above answer
     var focus: FocusRequest = .continuous
     var whiteBalance: WhiteBalanceRequest = .auto
     var readout: CameraReadout?
     var thermal: ThermalLevel = .nominal
+    /// When the newest exposure request reached the frames, on their own clock (`FrameInfo.ptsSeconds`).
+    /// nil while a request is on its way, and when iOS never said.
+    var exposureSettledPTS: Double?
+    var recording: RecorderStatus = .idle
+    /// A take the camera ended by itself, because of heat, a call or an error. `stopRecording` returns it once more.
+    /// Gone when the next take starts.
+    var endedTake: TakeResult?
+    var message: CameraMessage?           // the last thing the camera had to say without being asked
+}
+
+/// The `id` tells two equal texts apart, so each is shown once.
+struct CameraMessage: Sendable, Equatable, Identifiable {
+    let id: UUID
+    let text: String
+    init(_ text: String) {
+        id = UUID()
+        self.text = text
+    }
 }
 
 /// Connects a preview layer to the session without handing the session out. Only the movieFile layout needs it.
