@@ -23,6 +23,7 @@ struct AppSettings: Codable, Hashable, Sendable {
     var defaultPhotoMode = PhotoMode.proRAW48
     var recordsSound = true
     var makesFinishedCopies = true
+    var finishesPhotos = true           // RAW photos also get a finished picture, with the look
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view
     var photoLookID: String?

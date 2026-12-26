@@ -24,10 +24,12 @@ import SwiftUI
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { ModeSheet(model: model) }
     @ViewBuilder static func library(_ model: AppModel) -> some View { LibraryScreen(model: model) }
-    /// The mode strip above the shutter, 44 points high. It may be wider than the 104 points and then grows to the left.
-    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }
+    /// The last photos, large. The sheet `.photos`.
+    @ViewBuilder static func photos(_ model: AppModel) -> some View { PhotoViewer(model: model) }
+    /// The mode strip above the shutter, 44 points high, right-aligned and up to 220 points wide.
+    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { PhotoStrip(model: model) }
     /// The last photo, 104 x 44 under the looks button.
-    @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { PhotoThumbnail(model: model) }
     /// What to do about `takes.blockedReason`, under its text beside the record button. 220 points wide.
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { BlockedActions(model: model) }
     /// `DrawerRow` and `DrawerToggle`.
@@ -35,6 +37,7 @@ import SwiftUI
         DrawerRow(model: model, title: "Video mode", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
         FramingRow(model: model)
+        PhotosRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)
         ScopesRows(model: model)
@@ -42,6 +45,7 @@ import SwiftUI
     }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
+        PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
     }
 }

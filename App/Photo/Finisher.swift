@@ -227,7 +227,8 @@ final class PhotoFinisher: PhotoFinishing {
         switch size {
         case .never:
             Log.warning(.photo, "photo left alone, it ended the app twice", ["file": photo.fileName])
-            return isFresh ? .failed(DevelopError.keepsEndingTheApp) : .done
+            // Also at a launch, so that the viewer stops waiting and offers another try.
+            return .failed(DevelopError.keepsEndingTheApp)
         case .later:
             Log.info(.photo, "not enough memory to develop", ["file": photo.fileName, "free": memory])
             if isFresh { report(hasHalfSize ? .finished(sidecar) : .failed(sidecar, DevelopError.waitsForMemory.localizedDescription)) }
