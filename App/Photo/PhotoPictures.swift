@@ -14,7 +14,8 @@ actor PhotoPictures {
     }
 
     nonisolated static func small(at url: URL, longSide: Int = 320) -> CGImage? {
-        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { picture($0, longSide: longSide, isMadeNew: false) }
+        // Without copying the file into memory.
+        (try? Data(contentsOf: url, options: .mappedIfSafe)).flatMap { small(from: $0, longSide: longSide) }
     }
 
     /// The real picture. For a RAW file that means iOS develops it in its own way. nil when nobody waits for it any more.

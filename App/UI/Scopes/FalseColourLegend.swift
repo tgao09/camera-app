@@ -27,10 +27,10 @@ struct FalseColourLegend: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(bands) { band in
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 2).fill(colour(band.colour)).frame(width: 10, height: 12)
                     Text(band.name)
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 0)
                     Text(band.stops).monospacedDigit()
                 }
                 .font(.system(size: 13, weight: .medium))

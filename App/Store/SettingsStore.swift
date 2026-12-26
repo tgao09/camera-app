@@ -34,6 +34,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var framingGuides: [FramingGuide] = []
     /// What RAW means for the editor and the lenses is explained once.
     var hasReadRAWNotes = false
+    /// Bench check 14 turns this off when the film engine is too slow. Film looks then use their LUTs in the preview.
+    var usesFilmEngineLive = true
     var layouts: [LayoutRecord] = []
     /// Measured on finished takes, keyed by `VideoMode.settingsKey`.
     var bytesPerSecond: [String: Double] = [:]

@@ -6,7 +6,8 @@ struct PhotoViewer: View {
     let model: AppModel
     /// The best picture of the photo so far.
     @State private var picture: (photo: URL, image: CGImage)?
-    @State private var isDeleting = false
+    /// The one whose trash button was pressed, whatever the viewer shows by then.
+    @State private var deleting: SavedPhoto?
 
     var body: some View {
         let photos = model.photo
@@ -55,15 +56,19 @@ struct PhotoViewer: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
                 share(photo)
-                Button("Delete", systemImage: "trash", role: .destructive) { isDeleting = true }
-                    .confirmationDialog("Delete this photo?", isPresented: $isDeleting, titleVisibility: .visible) {
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = photo }
+                    .confirmationDialog("Delete this photo?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting) { photo in
                         Button("Delete photo", role: .destructive) { Task { await model.photo.delete(photo) } }
-                    } message: {
+                    } message: { _ in
                         Text("The original and the finished picture are deleted for good.")
                     }
             }
         }
-        .task(id: PictureKey(photo)) { await load(photo) }
+        .task(id: PictureKey(photo, isWaiting: model.photo.isWaiting(photo))) { await load(photo) }
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
     }
 
     // MARK: The picture
@@ -72,11 +77,11 @@ struct PhotoViewer: View {
     private struct PictureKey: Hashable {
         let id: URL
         let finished: PhotoSidecar.Finished?
-        let wantsFinished: Bool
-        init(_ photo: SavedPhoto) {
+        let isWaiting: Bool
+        init(_ photo: SavedPhoto, isWaiting: Bool) {
             id = photo.id
             finished = photo.sidecar.finished
-            wantsFinished = photo.sidecar.wantsFinished
+            self.isWaiting = isWaiting
         }
     }
 
@@ -91,7 +96,7 @@ struct PhotoViewer: View {
             picture = small.map { (photo.id, $0) }
         }
         // A RAW file that is about to be developed anyway isn't developed twice.
-        if isRAW, photo.sidecar.wantsFinished { return }
+        if isRAW, model.photo.isWaiting(photo) { return }
         guard let large = await model.photo.pictures.large(at: best, isRAW: isRAW), !Task.isCancelled else { return }
         picture = (photo.id, large)
         if photo.finished != nil { model.photo.dropPreview(of: photo.id) }
@@ -126,7 +131,7 @@ struct PhotoViewer: View {
         let exposure = "\(DialLabel.time(seconds: frame.shutterSeconds)), ISO \(DialLabel.iso(frame.iso)), \(DialLabel.iris(frame.aperture))"
         if let problem = model.photo.problems[photo.id] { return "\(exposure). \(problem)" }
         if model.photo.finishing.contains(photo.id) { return "\(exposure). Developing…" }
-        if photo.sidecar.needsFinishing { return "\(exposure). Waiting to be developed" }
+        if model.photo.isWaiting(photo) { return "\(exposure). Waiting to be developed" }
         return exposure
     }
 

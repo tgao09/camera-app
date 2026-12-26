@@ -50,7 +50,7 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
     model.sceneChanged(to: .active)
     try await eventually { model.camera.snapshot.phase == .running }
     model.screen.show(photo: true)
-    try await eventually { model.camera.snapshot.mode == .photo(mode) && model.camera.isCaptureReady }
+    try await eventually { model.camera.snapshot.mode == .photo(mode) && model.screen.recordState == .ready && model.camera.isCaptureReady }
     return (model, camera)
 }
 
@@ -200,7 +200,54 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
     #expect(model.banner.message == nil)
 }
 
+@MainActor @Test func theSwitchWaitsForAPhotoInProgress() async throws {
+    let (model, camera) = try await photoModel()
+    defer { model.sceneChanged(to: .background) }
+    let gate = Gate()
+    await camera.setPhotoStep { photo in
+        await gate.pass()
+        return photo
+    }
+    model.screen.pressRecord()
+    try await eventually { model.photo.inProgress == 1 }
+    model.screen.show(photo: false)
+    #expect(model.screen.recordState == .busy)
+    try await eventually { model.banner.message != nil }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(model.screen.isPhoto && model.modeFade.still == nil)
+    await gate.open()
+    try await eventually { !model.screen.isPhoto && model.screen.recordState != .busy }
+    #expect(model.photo.photos.count == 1)
+}
+
 // MARK: The viewer
+
+@MainActor @Test func theViewerStaysOnItsPhoto() async throws {
+    let model = try await photoModel().model
+    defer { model.sceneChanged(to: .background) }
+    await model.photo.capture()
+    model.screen.openPhotos()
+    let first = try #require(model.photo.viewed)
+    await model.photo.capture()
+    #expect(model.photo.photos.count == 2 && model.photo.viewed == first)
+    model.screen.openPhotos()
+    #expect(model.photo.viewed == model.photo.photos.first && model.photo.viewed != first)
+}
+
+@MainActor @Test func aFailedPhotoCanBeTriedAgain() async throws {
+    let model = try await photoModel().model, finisher = FakeFinisher()
+    defer { model.sceneChanged(to: .background) }
+    let photos = try await photos(of: model, finisher: finisher)
+    await photos.capture()
+    let photo = try #require(photos.photos.first)
+    #expect(photos.isWaiting(photo))
+    await photos.setLook(photo.sidecar.look, of: photo)
+    #expect(finisher.asked.count == 1)
+    finisher.send(.failed(photo.id, "Memory was short."))
+    #expect(!photos.isWaiting(photo) && photos.problems[photo.id] == "Memory was short.")
+    await photos.setLook(photo.sidecar.look, of: photo)
+    #expect(finisher.asked.count == 2 && photos.isWaiting(photo))
+}
 
 @MainActor @Test func aPhotoGetsAnotherLookOrNone() async throws {
     let model = try await photoModel().model, finisher = FakeFinisher()

@@ -38,7 +38,7 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
     private(set) var preview: (photo: URL, image: CGImage)?
     /// What went wrong in the viewer, which covers the banner.
     var viewerProblem: String?
-    /// The photo in the viewer. nil = the newest.
+    /// The photo in the viewer.
     var viewedID: URL?
 
     @ObservationIgnored let pictures = PhotoPictures()
@@ -52,6 +52,8 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
     /// Counts the shots, so a slow photo can't put its thumbnail over the one of a later photo.
     @ObservationIgnored private var lastShot = 0
     @ObservationIgnored private var thumbnailShot = 0
+    /// Shots whose thumbnail may be on screen although their file isn't in `photos` yet.
+    @ObservationIgnored private var unsaved = 0
     /// Grows with every change of `photos`, so that a slow look at the folders can't undo one.
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var hasHintedAtDarkness = false
@@ -86,6 +88,11 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
     /// Why the looks are off. nil = they work.
     var looksOffReason: String? {
         mode == .heif48 ? "\(PhotoMode.heif48.title) is Apple’s finished picture, so it gets no look. Use a RAW mode for looks." : nil
+    }
+
+    /// True while a finished picture of it is on its way.
+    func isWaiting(_ photo: SavedPhoto) -> Bool {
+        finisher != nil && photo.sidecar.needsFinishing && problems[photo.id] == nil
     }
 
     var viewed: SavedPhoto? { photos.first { $0.id == viewedID } ?? photos.first }
@@ -168,11 +175,23 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
                 return SavedPhoto(id: place.sidecar, sidecar: try files.save(photo, at: place, look: look, wantsFinished: wantsFinished))
             }
             let small = await Task.detached(priority: .userInitiated) { PhotoPictures.small(from: photo.fileData) }.value
+            unsaved += 1
             show(thumbnail: small, of: shot)
-            let saved = try await saving.value
+            let result = await saving.result
+            unsaved -= 1
+            // Without a file, the thumbnail goes back to the last photo that has one.
+            if case .failure = result { await remakeThumbnail() }
+            let saved = try result.get()
             insert(saved)
+            if thumbnail == nil { await remakeThumbnail() }
             if wantsFinished { finisher?.photoChanged(saved.id) }
         } catch { banner.show(error) }
+    }
+
+    /// Before a change of the mode, which has to wait for them. The camera gives up on a photo sooner than this does.
+    func finishShots(within patience: Duration = .seconds(10)) async {
+        let end = ContinuousClock.now + patience
+        while inProgress > 0, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
     private func warnAboutExposure(of photo: CapturedPhoto) {
@@ -196,6 +215,8 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
         // Two photos can finish in the wrong order.
         let index = photos.firstIndex { Self.isNewer(photo.id, than: $0.id) } ?? photos.endIndex
         photos.insert(photo, at: index)
+        // The viewer stays where it is when another photo arrives.
+        if viewedID == nil { viewedID = photo.id }
         if photos.count > Self.mostListed { photos.removeLast(photos.count - Self.mostListed) }
     }
 
@@ -264,6 +285,8 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
     }
 
     private func remakeThumbnail() async {
+        // A newer photo that is being written has its own.
+        guard unsaved == 0 else { return }
         guard let newest = photos.first else {
             thumbnail = nil
             return
@@ -272,8 +295,7 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
         let image = await Task.detached(priority: .utility) {
             PhotoPictures.small(at: url) ?? PhotoPictures.small(at: original)
         }.value
-        // A new photo in the meantime has its own.
-        if shot == lastShot, photos.first?.id == newest.id { show(thumbnail: image, of: shot) }
+        if unsaved == 0, shot == lastShot, photos.first?.id == newest.id { show(thumbnail: image, of: shot) }
     }
 
     // MARK: Finished pictures
@@ -314,7 +336,8 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
 
     /// Develops the photo again with another look. nil = the normal view. The RAW file stays as it is.
     func setLook(_ look: Look?, of photo: SavedPhoto) async {
-        guard photo.isRAW, !photo.sidecar.wantsFinished || photo.sidecar.look != look else { return }
+        // The same look again is another try after a failure.
+        guard photo.isRAW, !photo.sidecar.wantsFinished || photo.sidecar.look != look || problems[photo.id] != nil else { return }
         if await change(photo, { sidecar, _ in
             sidecar.look = look
             sidecar.wantsFinished = true

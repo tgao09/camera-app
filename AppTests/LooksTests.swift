@@ -192,7 +192,9 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     model.looks.apply(model.looks.looks.first)
     model.screen.panel = .looks
     try await screenshot(model, "looks")
+    try await Task.sleep(for: .milliseconds(300))   // closing the last window also ends the editing, a moment later
     model.looks.edit(try #require(model.looks.luts.first).look)
     try await screenshot(model, "looks-edit")
+    #expect(model.looks.edited != nil)
     model.sceneChanged(to: .background)
 }

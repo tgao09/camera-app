@@ -37,6 +37,8 @@ import Observation
     /// Between a press and the first change of `takes.status`. Two flags, so a slow start can't block a stop.
     private var isStarting = false
     @ObservationIgnored private var isStopping = false
+    /// Changes between video and photo that are still running. The shutter waits for them.
+    private var modeChanges = 0
 
     init(camera: CameraModel, takes: TakesModel, photo: PhotoModel, settings: SettingsModel, banner: BannerModel,
          fade: ModeFade) {
@@ -69,6 +71,7 @@ import Observation
         }
         if let reason = CameraNotice(camera.snapshot)?.recordReason { return .blocked(reason) }
         guard camera.snapshot.phase == .running else { return .blocked("The camera isn't running.") }
+        if modeChanges > 0 { return .busy }
         if let reason = isPhoto ? photo.blockedReason : takes.blockedReason { return .blocked(reason) }
         // The short pauses between two shots would only make the button flicker.
         if isPhoto, ![.ready, .pausing].contains(camera.snapshot.photoReadiness) { return .busy }
@@ -136,8 +139,19 @@ import Observation
             change = { [camera] in await camera.apply(.video(next)) }
         }
         panel = nil
-        let hasFrames = camera.snapshot.phase == .running && camera.snapshot.layout != .movieFile
-        Task { await fade.over(hasFrames: hasFrames, change) }
+        modeChanges += 1
+        Task {
+            // The camera would wait for them too, but behind a picture that stands still.
+            if photo.inProgress > 0 {
+                banner.show("Finishing your last photo first.")
+                await photo.finishShots()
+            }
+            let hasFrames = camera.snapshot.phase == .running && camera.snapshot.layout != .movieFile
+            await fade.over(hasFrames: hasFrames) {
+                await change()
+                modeChanges -= 1
+            }
+        }
     }
 
     /// The last one used, then the default from the settings, then anything the lens offers.
@@ -147,9 +161,9 @@ import Observation
         return sameSource.first { $0.rate == settings.defaultFrameRate } ?? sameSource.first ?? offered.first
     }
 
-    /// Starts with the newest photo.
+    /// Starts with the newest photo, and stays there when another one arrives.
     func openPhotos() {
-        photo.viewedID = nil
+        photo.viewedID = photo.photos.first?.id
         sheet = .photos
     }
 

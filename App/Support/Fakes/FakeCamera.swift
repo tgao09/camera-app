@@ -52,7 +52,8 @@ actor FakeCamera: CameraControlling {
         source.start()
     }
 
-    func stop() {
+    func stop() async {
+        await endTake(reason: "interrupted")
         source.stop()
         state.update { $0.phase = .idle }
     }
@@ -156,10 +157,25 @@ actor FakeCamera: CameraControlling {
     }
 
     func stopRecording(reason: String) async throws -> TakeResult {
-        guard let recorder else { throw FakeCameraError("No take is running.") }
+        guard let recorder else {
+            if let ended = state.value.endedTake { return ended }
+            throw FakeCameraError("No take is running.")
+        }
         source.setRecorder(nil)
         defer { forgetTake() }
         return try await recorder.stop(reason: reason)
+    }
+
+    /// Ends the take the way heat, a call or an error do on a real phone.
+    func endTake(reason: String) async {
+        guard recorder != nil, let result = try? await stopRecording(reason: reason) else { return }
+        state.update { $0.endedTake = result }
+    }
+
+    /// The take is gone and nobody gets a result, as when the camera can't close it.
+    func loseTake() {
+        source.setRecorder(nil)
+        forgetTake()
     }
 
     private func recorderChanged(to status: RecorderStatus) {

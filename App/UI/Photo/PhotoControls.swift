@@ -15,7 +15,8 @@ struct PhotoStrip: View {
                         .font(.system(size: 14, weight: isActive ? .bold : .medium))
                         .monospacedDigit()
                         .foregroundStyle(isActive ? .yellow : .white)
-                        .padding(.horizontal, 10)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
                         .frame(height: MainLayout.touch)
                         .contentShape(Rectangle())
                 }
@@ -23,7 +24,7 @@ struct PhotoStrip: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .fixedSize()
+        .fixedSize()        // `MainLayout.photoStrip` has room for all three
         // Wider than the black side bar, so a part of it is always on the picture.
         .controlBacking(true)
         .task(id: model.photo.isDark) { await model.photo.hintAtDarkness() }

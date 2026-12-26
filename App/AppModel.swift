@@ -64,17 +64,19 @@ import UIKit
         settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel(camera: camera)
-        takes = TakesModel()
         looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
                            settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel()
         self.calibration = calibration
+        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
         photo = PhotoModel(files: photoFiles, folders: environment.folders, camera: camera, looks: looks,
                            settings: settings, banner: banner)
         modeFade = ModeFade(preview: environment.preview)
         scopes = ScopesModel(settings: settings)
-        finish = FinishModel()
+        let finish = FinishModel()
+        self.finish = finish
+        takes.onFinished = { finish.takeFinished($0) }
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner,
                                  fade: modeFade)
         report = ReportModel(environment: environment, calibration: calibration)
@@ -87,6 +89,7 @@ import UIKit
         }
         connectConsumers()
         followPreviewSettings()
+        followLookConditions()
     }
 
     // MARK: Start and stop
@@ -99,6 +102,7 @@ import UIKit
             setCamera(running: true)
             Task { await looks.findDroppedFiles() }
         case .background:
+            takes.appWentToBackground()     // before the camera ends the take
             setCamera(running: false)
             report.appWentToBackground()
         default: break
@@ -145,7 +149,7 @@ import UIKit
     }
 
     private func connectConsumers() {
-        var consumers: [any FrameConsumer] = [environment.preview, modeFade.grabber]
+        var consumers: [any FrameConsumer] = [environment.preview, modeFade.grabber, takes.consumer]
         if let scopes = scopes.consumer { consumers.append(scopes) }
         consumers += guests
         let all = consumers
@@ -173,5 +177,19 @@ import UIKit
             Task { @MainActor [weak self] in self?.followPreviewSettings() }
         }
         environment.preview.update(current)
+    }
+
+    var lookConditions: LiveLookConditions {
+        LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(camera.snapshot.stop.rawValue),
+                           usesEngine: settings.usesFilmEngineLive)
+    }
+
+    /// The same for what the live look needs besides the look itself.
+    private func followLookConditions() {
+        guard let looks = environment.filmLooks as? LiveLookPipeline else { return }
+        let current = withObservationTracking { lookConditions } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followLookConditions() }
+        }
+        looks.update(current)
     }
 }
