@@ -45,6 +45,7 @@ final class PhotoDeveloper: PhotoDeveloping, @unchecked Sendable {
     func write(_ job: DevelopJob, isHalfSize: Bool, as format: FinishedPhotoFormat, to url: URL, stop: DevelopStop) throws {
         try autoreleasepool {
             let raw = try open(job)
+            Log.info(.photo, "RAW opened", ["file": job.raw.lastPathComponent, "decoder": raw.decoderVersion.rawValue])
             let orientation = raw.orientation       // the file's own, before it is set to straight
             // The linear photo is gone when this returns, before the file is written.
             let picture = try picture(raw, scale: isHalfSize ? 0.5 : 1, job, stop)

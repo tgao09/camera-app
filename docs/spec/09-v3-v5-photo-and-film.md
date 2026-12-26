@@ -74,12 +74,12 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 As built:
 
 - `PhotoFinisher` is the line of photos, `PhotoDeveloper` renders one. The photo screen talks to the finisher through `PhotoFinishing`, and the sidecar on disk says what is to be made. New photos and changed looks come first, in order, then what is left from an earlier launch. New ones also send a screen-size picture before the full size.
-- The finisher is a class with one serial queue and not an actor, because rendering blocks its thread. It stops between strips when a take starts, the phone gets hot or the app leaves the screen, and then develops that photo again from the start.
+- The finisher is a class with one serial queue and not an actor, because rendering blocks its thread. It stops between strips when a take starts, the phone gets hot or the app leaves the screen, and then develops that photo again from the start. Opening the RAW file and writing the finished one always run to their end.
 - The finished file is `P0001_1530_24mm_LOOK-portrait400-print83.heic`, or `.jpg`. The normal view is `LOOK-normal`. A photo has one finished file: a new look replaces it. One that tony deletes in the Files app isn’t made again.
-- Memory: the photo, a strip and the picture, plus 480 MB for iOS and the engine. That is 1.2 GB for 48 megapixels and 0.7 GB for 12. A photo with a half-size picture gets another try whenever the app comes back to the front.
-- `Application Support/developing.json` counts photos in whose middle the app was ended. After one such end the photo is made at half size only, after two it is left alone until tony picks a look for it.
+- Memory: the photo, a strip and the picture, plus 480 MB for iOS and the engine. That is 1.2 GB for 48 megapixels and 0.7 GB for 12. Half the width and height of 48 megapixels needs 0.7 GB. A photo that got less than its full size gets another try whenever the app comes back to the front.
+- `Application Support/developing.json` counts photos in whose middle the app was ended. After one such end the photo is made at half size first, after two it is left alone until tony picks a look for it. An end in the background doesn’t count.
 - If the engine fails, the look’s baked LUT makes the photo, and the log says so.
-- iOS’s default RAW decoder stays. RAW 9 of iOS 27 must be asked for, is much slower, and Apple knows of wrong colors with it in a working space of one’s own.
+- The RAW decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one’s own.
 - For bench check 13: `DevelopRAW.card(in:mode:)` measures a grey card in the middle of a RAW file, and `stops(to:)` compares two. Put the difference in `DevelopRAW.offsetEV`. `brightest` must be well above 1.0 with a lamp in the picture. If it stops at 1.0, iOS cuts off the highlights, and `extendedDynamicRangeAmount` has to go up to 1 or 2.
 
 # Version 4: film effects on video

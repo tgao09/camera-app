@@ -26,9 +26,9 @@ public struct DevelopPlan: Hashable, Sendable {
         case full
         /// Half the width and height. A full-size pass comes later.
         case half
-        /// Nothing better can be made right now.
+        /// Nothing, or nothing better, can be made right now.
         case later
-        /// iOS ended the app at half size too. Only a person may ask again.
+        /// iOS ended the app twice. Only a person may ask again.
         case never
     }
 
@@ -36,7 +36,9 @@ public struct DevelopPlan: Hashable, Sendable {
     /// and starting over at every launch would end it every time.
     public static func size(width: Int, height: Int, availableBytes: Int64, endings: Int, hasHalfSize: Bool) -> Size {
         if endings > 1 { return .never }
-        if endings == 0, availableBytes >= bytes(width: width, height: height) { return .full }
-        return hasHalfSize ? .later : .half
+        // After one end the small picture comes first, and once that is safe the full size gets another try.
+        if endings == 0 || hasHalfSize, availableBytes >= bytes(width: width, height: height) { return .full }
+        if hasHalfSize || availableBytes < bytes(width: width / 2, height: height / 2) { return .later }
+        return .half
     }
 }

@@ -109,6 +109,10 @@ final class PhotoFinisher: PhotoFinishing {
     /// iOS stops the GPU work of an app in the background.
     func sceneChanged(isInFront: Bool) {
         change { state in
+            // iOS may end an app that sleeps in the background, and that isn't the photo's fault.
+            if !isInFront, let current = state.current?.sidecar {
+                DispatchQueue.global(qos: .userInitiated).async { [endings] in endings.end(current) }
+            }
             if isInFront, !state.isInFront {
                 // Another try for the full size of these.
                 state.leftovers += state.later.sorted { $0.path < $1.path }
@@ -205,7 +209,11 @@ final class PhotoFinisher: PhotoFinishing {
             guard FileManager.default.fileExists(atPath: sidecar.path(percentEncoded: false)) else { return .done }
             return .failed(error)
         }
-        guard photo.needsFinishing, photo.mode != .heif48 else { return .done }
+        guard photo.needsFinishing, photo.mode != .heif48 else {
+            // The look may be back to what the file shows already, after a preview of another one.
+            if isFresh, photo.finished != nil { report(.finished(sidecar)) }
+            return .done
+        }
         let job = DevelopJob(raw: Self.sibling(photo.fileName, of: sidecar), sidecar: photo)
         guard FileManager.default.fileExists(atPath: job.raw.path(percentEncoded: false)) else {
             Log.warning(.photo, "photo without its RAW file", ["file": photo.fileName])
@@ -217,8 +225,13 @@ final class PhotoFinisher: PhotoFinishing {
         let size = DevelopPlan.size(width: native.width, height: native.height, availableBytes: memory,
                                     endings: endings.count(sidecar), hasHalfSize: hasHalfSize)
         switch size {
-        case .never: return isFresh ? .failed(DevelopError.keepsEndingTheApp) : .done
-        case .later: return .later
+        case .never:
+            Log.warning(.photo, "photo left alone, it ended the app twice", ["file": photo.fileName])
+            return isFresh ? .failed(DevelopError.keepsEndingTheApp) : .done
+        case .later:
+            Log.info(.photo, "not enough memory to develop", ["file": photo.fileName, "free": memory])
+            if isFresh { report(hasHalfSize ? .finished(sidecar) : .failed(sidecar, DevelopError.waitsForMemory.localizedDescription)) }
+            return .later
         case .full, .half: break
         }
 
@@ -237,11 +250,14 @@ final class PhotoFinisher: PhotoFinishing {
             let start = ContinuousClock.now
             try developer.write(job, isHalfSize: size == .half, as: format, to: temporary, stop: stop)
             let took = start.duration(to: .now) / .seconds(1)
+            // iOS may refuse the GPU in the background without an error, and then the file isn't to be trusted.
+            try stop.check()
             guard try putInPlace(temporary, for: sidecar, job, format, seconds: took, isHalfSize: size == .half) else { return .done }
             Log.info(.photo, "photo developed", [
                 "file": photo.fileName, "look": photo.look?.id ?? "none", "seconds": took, "half": size == .half,
                 "freeBefore": memory, "freeAfter": availableMemory(),
             ])
+            if size == .full { endings.forget(sidecar) }
             report(.finished(sidecar))
             return size == .half ? .later : .done
         } catch {
@@ -260,16 +276,17 @@ final class PhotoFinisher: PhotoFinishing {
         guard let name = TakeName(fileName: sidecar.lastPathComponent) else { throw DevelopError.notWritten(sidecar.lastPathComponent) }
         // A photo has one finished picture, so a file with this name can only be an older one of its own.
         let fileName = name.finished(lookID: job.sidecar.look?.id ?? "normal", existing: [], ending: format == .jpeg ? ".jpg" : nil)
+        var old: String?
         do {
-            try files.change(sidecar) { photo in
+            let photo = try files.change(sidecar) { photo in
                 guard photo.look == job.sidecar.look, photo.wantsFinished else { throw Outdated() }
-                let old = photo.finished?.fileName
+                old = photo.finished?.fileName
                 try Self.replace(Self.sibling(fileName, of: sidecar), with: picture)
                 photo.finished = .init(fileName: fileName, look: job.sidecar.look, madeAt: .now, seconds: seconds, isHalfSize: isHalfSize)
-                // Never the RAW file, whatever the sidecar says.
-                if let old, old != fileName, old != photo.fileName {
-                    try? FileManager.default.removeItem(at: Self.sibling(old, of: sidecar))
-                }
+            }
+            // Only now that the sidecar names the new one. And never the RAW file, whatever the sidecar says.
+            if let old, old != fileName, old != photo.fileName {
+                try? FileManager.default.removeItem(at: Self.sibling(old, of: sidecar))
             }
             return true
         } catch is Outdated {
@@ -351,6 +368,8 @@ extension ThermalLevel {
 private final class DevelopEndings: Sendable {
     private struct State {
         var counts: [String: Int]?
+        /// The photo that `begin` counted and nothing has taken back yet.
+        var open: String?
     }
 
     private let folders: AppFolders
@@ -361,17 +380,32 @@ private final class DevelopEndings: Sendable {
     func count(_ sidecar: URL) -> Int { state.withLock { read(&$0)[key(sidecar)] ?? 0 } }
 
     /// Counts this photo as one that ended the app, until `end` says otherwise.
-    func begin(_ sidecar: URL) { change { $0[self.key(sidecar), default: 0] += 1 } }
+    func begin(_ sidecar: URL) {
+        state.withLock { state in
+            state.open = key(sidecar)
+            change(&state) { $0[key(sidecar), default: 0] += 1 }
+        }
+    }
 
+    /// Calling it twice does no harm.
     func end(_ sidecar: URL) {
-        change { counts in
-            let count = (counts[self.key(sidecar)] ?? 0) - 1
-            counts[self.key(sidecar)] = count > 0 ? count : nil
+        state.withLock { state in
+            guard state.open == key(sidecar) else { return }
+            state.open = nil
+            change(&state) { counts in
+                let count = (counts[key(sidecar)] ?? 0) - 1
+                counts[key(sidecar)] = count > 0 ? count : nil
+            }
         }
     }
 
     /// For a new try.
-    func forget(_ sidecar: URL) { change { $0[self.key(sidecar)] = nil } }
+    func forget(_ sidecar: URL) {
+        state.withLock { state in
+            if state.open == key(sidecar) { state.open = nil }
+            change(&state) { $0[key(sidecar)] = nil }
+        }
+    }
 
     /// The app's own folder moves with every update, so only the last two parts of the path stay the same.
     private func key(_ sidecar: URL) -> String { sidecar.pathComponents.suffix(2).joined(separator: "/") }
@@ -383,16 +417,14 @@ private final class DevelopEndings: Sendable {
         return saved ?? [:]
     }
 
-    private func change(_ change: (inout [String: Int]) -> Void) {
-        state.withLock { state in
-            let old = read(&state)
-            var new = old
-            change(&new)
-            guard new != old else { return }
-            state.counts = new
-            do { try JSONEncoder().encode(new).write(to: folders.developingFile(), options: .atomic) } catch {
-                Log.error(.photo, "developing file not written", ["error": "\(error)"])
-            }
+    private func change(_ state: inout State, _ change: (inout [String: Int]) -> Void) {
+        let old = read(&state)
+        var new = old
+        change(&new)
+        guard new != old else { return }
+        state.counts = new
+        do { try JSONEncoder().encode(new).write(to: folders.developingFile(), options: .atomic) } catch {
+            Log.error(.photo, "developing file not written", ["error": "\(error)"])
         }
     }
 }

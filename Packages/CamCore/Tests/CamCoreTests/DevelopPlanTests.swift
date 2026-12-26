@@ -20,7 +20,8 @@ import Testing
     }
     #expect(size(3000) == .full && size(3000, hasHalf: true) == .full)
     #expect(size(900) == .half && size(900, hasHalf: true) == .later)
+    #expect(size(600) == .later && size(600, endings: 1) == .later)
     // The memory looked fine last time too.
-    #expect(size(3000, endings: 1) == .half && size(3000, endings: 1, hasHalf: true) == .later)
-    #expect(size(3000, endings: 2) == .never)
+    #expect(size(3000, endings: 1) == .half && size(3000, endings: 1, hasHalf: true) == .full)
+    #expect(size(3000, endings: 2) == .never && size(3000, endings: 2, hasHalf: true) == .never)
 }

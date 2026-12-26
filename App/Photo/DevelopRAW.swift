@@ -6,6 +6,7 @@ import Metal
 enum DevelopError: LocalizedError, Equatable {
     case unreadable
     case noMemory
+    case waitsForMemory
     case noLook
     case metal(String)
     case notWritten(String)
@@ -15,6 +16,7 @@ enum DevelopError: LocalizedError, Equatable {
         switch self {
         case .unreadable: "iOS can't develop this RAW file."
         case .noMemory: "There isn't enough memory to develop this photo."
+        case .waitsForMemory: "There isn't enough memory right now. The photo is developed when you come back to the app."
         case .noLook: "This look can't be used for photos in this build."
         case .metal(let reason): "The GPU can't develop the photo: \(reason)"
         case .notWritten(let reason): "The finished photo couldn't be saved: \(reason)"
@@ -35,8 +37,11 @@ enum DevelopRAW {
 
     static func open(_ url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance?) throws -> CIRAWFilter {
         guard let raw = CIRAWFilter(imageURL: url) else { throw DevelopError.unreadable }
-        // The decoder stays at iOS's default. RAW 9 has to be asked for, costs far more, and Apple knows of wrong
-        // colors with it in a working color space of one's own, which is what we use.
+        // First, because it decides what the others can do. RAW 9 costs far more, and Apple knows of wrong colors with it
+        // in a working color space of one's own, which is what we use. A fixed version also keeps an update of iOS from
+        // changing how a photo looks when it is developed again.
+        let versions = raw.supportedDecoderVersions
+        if let version = [CIRAWDecoderVersion.version8DNG, .version8].first(where: versions.contains) { raw.decoderVersion = version }
         raw.boostAmount = 0
         raw.boostShadowAmount = 0
         if raw.isLocalToneMapSupported { raw.localToneMapAmount = 0 }

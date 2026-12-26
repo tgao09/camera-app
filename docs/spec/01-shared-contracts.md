@@ -558,7 +558,7 @@ WP-15 added photo mode. What its callers rely on:
 
 WP-32 added the developing of photos:
 
-- `model.photoFinisher` is the only `PhotoFinisher`, and `model.photoFiles` the only `PhotoFiles`. After saving a photo or changing its look in the sidecar with `photoFiles.change`, call `photoChanged(_:)`. It pauses by itself.
+- `model.photoFinisher` is the only `PhotoFinisher`, and `model.photoFiles` the only `PhotoFiles`. Nothing is developed until `PhotoModel` (WP-31) calls `start(report:)`, once at launch. After saving a photo or changing its look in the sidecar with `photoFiles.change`, call `photoChanged(_:)`. It pauses by itself.
 - `photoFinisher.isBusy` is a `Broadcaster<Bool>`: true while photos wait or are being developed. WP-41 waits for false.
 - `TakeName.finished(lookID:existing:ending:)` takes an ending for JPEG.
 

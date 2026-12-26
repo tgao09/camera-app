@@ -13,6 +13,7 @@ private final class FakeDeveloper: PhotoDeveloping {
         var written: [String] = []          // "P0001_1530_24mm.dng Day half"
         var previews = 0
         var isStuck = false                 // stays in the photo until it is stopped or let go
+        var ignoresStop = false
         var stops = 0
         var fails = false
     }
@@ -32,7 +33,7 @@ private final class FakeDeveloper: PhotoDeveloping {
         state.withLock { $0.written.append(what) }
         while state.withLock({ $0.isStuck }) {
             if stop.isStopped { state.withLock { $0.stops += 1 } }
-            try stop.check()
+            if !state.withLock({ $0.ignoresStop }) { try stop.check() }
             Thread.sleep(forTimeInterval: 0.002)
         }
         if state.withLock({ $0.fails }) { throw Broken() }
@@ -244,6 +245,59 @@ private func text(_ name: String, beside url: URL) throws -> String {
     try await eventually { events.count("finished") == 2 }
     #expect(try sidecar(photo).finished?.isHalfSize == false)
     #expect(try names(beside: photo).count == 3)
+}
+
+@MainActor @Test func goingBackToTheOldLookIsReportedToo() async throws {
+    let bench = Bench(), finisher = finisher(bench), events = Events()
+    finisher.start { events.add($0) }
+    let photo = try bench.shoot()
+    finisher.photoChanged(photo)
+    try await eventually { events.count("finished") == 1 }
+    bench.developer.state.withLock { $0.isStuck = true }
+    try bench.files.change(photo) { $0.look = night }
+    finisher.photoChanged(photo)
+    try await eventually { events.count("preview") == 2 && bench.written.count == 2 }
+    try bench.files.change(photo) { $0.look = day }
+    finisher.photoChanged(photo)
+    // The viewer shows the preview of the other look, so it has to hear that the old file counts again.
+    try await eventually { events.count("finished") == 2 }
+    #expect(try sidecar(photo).finished?.look == day)
+    #expect(bench.written.count == 2)
+}
+
+@MainActor @Test func anEndInTheBackgroundIsNobodysFault() async throws {
+    let bench = Bench(), finisher = finisher(bench), events = Events()
+    func counts() -> [String: Int]? {
+        (try? Data(contentsOf: bench.folders.developingFile())).flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) }
+    }
+    finisher.start { events.add($0) }
+    bench.developer.state.withLock { $0.isStuck = true; $0.ignoresStop = true }
+    finisher.photoChanged(try bench.shoot())
+    try await eventually { bench.written.count == 1 }
+    #expect(counts()?.values.first == 1)
+    // Still inside a step that can't be stopped, when iOS puts the app to sleep.
+    finisher.sceneChanged(isInFront: false)
+    try await eventually { counts()?.isEmpty == true }
+    bench.developer.state.withLock { $0.isStuck = false; $0.ignoresStop = false }
+    try await Task.sleep(for: .milliseconds(100))
+    // What was made in the background isn't trusted.
+    #expect(events.count("finished") == 0)
+    finisher.sceneChanged(isInFront: true)
+    try await eventually { events.count("finished") == 1 }
+    #expect(counts()?.isEmpty == true)
+}
+
+@MainActor @Test func tooLittleMemoryWaits() async throws {
+    let bench = Bench(), memory = Memory(), finisher = finisher(bench, memory: memory), events = Events()
+    memory.bytes.withLock { $0 = 300_000_000 }
+    finisher.start { events.add($0) }
+    finisher.photoChanged(try bench.shoot())
+    try await eventually { events.count("failed") == 1 && !finisher.isBusy.value }
+    #expect(bench.written.isEmpty)
+    memory.bytes.withLock { $0 = .max }
+    finisher.sceneChanged(isInFront: false)
+    finisher.sceneChanged(isInFront: true)
+    try await eventually { events.count("finished") == 1 }
 }
 
 @MainActor @Test(arguments: [(1, "half"), (2, "none")]) func aPhotoThatEndedTheAppIsHandledWithCare(endings: Int, size: String) async throws {
