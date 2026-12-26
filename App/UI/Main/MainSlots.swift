@@ -43,9 +43,11 @@ import SwiftUI
         ZebraRows(model: model)
         ScopesRows(model: model)
         LibraryRow(model: model)
+        FinishRow(model: model)
     }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
+        FinishSettings(model: model)
         PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
         ExternalDriveInfo(model: model)

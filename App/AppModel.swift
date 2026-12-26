@@ -82,7 +82,8 @@ import UIKit
                            settings: settings, banner: banner, finisher: photoFinisher)
         modeFade = ModeFade(preview: environment.preview)
         scopes = ScopesModel(settings: settings)
-        let finish = FinishModel()
+        let finish = FinishModel(environment: environment, settings: settings, camera: camera, takes: takes,
+                                 photosAreBusy: photoFinisher.isBusy, banner: banner)
         self.finish = finish
         takes.onFinished = { finish.takeFinished($0) }
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner,
@@ -110,9 +111,11 @@ import UIKit
             report.appBecameActive()
             photoFinisher.sceneChanged(isInFront: true)
             setCamera(running: true)
+            finish.appBecameActive()
             Task { await looks.findDroppedFiles() }
         case .background:
             takes.appWentToBackground()     // before the camera ends the take
+            finish.appWentToBackground()
             photoFinisher.sceneChanged(isInFront: false)
             setCamera(running: false)
             report.appWentToBackground()
