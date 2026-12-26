@@ -69,7 +69,7 @@ import UIKit
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         if let host = environment.camera as? any CameraButtonHosting {
-            cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen)
+            cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen, calibration: calibration)
         }
         connectConsumers()
         followPreviewSettings()

@@ -83,7 +83,7 @@ enum ZebraBasis: String, Sendable {
 
     // MARK: A run
 
-    private var isRunning: Bool { if case .running = stage { true } else { false } }
+    var isRunning: Bool { if case .running = stage { true } else { false } }
 
     func start(on model: AppModel) {
         guard !isRunning else { return }

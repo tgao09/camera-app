@@ -437,15 +437,18 @@ extension CaptureEngine: CameraButtonHosting {
     private let dial: DialModel
     private let looks: LooksModel
     private let screen: MainScreenModel
+    private let calibration: CalibrationModel
     private let looksToShow: AsyncStream<CameraButtonLooks>.Continuation
     private var lastLooks: CameraButtonLooks?
     private var lensTask: Task<Void, Never>?
 
-    init(host: any CameraButtonHosting, camera: CameraModel, dial: DialModel, looks: LooksModel, screen: MainScreenModel) {
+    init(host: any CameraButtonHosting, camera: CameraModel, dial: DialModel, looks: LooksModel, screen: MainScreenModel,
+         calibration: CalibrationModel) {
         self.camera = camera
         self.dial = dial
         self.looks = looks
         self.screen = screen
+        self.calibration = calibration
         let (stream, continuation) = AsyncStream.makeStream(of: CameraButtonLooks.self, bufferingPolicy: .bufferingNewest(1))
         looksToShow = continuation
         Task { [weak self] in
@@ -463,13 +466,19 @@ extension CaptureEngine: CameraButtonHosting {
     deinit { looksToShow.finish() }
 
     private func perform(_ action: CameraButtonAction) {
+        if case .covers(let isCovered) = action {
+            dial.isCoveredBySystem = isCovered
+            return
+        }
+        // The run sets every value itself, and a touch of the button would spoil its measurement.
+        guard !calibration.isRunning else { return }
         switch action {
         case .lens(let stop):
             lensTask?.cancel()
             lensTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.lensDelay)
-                guard !Task.isCancelled else { return }
-                self?.screen.select(stop)       // says why, when a lens is blocked
+                guard let self, !Task.isCancelled, !self.calibration.isRunning else { return }
+                self.screen.select(stop)       // says why, when a lens is blocked
             }
         case .iris(let value): camera.setIris(.manual(value))
         case .shutter(let seconds): camera.setShutter(seconds: .manual(seconds))
@@ -478,7 +487,7 @@ extension CaptureEngine: CameraButtonHosting {
         case .look(let id):
             guard let id else { return looks.apply(nil) }
             if let look = looks.looks.first(where: { $0.id == id }) { looks.apply(look) }
-        case .covers(let isCovered): dial.isCoveredBySystem = isCovered
+        case .covers: break
         }
     }
 
