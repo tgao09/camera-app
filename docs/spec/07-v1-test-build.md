@@ -98,6 +98,7 @@ actor CaptureEngine: CameraControlling {
 
 1. `FormatCatalog` turns each physical camera into `LensCapabilities` and picks formats by the table in **iOS camera rules**. It also exports the full raw list for the report.
 2. `apply(_:layout:)` follows the 10 steps in *Configure the session*. With `layout == nil`, use the first entry that hasn’t failed on this iOS build. Order: Log 2 uses `singleStream`, then `movieFile`. RAW uses `rawDual`, then `movieFile`. Own Log uses only `rawDual`, and a take with `bakesLook` only `singleStream`: if that fails, hide the mode and say why. Remember failures in settings, keyed by mode and iOS build.
+   At the first `start()`, apply the video mode made of `defaultVideoSource` and `defaultFrameRate` from the settings, or the nearest one the 24 mm lens offers. No other package does this.
 3. `FrameTap`, one delegate object per output, runs on the media queue. It reads `FrameInfo` from the frame’s Exif attachment, falls back to the device’s values, sets the `FrameKind`, reads `FrameColour` from the frame’s color tags once per format description, and calls every consumer. Consumers ignore kinds they don’t use. Dropped frames go to a counter that the recorder reads.
 4. Audio frames go to the active recorder’s `consumeAudio`.
 5. `select(_:)`: 24 to 48 and 100 to 200 only change `videoZoomFactor`, also during a take. Another lens rebuilds the session, and is refused during a take. In open gate and RAW, 48 and 200 are refused.

@@ -1,0 +1,174 @@
+import CamCore
+import SwiftUI
+import Testing
+import UIKit
+@testable import ProCam
+
+@MainActor private func makeModel() -> (model: AppModel, camera: FakeCamera) {
+    let camera = FakeCamera()
+    var environment = AppEnvironment.fake()
+    environment.camera = camera
+    return (AppModel(environment: environment), camera)
+}
+
+@MainActor private func makeRunningModel() async throws -> (model: AppModel, camera: FakeCamera) {
+    let made = makeModel()
+    made.model.sceneChanged(to: .active)
+    try await eventually { made.model.camera.snapshot.phase == .running }
+    return made
+}
+
+@MainActor private func change(_ made: (model: AppModel, camera: FakeCamera),
+                               _ change: (inout CameraSnapshot) -> Void) async throws {
+    made.camera.simulate(change)
+    var wanted = CameraSnapshot()
+    for await now in await made.camera.snapshots() { wanted = now; break }
+    try await eventually { made.model.camera.snapshot == wanted }
+}
+
+@MainActor @Test func theCardExplainsEachState() {
+    var snapshot = CameraSnapshot()
+    #expect(CameraNotice(snapshot) == nil)
+    snapshot.phase = .needsPermission
+    #expect(CameraNotice(snapshot) == .noPermission)
+    snapshot.phase = .failed("No camera")
+    #expect(CameraNotice(snapshot) == .unsupported("No camera"))
+    snapshot.capabilities = FakeCamera.capabilities(of: .wide24)
+    #expect(CameraNotice(snapshot) == .failed("No camera"))
+    snapshot.thermal = .shutdown
+    #expect(CameraNotice(snapshot) == .tooHot(isCameraOff: true))
+    snapshot.phase = .running
+    snapshot.thermal = .critical
+    #expect(CameraNotice(snapshot) == .tooHot(isCameraOff: false))
+    snapshot.thermal = .serious
+    #expect(CameraNotice(snapshot) == nil)
+}
+
+@MainActor @Test func theRecordButtonSaysWhyItIsOff() async throws {
+    let made = try await makeRunningModel()
+    let model = made.model
+    defer { model.sceneChanged(to: .background) }
+    #expect(model.screen.recordState == .ready)
+    model.takes.blockedReason = "Preparing storage"
+    #expect(model.screen.recordState == .blocked("Preparing storage"))
+    model.screen.pressRecord()
+    #expect(model.banner.message?.text == "Preparing storage")
+    // A running take can always be stopped, whatever else is wrong.
+    model.takes.status = .recording(seconds: 1, dropped: 0)
+    #expect(model.screen.recordState == .recording)
+    model.takes.status = .finishing
+    #expect(model.screen.recordState == .busy)
+    model.takes.status = .idle
+    model.takes.blockedReason = nil
+    try await change(made) { $0.thermal = .critical }
+    #expect(model.screen.recordState == .blocked("The phone is too hot."))
+}
+
+@MainActor @Test func modeAndLensAreLockedDuringATake() async throws {
+    let model = try await makeRunningModel().model
+    defer { model.sceneChanged(to: .background) }
+    model.takes.status = .recording(seconds: 1, dropped: 0)
+    model.screen.show(photo: true)
+    #expect(model.banner.message?.text == "The mode can't change during a take.")
+    model.screen.openModes()
+    #expect(model.screen.sheet == nil)
+    model.screen.select(.mm100)
+    #expect(model.banner.message?.text == "The lens can't change during a take.")
+    model.screen.select(.mm48)
+    try await eventually { model.camera.snapshot.stop == .mm48 }
+    #expect(!model.screen.isPhoto)
+}
+
+@MainActor @Test func theSwitchGoesToPhotoAndBack() async throws {
+    let model = try await makeRunningModel().model
+    defer { model.sceneChanged(to: .background) }
+    let video = model.camera.snapshot.mode
+    model.settings.defaultPhotoMode = .heif48
+    model.screen.show(photo: true)
+    try await eventually { model.camera.snapshot.mode == .photo(.heif48) }
+    model.screen.show(photo: false)
+    try await eventually { model.camera.snapshot.mode == video }
+}
+
+@MainActor @Test func holdingLocksTheFocusUntilSomethingElseMovesIt() async throws {
+    let made = try await makeRunningModel()
+    let model = made.model, focus = model.screen.focus
+    defer { model.sceneChanged(to: .background) }
+    focus.tap(at: CGPoint(x: 0.2, y: 0.3), camera: UnitPoint2(x: 0.8, y: 0.7))
+    try await eventually { model.camera.snapshot.focus == .point(UnitPoint2(x: 0.8, y: 0.7)) }
+    #expect(focus.box == FocusModel.Box(place: CGPoint(x: 0.2, y: 0.3)))
+
+    focus.hold(at: CGPoint(x: 0.5, y: 0.5), camera: UnitPoint2(x: 0.5, y: 0.5))
+    try await eventually { focus.box?.isLocked == true && model.camera.snapshot.focus == .manual(0.7) }
+    focus.focusChanged(to: .manual(0.7))
+    #expect(focus.box?.isLocked == true)
+    focus.focusChanged(to: .manual(0.4))
+    #expect(focus.box == nil)
+}
+
+/// Shows the screen in a window of its own and adds a picture of it to the test result.
+@MainActor private func screenshot(_ model: AppModel, _ name: String,
+                                   orientation: UIInterfaceOrientationMask = .landscapeRight) async throws {
+    func scene() -> UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
+    try await eventually { scene() != nil }
+    let windowScene = try #require(scene())
+    let window = UIWindow(windowScene: windowScene)
+    window.rootViewController = UIHostingController(rootView: MainScreen(model: model).preferredColorScheme(.dark))
+    window.isHidden = false
+    defer {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+    windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
+    try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
+    #expect(window.bounds.width > window.bounds.height)
+    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+        window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+    }
+    let data = try #require(image.pngData())
+    Attachment.record([UInt8](data), named: "main-\(name).png")
+}
+
+@MainActor @Test func screenshotsOfTheMainScreen() async throws {
+    let made = try await makeRunningModel()
+    let model = made.model
+    model.takes.secondsLeft = 400
+    try await screenshot(model, "idle")
+    try await screenshot(model, "idle-turned", orientation: .landscapeLeft)
+
+    model.screen.focus.tap(at: CGPoint(x: 0.6, y: 0.5), camera: UnitPoint2(x: 0.6, y: 0.5))
+    model.banner.show("48 mm is a crop, and open gate always records the whole sensor.")
+    try await screenshot(model, "focus-and-banner")
+    model.screen.focus.clear()
+    model.banner.dismiss()
+
+    model.takes.status = .recording(seconds: 12.34, dropped: 0)
+    try await screenshot(model, "recording")
+    model.takes.status = .idle
+    model.takes.blockedReason = "Pro Video Storage is nearly full."
+    try await screenshot(model, "blocked")
+    model.takes.blockedReason = nil
+
+    model.screen.isDrawerOpen = true
+    try await screenshot(model, "drawer")
+    model.screen.isDrawerOpen = false
+
+    model.screen.show(photo: true)
+    try await eventually { model.screen.isPhoto }
+    try await screenshot(model, "photo")
+    model.screen.show(photo: false)
+    try await eventually { !model.screen.isPhoto }
+
+    try await change(made) { $0.layout = .movieFile }
+    try await screenshot(model, "basic-preview")
+    try await change(made) { $0.thermal = .critical }
+    try await screenshot(model, "too-hot")
+    try await change(made) {
+        $0.thermal = .nominal
+        $0.phase = .needsPermission
+    }
+    try await screenshot(model, "no-permission")
+    try await change(made) { $0.phase = .interrupted("Another app is using the camera.") }
+    try await screenshot(model, "interrupted")
+    model.sceneChanged(to: .background)
+}
