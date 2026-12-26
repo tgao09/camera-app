@@ -94,3 +94,41 @@ private let formats = [
     #expect(wild.clamped(to: lens).shutterSeconds == .manual(0.5))
     #expect(ExposureRequest().clamped(to: lens) == ExposureRequest())
 }
+
+// MARK: Photos
+
+@Test func aMissingPhotoModeNamesTheNearest() {
+    #expect(FormatChoice.nearest(to: .proRAW48, in: PhotoMode.allCases) == .proRAW48)
+    #expect(FormatChoice.nearest(to: .proRAW48, in: [.heif48, .bayer12]) == .bayer12)
+    #expect(FormatChoice.nearest(to: .heif48, in: [.bayer12, .proRAW48]) == .proRAW48)
+    #expect(FormatChoice.nearest(to: .bayer12, in: [.heif48]) == .heif48)
+    #expect(FormatChoice.nearest(to: .bayer12, in: []) == nil)
+}
+
+@Test func eachPhotoModeAsksForItsOwnSize() {
+    let sizes = [4032 * 3024, 5712 * 4284, 8064 * 6048]
+    #expect(FormatChoice.photoSizeIndex(for: .bayer12, in: sizes) == 0)
+    #expect(FormatChoice.photoSizeIndex(for: .proRAW48, in: sizes) == 2)
+    #expect(FormatChoice.photoSizeIndex(for: .heif48, in: sizes.reversed()) == 0)
+    #expect(FormatChoice.photoSizeIndex(for: .proRAW48, in: [4032 * 3024, 5712 * 4284]) == nil)
+}
+
+@Test func onlyAValueSetByHandCanBeChanged() {
+    let manual = ExposureRequest(shutterSeconds: .manual(1.0 / 60), iso: .manual(200))
+    #expect(manual.wasKept(shutterSeconds: 1.0 / 60, iso: 200))
+    #expect(manual.wasKept(shutterSeconds: 0.0170, iso: 209))
+    #expect(!manual.wasKept(shutterSeconds: 1.0 / 30, iso: 200))
+    #expect(!manual.wasKept(shutterSeconds: 1.0 / 60, iso: 220))
+    #expect(ExposureRequest(iso: .manual(200)).wasKept(shutterSeconds: 1, iso: 200))
+    #expect(ExposureRequest().wasKept(shutterSeconds: 1, iso: 5000))
+}
+
+@Test func theGateIsIdleOnlyWhenEverythingLanded() throws {
+    var gate = NewestOnly<Int>()
+    #expect(gate.isIdle)
+    let firstTicket = gate.submit(1)
+    let first = try #require(firstTicket)
+    #expect(!gate.isIdle)
+    #expect(gate.landed(first) == nil)
+    #expect(gate.isIdle)
+}

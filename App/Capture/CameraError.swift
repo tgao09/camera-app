@@ -13,7 +13,12 @@ enum CameraError: LocalizedError, Equatable {
     case noTake
     case notRunning
     case modeChanged
-    case notBuilt(String)
+    /// `nearest` is what this lens offers instead.
+    case photoNotOffered(PhotoMode, nearest: PhotoMode?)
+    case photoNeedsFullPicture
+    case photoBusy
+    case photoFailed
+    case photoLost
     case interrupted
     case tooHot
     case bakedLookNeedsFrames
@@ -34,7 +39,12 @@ enum CameraError: LocalizedError, Equatable {
         case .noTake: "No take is running."
         case .notRunning: "The camera isn't running."
         case .modeChanged: "The camera is in another mode now. Try again."
-        case .notBuilt(let what): "\(what) isn't available yet."
+        case .photoNotOffered(let mode, let nearest?): "This lens doesn't offer \(mode.title). Use \(nearest.title) instead."
+        case .photoNotOffered(let mode, nil): "This lens doesn't offer \(mode.title)."
+        case .photoNeedsFullPicture: "\(PhotoMode.bayer12.title) works only without zoom, at 13, 24 or 100 mm."
+        case .photoBusy: "The camera is still busy with the last photo."
+        case .photoFailed: "iOS didn't deliver the photo. Try again."
+        case .photoLost: "The camera stopped before the photo was finished."
         case .interrupted: "iOS paused the camera."
         case .tooHot: "The phone is too hot to record. Let it cool down first."
         case .bakedLookNeedsFrames: "A look can't be put into the take in the basic preview. Turn that option off."

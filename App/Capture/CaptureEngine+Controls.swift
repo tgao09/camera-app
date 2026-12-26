@@ -148,7 +148,7 @@ extension CaptureEngine {
             exposureLanded(ticket, at: nil)
         } else {
             // A handler that never comes must not block the dial for good.
-            let patience = 1 + (request.shutterSeconds.manualValue ?? 0)
+            let patience = 1 + max(readout.shutterSeconds, request.shutterSeconds.manualValue ?? 0)
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(patience))
                 await self?.exposureLanded(ticket, at: nil)
@@ -221,7 +221,9 @@ extension CaptureEngine {
             if settled.isFinite { state.update { $0.exposureSettledPTS = settled } }
         }
         // A shutter as long as the frame can make iOS stretch the frame, and the rate would drift.
-        if let device, let rate = state.value.mode?.rate, device.activeVideoMaxFrameDuration != rate.frameDuration {
+        // In photo mode that is welcome: a second of light matters more than a smooth preview.
+        if let device, let rate = state.value.mode?.rate, device.activeVideoMaxFrameDuration != rate.frameDuration,
+           state.value.mode?.video != nil || (state.value.exposure.shutterSeconds.manualValue ?? 0) <= 1 / rate.value {
             Log.warning(.camera, "iOS changed the frame time", ["seconds": device.activeVideoMaxFrameDuration.seconds])
             do {
                 try locked(device) { try setFrameDurations(rate, on: device) }

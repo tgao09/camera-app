@@ -324,11 +324,20 @@ struct CameraSnapshot: Sendable, Equatable {
     /// When the newest exposure request reached the frames, on their own clock (`FrameInfo.ptsSeconds`).
     /// nil while a request is on its way, and when iOS never said.
     var exposureSettledPTS: Double?
+    var photoReadiness: PhotoReadiness = .off
     var recording: RecorderStatus = .idle
     /// A take the camera ended by itself, because of heat, a call or an error. `stopRecording` returns it once more.
     /// Gone when the next take starts.
     var endedTake: TakeResult?
     var message: CameraMessage?           // the last thing the camera had to say without being asked
+}
+
+/// Whether the camera takes the next photo at once.
+enum PhotoReadiness: Sendable, Equatable {
+    case off            // not in photo mode, or not running
+    case ready
+    case pausing        // for a moment between two shots, too short to show
+    case busy           // still exposing or processing
 }
 
 /// The `id` tells two equal texts apart, so each is shown once.
@@ -374,6 +383,11 @@ struct CapturedPhoto: Sendable {
     let info: FrameInfo
     let requested: ExposureRequest
     let wasExposureChanged: Bool // the system used other values than requested
+    let takenAt: Date
+    let stop: FocalStop
+    let whiteBalance: TakeSidecar.WhiteBalance
+    let width: Int               // as the camera announced it, before any turning
+    let height: Int
 }
 
 enum RecorderStatus: Sendable, Equatable {
@@ -521,6 +535,16 @@ WP-11 added the real recorders. What their callers rely on:
 - ProRes without Pro Video Storage is refused inside the phone, and allowed on a drive (WP-52).
 - A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
 - The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
+
+WP-15 added photo mode. What its callers rely on:
+
+- `capturePhoto(mode)` needs the camera in `.photo(mode)` already, or throws `modeChanged`. It returns when the file is ready. The next call may start before that, as soon as `model.camera.isCaptureReady` is true. `snapshot.photoReadiness` tells a short pause from a busy camera, and the shutter button already follows both.
+- It waits up to 2 seconds for the output, and briefly for an exposure change that is still on its way. Every call ends with a photo or an error, at the latest 30 seconds after the shutter fired.
+- Changing the mode, the lens or leaving the app first waits up to 10 seconds for photos in progress. Between two photo modes on one lens nothing is set up again, so the picture doesn’t flash.
+- A photo mode that the lens turns out not to offer throws `photoNotOffered` with the nearest one, and disappears from `capabilities.photoModes` until the next launch.
+- `PhotoFiles` in `App/Capture/PhotoFiles.swift` names and writes photos. Use one instance for the whole app. Call `reserve(_:)` when the shutter is pressed and `save(_:at:look:wantsFinished:)` when the photo arrives, off the main thread. Hold a `BackgroundTime` from before `capturePhoto` until `save` has returned, or iOS may suspend the app in the middle of writing.
+- `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
+- RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
 
 WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
 
