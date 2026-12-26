@@ -1,0 +1,182 @@
+import CamCore
+import Foundation
+import Metal
+#if canImport(FilmEngineC)
+import FilmEngineC
+#endif
+
+/// The way in to the film engine, Vogel. The app also builds without it, and then there are no film looks.
+enum FilmEngine {
+    enum Quality: Sendable {
+        /// For the preview. Uses the engine's fast tables and never waits for a prepare.
+        case live
+        /// For finished copies and photos. Exact, on the queue for background work.
+        case finish
+    }
+
+    #if canImport(FilmEngineC)
+    /// The start of the commit that `scripts/build-film-engine.sh` pins.
+    static let version = "04abfa62"
+    static func makeRenderer(_ quality: Quality) -> (any LookRendering)? { FilmEngineRenderer(quality: quality) }
+
+    /// Compiles the engine's shaders into a file in Caches, so that the first look doesn't stutter.
+    static func warmUp() {
+        Task.detached(priority: .utility) {
+            do { try FilmEngineContext.live().warmUp() } catch {
+                Log.error(.looks, "film engine not warmed up", ["error": "\(error)"])
+            }
+        }
+    }
+
+    /// Leaves out the film looks whose film, print or paper isn't in the engine's pack, and logs them.
+    /// LUT looks always stay.
+    static func usable(_ looks: [Look]) async -> [Look] {
+        await Task.detached(priority: .userInitiated) {
+            looks.filter { look in
+                guard case .film(let film) = look.kind else { return true }
+                do {
+                    let missing = try FilmEngineContext.live().missingParts(of: film)
+                    guard !missing.isEmpty else { return true }
+                    Log.error(.looks, "look hidden", ["look": look.id, "missing": missing.joined(separator: ", ")])
+                } catch {
+                    Log.error(.looks, "look hidden", ["look": look.id, "error": "\(error)"])
+                }
+                return false
+            }
+        }.value
+    }
+    #else
+    static let version = "none"
+    static func makeRenderer(_ quality: Quality) -> (any LookRendering)? { nil }
+    static func warmUp() {}
+    static func usable(_ looks: [Look]) async -> [Look] {
+        looks.filter { if case .film = $0.kind { false } else { true } }
+    }
+    #endif
+}
+
+enum FilmEngineError: LocalizedError, Equatable {
+    case notAFilmLook
+    case notPrepared
+    /// The engine reads only 10-bit Apple Log planes. Decode other frames and call `encodeLive(_:linear:output:frameIndex:)`.
+    case needsLinearInput
+    case wrongTexture(String)
+    case missingFile(String)
+    case failed(call: String, status: UInt32, message: String)
+    /// Three errors in a row. Preparing again clears it.
+    case broken
+
+    var errorDescription: String? {
+        switch self {
+        case .notAFilmLook, .notPrepared, .needsLinearInput, .wrongTexture:
+            "The film look can’t be shown for this picture."
+        case .missingFile: "Part of the film engine is missing from the app."
+        case .failed: "The film look failed."
+        case .broken: "The film look stopped working. You see the normal picture."
+        }
+    }
+}
+
+/// Lets one thread at a time into an engine context, because sessions of one context share caches without a lock.
+/// `@unchecked Sendable`: every `var` is only touched while `condition` is locked.
+final class FilmEngineGate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var isOccupied = false
+    private var prepares = 0
+
+    /// For slow work. Live frames are turned away from the moment it starts waiting.
+    func prepare<T>(_ work: () throws -> T) rethrows -> T {
+        condition.withLock {
+            prepares += 1
+            condition.broadcast()       // frames that wait give up
+            while isOccupied { condition.wait() }
+            isOccupied = true
+        }
+        defer {
+            condition.withLock {
+                prepares -= 1
+                isOccupied = false
+                condition.broadcast()
+            }
+        }
+        return try work()
+    }
+
+    /// For a live frame. It may wait for another frame, but never for a prepare.
+    func encode<T>(_ work: () throws -> T) throws -> T {
+        try condition.withLock {
+            while isOccupied, prepares == 0 { condition.wait() }
+            guard prepares == 0 else { throw LookBusy() }
+            isOccupied = true
+        }
+        defer { leave() }
+        return try work()
+    }
+
+    /// For everything that has time.
+    func wait<T>(_ work: () throws -> T) rethrows -> T {
+        condition.withLock {
+            while isOccupied { condition.wait() }
+            isOccupied = true
+        }
+        defer { leave() }
+        return try work()
+    }
+
+    private func leave() {
+        condition.withLock {
+            isOccupied = false
+            condition.broadcast()
+        }
+    }
+}
+
+/// Counts the frames the GPU is still working on.
+/// `@unchecked Sendable`: every `var` is only touched while `condition` is locked.
+final class FilmEngineFrames: @unchecked Sendable {
+    /// One less than the engine's ring of buffers.
+    static let limit = 2
+    /// A command buffer that was thrown away before it was committed never completes. After this time its frame is
+    /// forgotten, or the look would stay busy for good.
+    private let forgetAfter: Duration
+
+    private let condition = NSCondition()
+    private var started: [Int: ContinuousClock.Instant] = [:]
+    private var next = 0
+
+    init(forgetAfter: Duration = .seconds(3)) { self.forgetAfter = forgetAfter }
+
+    /// A number for `finish`, or nil when there are already two.
+    func start() -> Int? {
+        condition.withLock {
+            forgetOld()
+            guard started.count < Self.limit else { return nil }
+            next += 1
+            started[next] = .now
+            return next
+        }
+    }
+
+    func finish(_ number: Int) {
+        condition.withLock {
+            started[number] = nil
+            condition.broadcast()
+        }
+    }
+
+    /// Returns when at most `count` frames are left, or the rest are too old to count.
+    func wait(until count: Int = 0) {
+        condition.withLock {
+            forgetOld()
+            while started.count > count {
+                _ = condition.wait(until: Date(timeIntervalSinceNow: 0.1))
+                forgetOld()
+            }
+        }
+    }
+
+    private func forgetOld() {
+        let oldest = ContinuousClock.now - forgetAfter
+        started = started.filter { $0.value > oldest }
+    }
+}

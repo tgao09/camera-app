@@ -1,0 +1,176 @@
+[
+  {
+    "id": "film.day250.print83",
+    "name": "Day 250",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "vision250d",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 24.9
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.night500.print83",
+    "name": "Night 500",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "vision500t",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 24.9
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.portrait400.print83",
+    "name": "Portrait 400",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "portra400",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.gold200.print83",
+    "name": "Gold 200",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "gold200",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.glow800.print83",
+    "name": "Glow 800",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "cinestill800t",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.slide50",
+    "name": "Vivid slide",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "velvia50",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.slide64",
+    "name": "Old slide",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "kodachrome64",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
+    "id": "film.mono400",
+    "name": "Mono 400",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "trix400",
+          "printID": "vc_bw_multigrade",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 1,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 36
+        }
+      }
+    },
+    "strength": 1
+  }
+]

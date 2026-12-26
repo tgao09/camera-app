@@ -59,6 +59,7 @@ import UIKit
         scopes = ScopesModel()
         finish = FinishModel()
         report = ReportModel(environment: environment, calibration: calibration)
+        report.filmEngineVersion = FilmEngine.version
         report.appLaunched()
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
