@@ -59,6 +59,7 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         let look = Look(id: "cube.test", name: "Test", kind: .cube(file: "test.cube", input: .appleLog2))
         model.looks.videoLook = look
         model.settings.framingGuides = [.r239, .r1x1]
+        model.settings.makesFinishedCopies = false      // the movies of these takes are only a few bytes
         try await bench.run()
         defer { model.sceneChanged(to: .background) }
 
@@ -250,11 +251,14 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
     bench.model.looks.videoLook = Look(id: "cube.test", name: "Neutral 709", kind: .cube(file: "bundle:neutral709.cube", input: .appleLog2))
     try await bench.run()
     defer { bench.model.sceneChanged(to: .background) }
+    // The movies are only a few bytes. The copies stay in the queue, and the picture shows it.
+    bench.model.finish.appWentToBackground()
     for _ in 0..<2 {
         try await bench.record()
         await bench.model.takes.toggleRecording()
     }
     try await bench.model.takes.rename(#require(bench.model.takes.library.last), to: "Beach")
+    #expect(bench.model.finish.queue.jobs.count == 2)
     bench.model.screen.sheet = .library
     try await screenshot(bench.model, "library")
 }

@@ -25,6 +25,11 @@ struct AppSettings: Codable, Hashable, Sendable {
     /// The person's choice. Where a take really goes also depends on the codec and on the drive being there.
     var recordPlace = RecordPlace.fast
     var makesFinishedCopies = true
+    var finishPreset = FinishPreset.share
+    /// Crops finished copies to the framing guide of their take.
+    var cropsFinishedCopies = false
+    /// The iOS build that couldn't read a ProRes RAW take. Another one gets a new try.
+    var rawUnreadableIOSBuild: String?
     var finishesPhotos = true           // RAW photos also get a finished picture, with the look
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view

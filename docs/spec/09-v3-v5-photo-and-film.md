@@ -138,6 +138,20 @@ As built:
 
 **Done when:** `AppTests` finish a 48-frame synthetic clip: same frame count, same duration, right tags, audio untouched, and a cancelled job starts again. *Phone:* a 1-minute take, compared with the preview.
 
+As built:
+
+- `FinishQueue` in `CamCore/Finish` is the queue, `FinishStore` its files, `FinishModel` decides when it runs, `FinishWork` reads and writes one copy, and `FinishRenderer` with `Finish.metal` makes its frames.
+- Photo developing goes first: the queue waits while `photoFinisher.isBusy` is true. A pause for a take, photos or heat keeps the copy where it is. Only leaving the app starts it over.
+- A color that Rec.709 can’t show moves towards its own grey and keeps its brightness. That starts softly at 90% of the way to the edge. Greys stay exact.
+- The bit rate of *Share* follows the picture size, with at least 8 Mbit/s, and grows above 30 fps.
+- Every track is read by its own `AVAssetReader`, because the outputs of one reader wait for each other. The reader is asked for wide color, so that iOS doesn’t convert the Log picture on the way.
+- The noise of frame *n* is number seed + *n*, so the same job made again has the same grain.
+- A copy starts only if 4 GB stay free after it. One that fails stays in the queue with its reason, *Try again* and *Remove*. A job whose take was deleted disappears. If the app ends twice in the middle of the same copy, that one waits for *Try again*. Time in which the copy itself was waiting doesn’t count.
+- ProRes RAW counts as unreadable if the reader refuses the format, delivers no frame, or frames without color tags. Another error only stops that one copy. Those takes then get no automatic copy until iOS changes, and the library says why.
+- The app keeps the screen on whenever it is in front, so a copy needs nothing of its own.
+- Copies by hand: hold a take in the library. Takes on a drive get no copies, because the app can’t read them later. The queue is on top of the library, and the drawer has a row while there is one.
+- The shaders ran on Linux as C++ and match `FinishColour`. *Verify on phone:* that Log frames come out of the reader unconverted, ProRes 422 HQ written in the app’s folder, whether iOS reads ProRes RAW, the speed, and that the preview stays smooth meanwhile.
+
 ## WP-42 Look library and sliders
 
 **Goal:** all the looks and seven sliders, for photos and video.

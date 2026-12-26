@@ -591,6 +591,14 @@ WP-25 added the take flow. What later packages rely on:
 - `AppEnvironment.takeTools` holds what tests replace: the free space and the length of a movie.
 - `FakeCamera.endTake(reason:)` ends a take the way heat or a call do, and `loseTake()` leaves it without a result.
 
+WP-41 added the finished copies:
+
+- `FinishModel`: `queue`, `runningID`, `progress`, `hold` (why it waits), `add(_:look:preset:crops:)` for a copy by hand, `reasonAgainst(_:)` for a take that can’t have one, `remove`, `tryAgain`. `AppModel` tells it when the app comes and goes.
+- `FinishWork.make(_:gate:report:)` makes one copy, and `FinishRenderer` its frames. A `FinishGate` holds or stops it from any queue. A finishing touch for WP-53 goes into `Finish.metal`, where the look is read, or between the look and it. The seed is in `FinishJob`.
+- `FinishColour` in `CamCore/Finish` has the colors of a finished file, and `FinishColour.gamma` is the one constant.
+- `takes.hasLoaded` is true once the library was read for the first time.
+- `AppSettings.finishPreset`, `cropsFinishedCopies`, and `rawUnreadableIOSBuild`, the iOS build that couldn’t read ProRes RAW.
+
 WP-40 put one `LiveLookPipeline` in both look places:
 
 - `model.lookConditions` tells it the phone’s heat, the focal length for the vignette, and `AppSettings.usesFilmEngineLive`. With that setting off, film looks use their LUTs in the preview. Bench check 14 sets it.
