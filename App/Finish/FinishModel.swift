@@ -30,6 +30,10 @@ import Observation
 
     @ObservationIgnored private var gate: FinishGate?
     @ObservationIgnored private var worker: Task<Void, Never>?
+    /// Set while a file is being made.
+    @ObservationIgnored private var workingID: UUID?
+    /// Whether `starts` of that job counts this run.
+    @ObservationIgnored private var isCounted = false
     @ObservationIgnored private var hasRemovedPartials = false
     @ObservationIgnored private var backgroundTime: BackgroundTime?
     @ObservationIgnored private var heatObserver: (any NSObjectProtocol)?
@@ -173,6 +177,7 @@ import Observation
             Task { @MainActor [weak self] in self?.followConditions() }
         }
         gate?.set(paused: hold != nil)
+        countStart()
         work()
     }
 
@@ -185,6 +190,13 @@ import Observation
             // Asked anew each time without a wait in between, so that no change is missed.
             while let job = self?.nextJob() { await self?.make(job) }
         }
+    }
+
+    /// A copy that waits isn't to blame if the app ends, so only a working one counts as started.
+    private func countStart() {
+        guard let workingID, isCounted != (hold == nil) else { return }
+        isCounted.toggle()
+        change { if isCounted { $0.started(workingID) } else { $0.held(workingID) } }
     }
 
     private var canStart: Bool { isInFront && hold == nil && takes.hasLoaded && queue.next != nil }
@@ -204,6 +216,8 @@ import Observation
         defer {
             self.gate = nil
             runningID = nil
+            workingID = nil
+            isCounted = false
             progress = nil
             backgroundTime?.end()
             backgroundTime = nil
@@ -214,7 +228,8 @@ import Observation
         }
         guard let take = await findTake(of: job) else { return }
         guard !gate.isCancelled, queue.contains(job.id), let plan = take.plan else { return }
-        change { $0.started(job.id) }
+        workingID = job.id
+        countStart()
         await store.flush()
 
         let partial = FinishStore.partial(of: job, beside: take.movie)
@@ -229,7 +244,7 @@ import Observation
                 Task { @MainActor [weak self] in self?.show(progress, of: job.id) }
             }
             // Removed or deleted in the last moment.
-            guard queue.contains(job.id), takes.library.contains(where: { $0.plan?.id == job.takeID }) else {
+            guard queue.contains(job.id), self.take(of: job) != nil || hasUnreadableTake else {
                 await store.remove(partial)
                 change { $0.remove(job.id) }
                 return
@@ -278,12 +293,17 @@ import Observation
         if let take = take(of: job) { return take }
         if let problem = takes.loadProblem {
             change { $0.failed(job.id, problem: problem) }
+        } else if hasUnreadableTake {
+            change { $0.failed(job.id, problem: "The take wasn’t found. The details of a take in the library can’t be read.") }
         } else if hold == nil {     // during a take nothing was read
             Log.info(.finish, "job dropped, its take is gone", ["look": job.look.id])
             change { $0.remove(job.id) }
         }
         return nil
     }
+
+    /// Without its details nobody knows which take it is, so none counts as deleted.
+    private var hasUnreadableTake: Bool { takes.library.contains { $0.isCleanTake && $0.plan == nil } }
 
     /// Reports come through tasks, which may overtake each other.
     private func show(_ progress: FinishProgress, of id: UUID) {

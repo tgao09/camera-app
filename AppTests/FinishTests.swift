@@ -86,6 +86,12 @@ private func makeSound() throws -> CMSampleBuffer {
 
 /// A take of 48 frames with sound, the wrong way up like some real ones.
 private func makeTake(at url: URL) async throws {
+    let writer = try writeTake(to: url)
+    await writer.finishWriting()
+    guard writer.status == .completed else { throw writer.error ?? Broken() }
+}
+
+private func writeTake(to url: URL) throws -> AVAssetWriter {
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.hevc.rawValue, AVVideoWidthKey: width, AVVideoHeightKey: height,
@@ -106,14 +112,13 @@ private func makeTake(at url: URL) async throws {
     for index in 0..<frameCount {
         while !video.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw writer.error ?? Broken() }
-            try await Task.sleep(for: .milliseconds(2))
+            usleep(2000)
         }
         #expect(adaptor.append(picture, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 24)))
     }
     video.markAsFinished()
     writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frameCount), timescale: 24))
-    await writer.finishWriting()
-    guard writer.status == .completed else { throw writer.error ?? Broken() }
+    return writer
 }
 
 /// What a file holds.
@@ -227,7 +232,7 @@ private struct Bench {
         let reports = Mutex(0)
         let progress = try await FinishWork.make(bench.order(), gate: FinishGate()) { _ in reports.withLock { $0 += 1 } }
         #expect(progress.frames == frameCount && progress.totalFrames == frameCount)
-        #expect(progress.fraction == 1 && progress.ownPixelsPerSecond != nil)
+        #expect(progress.fraction == 1 && progress.workedSeconds > 0)
         #expect(reports.withLock { $0 } > 0)
 
         let take = try await Contents(of: bench.movie), copy = try await Contents(of: bench.partial)
@@ -337,6 +342,5 @@ private struct Bench {
         #expect(copy.lastPathComponent.hasSuffix("_24mm_LOOK-neutral709.mov"), "\(copy.lastPathComponent)")
         let contents = try await Contents(of: copy)
         #expect(contents.times.count == frameCount)
-        #expect(finish.queue.pixelsPerSecond != nil)
     }
 }

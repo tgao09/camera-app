@@ -83,6 +83,8 @@ public struct FinishQueue: Codable, Hashable, Sendable {
 
     /// Save the queue right after this, or a crash isn't noticed.
     public mutating func started(_ id: UUID) { change(id) { $0.starts += 1 } }
+    /// It waits. If the app ends now, that isn't the copy's fault.
+    public mutating func held(_ id: UUID) { change(id) { $0.starts = max(0, $0.starts - 1) } }
     /// It stopped halfway, because the app was left.
     public mutating func interrupted(_ id: UUID) { change(id) { $0.starts = 0 } }
     public mutating func failed(_ id: UUID, problem: String) {

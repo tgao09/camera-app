@@ -47,6 +47,9 @@ struct FinishSource: @unchecked Sendable {
     }
 }
 
+/// The reader doesn't take these settings for this track.
+private struct SettingsRefused: Error {}
+
 /// Makes one finished copy from start to end: read, look, Rec.709, write. The take itself is only read.
 enum FinishWork {
     /// Its own queue, because the work waits for the GPU and the encoder all the time.
@@ -64,7 +67,6 @@ enum FinishWork {
                         copy.cleanUp()
                         // Whatever broke while the app was being left broke because of that.
                         if gate.isCancelled { throw FinishError.cancelled }
-                        if (error as? AVError)?.code == .operationInterrupted { throw FinishError.interrupted }
                         throw error
                     }
                 })
@@ -132,7 +134,7 @@ private final class FinishCopy {
         }) {}
 
         guard let reader = readers.first, reader.status == .completed else { throw unreadable(readers.first?.error) }
-        guard let renderer, let input else { throw FinishError.noPicture }
+        guard let renderer, let input else { throw order.plan.mode.isRAW ? FinishError.rawNotReadable : .noPicture }
         while !inFlight.isEmpty { try writeOldest(from: renderer, to: input) }
         try close(input.assetWriterInput)
         // iOS may refuse the GPU in the background without an error, and then the file isn't to be trusted.
@@ -178,7 +180,7 @@ private final class FinishCopy {
         let reader = try AVAssetReader(asset: source.asset)
         let output = try ObjC.catching("reader output") { AVAssetReaderTrackOutput(track: track, outputSettings: settings) }
         output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw FinishError.reading(reader.error) }
+        guard reader.canAdd(output) else { throw SettingsRefused() }
         try ObjC.catching("add reader output") { reader.add(output) }
         guard try ObjC.catching("startReading", { reader.startReading() }) else {
             throw reader.error ?? FinishError.reading(nil)
@@ -187,19 +189,26 @@ private final class FinishCopy {
         return output
     }
 
-    /// iOS may not be able to develop ProRes RAW at all. That shows before the first frame.
-    private func unreadable(_ error: (any Error)?) -> any Error {
-        if (error as? AVError)?.code == .operationInterrupted { return FinishError.interrupted }
-        if order.plan.mode.isRAW, writer == nil { return FinishError.rawNotReadable }
-        return error as? FinishError ?? FinishError.reading(error)
+    /// iOS may not be able to develop ProRes RAW at all. That shows before the first frame. A broken file also fails there,
+    /// so only errors about the format count.
+    private func unreadable(_ error: (any Error)?) -> FinishError {
+        if order.plan.mode.isRAW, writer == nil {
+            Log.warning(.finish, "RAW take not read", ["error": "\(String(describing: error))"])
+            let code = (error as? AVError)?.code
+            let formats: [AVError.Code] = [.decoderNotFound, .operationNotSupportedForAsset, .unsupportedOutputSettings]
+            if error is SettingsRefused || error is ObjCError || code.map(formats.contains) == true { return .rawNotReadable }
+        }
+        if error is SettingsRefused { return .reading(nil) }
+        return error as? FinishError ?? .reading(error)
     }
 
     private func frame(_ sample: CMSampleBuffer, _ buffer: CVPixelBuffer) -> CameraFrame {
         let info = FrameInfo(ptsSeconds: sample.presentationTimeStamp.seconds, lens: order.plan.stop.lens, iso: 0,
                              shutterSeconds: 0, aperture: 0, infoIsFromFrame: false)
-        // A Log file without tags is still a Log file: the app wrote it.
-        return CameraFrame(sampleBuffer: sample, pixelBuffer: buffer, kind: .log2YCbCr,
-                           colour: FrameColour(tagsOf: buffer, missing: .appleLog2), info: info)
+        var colour = FrameColour(tagsOf: buffer, missing: .appleLog2)
+        // A Log file is one even if its frames don't name their curve: the app wrote it. Other tags alone would mislead.
+        if !order.plan.mode.isRAW, !FrameColour.hasCurve(buffer) { colour = .appleLog2 }
+        return CameraFrame(sampleBuffer: sample, pixelBuffer: buffer, kind: .log2YCbCr, colour: colour, info: info)
     }
 
     // MARK: Writing
@@ -208,6 +217,9 @@ private final class FinishCopy {
     private func open(with frame: CameraFrame) throws -> (FinishRenderer, AVAssetWriterInputPixelBufferAdaptor) {
         // A developed RAW frame that doesn't say what its numbers mean would only give wrong colors.
         if order.plan.mode.isRAW, !FrameColour.hasTags(frame.pixelBuffer) { throw FinishError.rawNotReadable }
+        if !order.plan.mode.isRAW, frame.colour != .appleLog2 {
+            Log.warning(.finish, "the take isn't read as Apple Log 2", ["colour": "\(frame.colour)"])
+        }
         let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: CVPixelBufferGetWidth(frame.pixelBuffer),
                                           height: CVPixelBufferGetHeight(frame.pixelBuffer), colour: frame.colour, luts: order.luts)
         let width = renderer.crop.width, height = renderer.crop.height
@@ -237,7 +249,9 @@ private final class FinishCopy {
             }
             input.expectsMediaDataInRealTime = false
             try add(input, to: writer)
-            sound.append(FinishSound(output: try read(track, settings: nil), input: input))
+            do { sound.append(FinishSound(output: try read(track, settings: nil), input: input)) } catch {
+                throw FinishError.reading(error)
+            }
         }
         guard try ObjC.catching("startWriting", { writer.startWriting() }) else { throw FinishError.writing(writer.error) }
         self.writer = writer

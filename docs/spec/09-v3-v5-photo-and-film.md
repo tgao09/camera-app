@@ -137,8 +137,8 @@ As built:
 - The bit rate of *Share* follows the picture size, with at least 8 Mbit/s, and grows above 30 fps.
 - Every track is read by its own `AVAssetReader`, because the outputs of one reader wait for each other. The reader is asked for wide color, so that iOS doesn’t convert the Log picture on the way.
 - The noise of frame *n* is number seed + *n*, so the same job made again has the same grain.
-- A copy starts only if 4 GB stay free after it. One that fails stays in the queue with its reason, *Try again* and *Remove*. A job whose take was deleted disappears. If the app ends twice in the middle of the same copy, that one waits for *Try again*.
-- ProRes RAW counts as unreadable if the reader delivers no frame, or frames without color tags. Those takes then get no automatic copy until iOS changes, and the library says why.
+- A copy starts only if 4 GB stay free after it. One that fails stays in the queue with its reason, *Try again* and *Remove*. A job whose take was deleted disappears. If the app ends twice in the middle of the same copy, that one waits for *Try again*. Time in which the copy itself was waiting doesn’t count.
+- ProRes RAW counts as unreadable if the reader refuses the format, delivers no frame, or frames without color tags. Another error only stops that one copy. Those takes then get no automatic copy until iOS changes, and the library says why.
 - The app keeps the screen on whenever it is in front, so a copy needs nothing of its own.
 - Copies by hand: hold a take in the library. The queue is on top of the library, and the drawer has a row while there is one.
 - The shaders ran on Linux as C++ and match `FinishColour`. *Verify on phone:* that Log frames come out of the reader unconverted, ProRes 422 HQ written in the app’s folder, whether iOS reads ProRes RAW, the speed, and that the preview stays smooth meanwhile.

@@ -57,6 +57,12 @@ extension FrameColour {
             .contains { CVBufferCopyAttachment(buffer, $0, nil) != nil }
     }
 
+    /// Whether the frame says how light became numbers.
+    static func hasCurve(_ buffer: CVPixelBuffer) -> Bool {
+        [kCVImageBufferLogTransferFunctionKey, kCVImageBufferTransferFunctionKey]
+            .contains { CVBufferCopyAttachment(buffer, $0, nil) != nil }
+    }
+
     private static let fullRange: Set<OSType> = [
         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange,
         kCVPixelFormatType_420YpCbCr10BiPlanarFullRange, kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,

@@ -98,3 +98,17 @@ private func job(_ look: String = "film.day250.print83") -> FinishJob {
     #expect(FinishPreset.share.estimatedBytes(width: 3840, height: 2160, fps: 24, seconds: 60) == 450_000_000)
     #expect(FinishPreset.master.estimatedBytes(width: 3840, height: 2160, fps: 24, seconds: 60) > 5_000_000_000)
 }
+
+@Test func aWaitingCopyIsNotToBlame() {
+    var queue = FinishQueue()
+    let job = FinishJob(takeID: UUID(), look: Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .appleLog2)),
+                        preset: .share, seed: 1)
+    queue.add(job)
+    queue.started(job.id)       // the app ended here once
+    queue.started(job.id)
+    queue.held(job.id)
+    #expect(queue.next?.starts == 1)
+    queue.held(job.id)
+    queue.held(job.id)
+    #expect(queue.next?.starts == 0)
+}

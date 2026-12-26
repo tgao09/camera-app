@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /// Why a finished copy couldn't be made. The text goes on the job in the library.
@@ -30,6 +31,16 @@ enum FinishError: LocalizedError, Equatable {
         }
     }
 
-    static func reading(_ error: (any Error)?) -> FinishError { .reading(error?.localizedDescription ?? "iOS gave no reason.") }
-    static func writing(_ error: (any Error)?) -> FinishError { .writing(error?.localizedDescription ?? "iOS gave no reason.") }
+    static func reading(_ error: (any Error)?) -> FinishError {
+        wasInterrupted(error) ? .interrupted : .reading(error?.localizedDescription ?? "iOS gave no reason.")
+    }
+    static func writing(_ error: (any Error)?) -> FinishError {
+        wasInterrupted(error) ? .interrupted : .writing(error?.localizedDescription ?? "iOS gave no reason.")
+    }
+
+    /// iOS took the decoder or encoder away, for example because the app is being left.
+    private static func wasInterrupted(_ error: (any Error)?) -> Bool {
+        let code = (error as? AVError)?.code
+        return code == .operationInterrupted || code == .mediaServicesWereReset
+    }
 }
