@@ -5,7 +5,11 @@ import UniformTypeIdentifiers
 /// The file picker, "Open in ProCam", and the question what a new LUT expects. Sits on the whole screen, because
 /// files also arrive while the strip is closed.
 struct LUTImport: ViewModifier {
+    /// Long enough for a picker, a sheet or another alert to close. iOS drops an alert that comes too early.
+    private static let pause = Duration.milliseconds(700)
+
     let model: AppModel
+    @State private var isAsking = false
 
     func body(content: Content) -> some View {
         @Bindable var looks = model.looks
@@ -13,7 +17,14 @@ struct LUTImport: ViewModifier {
             .onOpenURL { url in
                 // A sheet would cover the question.
                 model.screen.sheet = nil
+                model.looks.isPickingFiles = false
                 add([url])
+            }
+            .task(id: askable?.id) {
+                isAsking = false
+                guard askable != nil else { return }
+                try? await Task.sleep(for: Self.pause)
+                if !Task.isCancelled { isAsking = true }
             }
             // Each on a view of its own: two of these on one view can get in each other's way.
             .background {
@@ -26,7 +37,7 @@ struct LUTImport: ViewModifier {
                 }
             }
             .background {
-                Color.clear.alert("What does this LUT expect?", isPresented: isAsking, presenting: looks.question) { asked in
+                Color.clear.alert("What does this LUT expect?", isPresented: $isAsking, presenting: looks.question) { asked in
                     // The guess comes first.
                     ForEach([asked.guess] + others(than: asked.guess), id: \.self) { input in
                         Button(input.title) { answer(asked, input) }
@@ -42,14 +53,11 @@ struct LUTImport: ViewModifier {
     private static let types = [UTType(importedAs: "app.procam.cube")]
         + UTType.types(tag: "cube", tagClass: .filenameExtension, conformingTo: nil)
 
-    /// Never in the middle of a take, and never on top of something else that is open: the question waits.
-    private var isAsking: Binding<Bool> {
-        Binding {
-            model.looks.question != nil && !model.screen.isTakeRunning && model.screen.sheet == nil
-                && !model.report.offersReport
-        } set: { isShown in
-            if !isShown { model.looks.question = nil }
-        }
+    /// The question, unless a take runs or something else is open. Then it waits, and comes back afterwards.
+    private var askable: LUTCandidate? {
+        let isBusy = model.screen.isTakeRunning || model.screen.sheet != nil || model.looks.isPickingFiles
+            || model.looks.editedID != nil || model.report.offersReport
+        return isBusy ? nil : model.looks.question
     }
 
     private func others(than guess: CubeInput) -> [CubeInput] {

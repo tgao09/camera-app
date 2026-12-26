@@ -78,18 +78,60 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     #expect(try await library.scanDropped().candidates.map(\.name) == ["c"])
 }
 
-@Test func leftOverCopiesGoAndADamagedListKeepsThem() async throws {
+@Test func leftOverCopiesAreRemoved() async throws {
     let folders = AppFolders.temporary()
-    let source = try write(cubeText("A"), to: folders.documents, "a.cube")
-    _ = try await LUTLibrary(folders: folders).read(source)
-    #expect(try copies(folders).count == 1)
-    _ = try write(Data("no list".utf8), to: folders.importedLUTs(), "library.json")
-    let damaged = LUTLibrary(folders: folders)
-    #expect(damaged.wasReset)
-    _ = try await damaged.scanDropped()
+    _ = try await LUTLibrary(folders: folders).read(write(cubeText("A"), to: folders.documents, "a.cube"))
     #expect(try copies(folders).count == 1)
     _ = try await LUTLibrary(folders: folders).scanDropped()
     #expect(try copies(folders).isEmpty)
+}
+
+@Test func aDamagedListIsMadeAgainFromTheCopies() async throws {
+    let folders = AppFolders.temporary()
+    let source = try write(cubeText("Apple Log warm"), to: folders.documents, "a.cube")
+    let library = LUTLibrary(folders: folders)
+    guard case .new(let candidate) = try await library.read(source) else { return #expect(Bool(false), "already known") }
+    let record = try await library.add(candidate, input: .rec709)
+    _ = try write(Data("no list".utf8), to: folders.importedLUTs(), "library.json")
+
+    #expect(LUTLibrary(folders: folders).wasReset)
+    let later = LUTLibrary(folders: folders)
+    #expect(!later.wasReset)
+    _ = try await later.scanDropped()
+    #expect(try copies(folders) == [record.file])
+    #expect(later.recordsAtLaunch.map(\.name) == ["Apple Log warm"])
+    #expect(later.recordsAtLaunch.map(\.input) == [.appleLog] && later.recordsAtLaunch.first?.id == record.id)
+}
+
+@Test func aFileThatCouldNotBeCopiedIsOfferedAgain() async throws {
+    let folders = AppFolders.temporary(), library = LUTLibrary(folders: folders)
+    _ = try await library.scanDropped()     // the first scan also tidies up, and would clear the way
+    _ = try write(cubeText("A"), to: folders.droppedLUTs(), "a.cube")
+    // A folder in the way of the copy stands in for a full phone.
+    guard case .new(let candidate) = try await library.read(folders.droppedLUTs().appending(path: "a.cube")) else {
+        return #expect(Bool(false), "already known")
+    }
+    try await library.decline(candidate)
+    let place = try folders.importedLUTs().appending(path: "\(candidate.sha256).cube")
+    _ = try write(Data(), to: place, "inside")
+    #expect(try await library.scanDropped().errors.map(\.isFinal) == [false])
+    try FileManager.default.removeItem(at: place)
+    #expect(try await library.scanDropped().candidates.count == 1)
+}
+
+@MainActor @Test func questionsComeOneAfterTheOther() async throws {
+    let folders = AppFolders.temporary()
+    let looks = AppModel(environment: .fake(folders: folders)).looks
+    let files = [try write(cubeText("A"), to: folders.documents, "a.cube"),
+                 try write(cubeText("B", level: 0.5), to: folders.documents, "b.cube")]
+    await looks.importFiles(files + files)
+    let first = try #require(looks.question)
+    #expect(first.name == "a")
+    await looks.answer(first, input: nil)
+    let second = try #require(looks.question)
+    #expect(second.name == "b")
+    await looks.answer(second, input: .appleLog2)
+    #expect(looks.question == nil && looks.luts.map(\.name) == ["b"])
 }
 
 @MainActor @Test func theLookOfEachModeSurvivesARelaunch() async throws {
@@ -137,7 +179,8 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     #expect(model.looks.luts.map(\.name) == ["Dropped"] && model.looks.active == nil)
 }
 
-@MainActor @Test func screenshotsOfTheLooks() async throws {
+/// Part of `screenshotsOfTheMainScreen`, because two tests can't turn the same screen at the same time.
+@MainActor func takeScreenshotsOfTheLooks() async throws {
     let folders = AppFolders.temporary()
     let model = AppModel(environment: .fake(folders: folders))
     model.sceneChanged(to: .active)

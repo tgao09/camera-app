@@ -182,4 +182,5 @@ import UIKit
     try await change(made) { $0.phase = .interrupted("Another app is using the camera.") }
     try await screenshot(model, "interrupted")
     model.sceneChanged(to: .background)
+    try await takeScreenshotsOfTheLooks()
 }

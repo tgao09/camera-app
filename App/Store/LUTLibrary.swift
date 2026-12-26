@@ -32,6 +32,8 @@ enum LUTReadResult: Sendable {
 struct LUTImportError: LocalizedError, Equatable {
     let name: String
     let reason: String
+    /// The file itself is bad. Otherwise something like a full phone was in the way, and it may work later.
+    let isFinal: Bool
     var errorDescription: String? { "“\(name)” can't be imported. \(reason)" }
 }
 
@@ -56,17 +58,17 @@ actor LUTLibrary {
 
     /// The list as it is on disk. Small, so the first screen can wait for it.
     nonisolated let recordsAtLaunch: [LUTRecord]
-    /// The list was damaged and is empty now.
+    /// The list was damaged. It was made again from the copies, without the names and inputs that were set by hand.
     nonisolated let wasReset: Bool
 
     init(folders: AppFolders) {
         self.folders = folders
-        let loaded = Self.load(folders)
-        index = loaded ?? Index()
-        recordsAtLaunch = loaded?.luts ?? []
-        wasReset = loaded == nil
-        // Without a list, every copy looks left over. Keep them all this time.
-        isTidy = loaded == nil
+        let (loaded, wasReset) = Self.load(folders)
+        index = loaded
+        recordsAtLaunch = loaded.luts
+        self.wasReset = wasReset
+        // Remove nothing on the word of a list that was damaged.
+        isTidy = wasReset
     }
 
     var records: [LUTRecord] { index.luts }
@@ -89,7 +91,8 @@ actor LUTLibrary {
                                      droppedKey: droppedKey))
         } catch {
             Log.warning(.looks, "LUT refused", ["error": "\(error)"])
-            throw LUTImportError(name: name, reason: error.localizedDescription)
+            throw LUTImportError(name: name, reason: error.localizedDescription,
+                                 isFinal: error is CubeFileError || (error as? CocoaError)?.code == .fileReadTooLarge)
         }
     }
 
@@ -135,7 +138,7 @@ actor LUTLibrary {
                 case .new(let candidate): found.candidates.append(candidate)
                 }
             } catch let error as LUTImportError {
-                settled.append(key)
+                if error.isFinal { settled.append(key) }
                 found.errors.append(error)
             }
         }
@@ -172,11 +175,15 @@ actor LUTLibrary {
     private func change(_ change: (inout Index) -> Void) throws {
         var next = index
         change(&next)
+        try Self.save(next, folders)
+        index = next
+    }
+
+    private static func save(_ index: Index, _ folders: AppFolders) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(next).write(to: Self.indexFile(folders), options: .atomic)
-        index = next
+        try encoder.encode(index).write(to: indexFile(folders), options: .atomic)
     }
 
     private func copy(_ sha256: String) throws -> URL {
@@ -204,26 +211,51 @@ actor LUTLibrary {
         try folders.importedLUTs().appending(path: "library.json", directoryHint: .notDirectory)
     }
 
-    /// nil = there is a list, but it can't be read. It is kept under another name.
-    private static func load(_ folders: AppFolders) -> Index? {
+    private static func load(_ folders: AppFolders) -> (index: Index, wasReset: Bool) {
         do {
             let file = try indexFile(folders)
-            guard FileManager.default.fileExists(atPath: file.path) else { return Index() }
+            guard FileManager.default.fileExists(atPath: file.path) else { return (Index(), false) }
             do {
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
-                return try decoder.decode(Index.self, from: Data(contentsOf: file))
+                return (try decoder.decode(Index.self, from: Data(contentsOf: file)), false)
             } catch {
                 Log.error(.looks, "LUT list unreadable", ["error": "\(error)"])
-                let broken = file.deletingLastPathComponent().appending(path: "library-broken.json")
-                if FileManager.default.fileExists(atPath: broken.path) { try FileManager.default.removeItem(at: broken) }
-                try FileManager.default.moveItem(at: file, to: broken)
-                return nil
+                let rebuilt = try rebuild(folders)
+                // The damaged list stays in place until the new one is written, so a failure here changes nothing.
+                do { try save(rebuilt, folders) } catch { Log.error(.looks, "LUT list not saved", ["error": "\(error)"]) }
+                return (rebuilt, true)
             }
         } catch {
             Log.error(.looks, "LUT folder unusable", ["error": "\(error)"])
-            return nil
+            return (Index(), true)
         }
+    }
+
+    /// A list of every copy in the folder, named by the title inside the file.
+    private static func rebuild(_ folders: AppFolders) throws -> Index {
+        let folder = try folders.importedLUTs()
+        var index = Index()
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() where name.hasSuffix(".cube") {
+            let sha256 = String(name.dropLast(".cube".count))
+            let title = title(of: folder.appending(path: name, directoryHint: .notDirectory))
+            index.luts.append(LUTRecord(sha256: sha256, name: title ?? "LUT \(sha256.prefix(6))",
+                                        input: .guess(from: title), addedAt: .now))
+        }
+        return index
+    }
+
+    /// Only the start of the file, because this runs while the app opens.
+    private static func title(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let start = try? handle.read(upToCount: 2048) else { return nil }
+        for line in String(decoding: start, as: UTF8.self).split(whereSeparator: \.isNewline)
+        where line.uppercased().hasPrefix("TITLE") {
+            let title = line.dropFirst("TITLE".count).trimmingCharacters(in: CharacterSet(charactersIn: "\" \t"))
+            return title.isEmpty ? nil : title
+        }
+        return nil
     }
 
     /// Files from the picker and from "Open in ProCam" need permission first, and may have to be downloaded.

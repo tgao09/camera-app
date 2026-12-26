@@ -13,7 +13,7 @@ import Observation
     /// The imported LUTs. Only these can be renamed, changed or deleted.
     private(set) var luts: [LUTRecord] = []
     /// The file whose input is being asked for. The answer goes to `answer(_:input:)`.
-    var question: LUTCandidate?
+    private(set) var question: LUTCandidate?
     /// Shows the file picker.
     var isPickingFiles = false
     /// The LUT whose name, input and delete button take the place of the strip.
@@ -36,7 +36,7 @@ import Observation
         self.banner = banner
         show(library.recordsAtLaunch)
         show(builtIn: Self.builtInLooks(files: files, showsFilm: showsFilm))
-        if library.wasReset { banner.show("The list of LUTs couldn't be read. Please import them again.") }
+        if library.wasReset { banner.show("The list of LUTs was damaged. Your LUTs are still here, but check their names and what they expect.") }
     }
 
     // MARK: The active look
@@ -103,15 +103,11 @@ import Observation
                 try await library.decline(candidate)
             }
         } catch { banner.show(error) }
-        guard !waiting.isEmpty else { return }
-        // An alert can't open while the one before it still closes.
-        try? await Task.sleep(for: .milliseconds(600))
         askNext()
     }
 
     private func enqueue(_ candidate: LUTCandidate) {
-        guard !waiting.contains(where: { $0.id == candidate.id }) else { return }
-        waiting.append(candidate)
+        if !waiting.contains(where: { $0.id == candidate.id }) { waiting.append(candidate) }
         askNext()
     }
 
