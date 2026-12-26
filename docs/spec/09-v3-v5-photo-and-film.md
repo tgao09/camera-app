@@ -230,6 +230,20 @@ As built:
 5. Offer 60, 100 and 120 fps ProRes only while a drive is connected and only if the format list has them. The shutter angle follows the frame rate.
 6. **Unplugged during a take:** stop, keep what was written, tell tony, and try to recover the file when the drive returns. On a drive, write 10-second fragments: Apple recommends at least that for external storage. At most the last 10 seconds are lost.
 
+As built:
+
+- The drawer has a row *Record to*. Inside the phone the codec decides between the two places, because iOS takes only ProRes into the fast space. So *Phone* switches to HEVC and *Phone, fast space* to ProRes. *SSD* takes both.
+- iOS asks for permission when *SSD* is chosen for the first time. Developers report that it doesn’t always call back, so the app also watches the status.
+- The choice stays *SSD* while the drive is away. Takes go to the phone meanwhile, and to the drive again when it is back.
+- `FormatChoice.driveModes` lists 60, 100 and 120 fps for 4K Log 2, small open gate and RAW, as far as the format list has them. They are in `LensCapabilities.driveModes` and appear in the mode sheet only while takes go to the drive. If it goes, the mode changes to the nearest one for the phone.
+- The take’s details stay on the phone, with the drive’s name, the file’s place and a bookmark in `drive`. The library lists the take and says where its file is, but doesn’t play, rename or share it. *Remove* deletes only the entry. No finished copy is made from a drive.
+- An unplugged take ends with `TakeResult.driveLost`. When a drive comes, the app looks for the file of every take without a proper end, and marks it *recovered* if it has at least one second. The same happens after a crash.
+- A file is looked for by its bookmark. Its plain path counts only on the drive with the same ID, because every drive has a `DCIM/100APPLE/IMG_0001.MOV`.
+- Closing a file on a drive may take 20 seconds. After that the take ends as failed, so that a missing answer from iOS can’t block the camera.
+- A failed take on a drive never switches a capture layout off, because the drive is the likelier cause.
+- Of a drive, 20 seconds must be free to start, and 8 to go on, but at least 4 and 2 GB.
+- *Verify on phone:* the permission question, whether the bookmark still opens the file after the drive was away, whether the first fragment on exFAT survives a pulled cable, dropped frames at 4K 120, and whether iOS ends the writer quickly when the drive is gone.
+
 **Done when:** `AppTests` cover choosing, losing and regaining a fake drive. *Phone:* only if tony owns a USB-C SSD.
 
 ## WP-53 Gate weave and anamorphic

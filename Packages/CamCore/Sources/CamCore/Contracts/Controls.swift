@@ -79,10 +79,11 @@ public struct LensCapabilities: Codable, Hashable, Sendable {
     public var supportsManualFocus: Bool
     public var videoModes: [VideoMode]
     public var photoModes: [PhotoMode]
+    public var driveModes: [VideoMode]            // above 30 frames a second, only for a drive
     public init(lens: Lens, apertureStops: [Double], apertureRange: ClosedRange<Double>,
                 isoRange: ClosedRange<Double>, shutterRange: ClosedRange<Double>,
                 maxZoomBeforeUpscale: Double, supportsManualFocus: Bool,
-                videoModes: [VideoMode], photoModes: [PhotoMode]) {
+                videoModes: [VideoMode], photoModes: [PhotoMode], driveModes: [VideoMode] = []) {
         self.lens = lens
         self.apertureStops = apertureStops
         self.apertureRange = apertureRange
@@ -92,6 +93,7 @@ public struct LensCapabilities: Codable, Hashable, Sendable {
         self.supportsManualFocus = supportsManualFocus
         self.videoModes = videoModes
         self.photoModes = photoModes
+        self.driveModes = driveModes
     }
 }
 

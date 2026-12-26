@@ -3,7 +3,9 @@ import Foundation
 
 /// A take as the library shows it, and as the finishing queue gets it.
 struct LibraryTake: Identifiable, Hashable, Sendable {
-    var movie: URL                  // the clean take, or a finished copy when the clean take was deleted
+    /// The clean take, or a finished copy when the clean take was deleted. With `drive` set there is no file here:
+    /// it is only the place it would have on the phone.
+    var movie: URL
     var isCleanTake = true
     var sidecar: URL?
     var copies: [URL] = []          // the other finished copies
@@ -12,6 +14,7 @@ struct LibraryTake: Identifiable, Hashable, Sendable {
     var date: Date
     var day: String                 // the folder's name, "2026-12-26"
     var bytes: Int64                // of everything, copies too
+    var drive: DriveFile?           // nil = the movie is on the phone
 
     var id: URL { movie }
     /// Everything that deleting the take removes.
@@ -35,6 +38,7 @@ enum TakeEnds {
     static let noFile = "error: no file"
     static let unreadable = "error: unreadable"
     static let tooShort = "error: shorter than a second"
+    static let notOnDrive = "error: not found on the drive"
 }
 
 /// The place of a new take.
@@ -64,14 +68,16 @@ actor TakeStore {
     // MARK: One take
 
     /// Picks the name and writes the details without an ending, so a crash leaves a trace, and so the name is taken.
-    func open(_ draft: TakeSidecar) throws -> TakePlace {
+    /// `drive` is the movie's place on a drive. The details stay on the phone in any case.
+    func open(_ draft: TakeSidecar, on drive: DriveFile? = nil) throws -> TakePlace {
         excludeFromBackup()
         let folder = try folders.takes(on: draft.startedAt)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let name = TakeName.next(.video, in: names, at: draft.startedAt, stop: draft.plan.stop)
         var record = draft
         record.plan.fileName = name.take(TakeKind(draft.plan.mode.source, bakesLook: draft.plan.bakesLook))
-        var place = TakePlace(record: record, movie: Self.file(record.plan.fileName, in: folder),
+        record.drive = drive
+        var place = TakePlace(record: record, movie: drive?.url ?? Self.file(record.plan.fileName, in: folder),
                               sidecar: Self.file(name.sidecar, in: folder))
         do {
             try record.jsonData().write(to: place.sidecar, options: .withoutOverwriting)
@@ -117,7 +123,8 @@ actor TakeStore {
                 problem = error.localizedDescription
                 continue
             }
-            let found = TakeFiles.sorted(names)
+            let found = TakeFiles.sorted(names), firstOfDay = takes.count
+            var hasDriveTakes = false
             for files in found {
                 let sidecar = files.sidecar.map { Self.file($0, in: folder) }
                 let record = sidecar.flatMap(read)
@@ -130,10 +137,17 @@ actor TakeStore {
             let known = Set(found.compactMap(\.sidecar))
             for name in names where name.hasSuffix(".json") && !known.contains(name) && TakeName(fileName: name)?.series == .video {
                 let sidecar = Self.file(name, in: folder)
-                if let record = read(sidecar), !record.isFinished {
+                guard let record = read(sidecar) else { continue }
+                if let take = Self.driveTake(record, sidecar: sidecar) {
+                    takes.append(take)
+                    hasDriveTakes = true
+                }
+                if record.drive != nil ? Self.isWorthATry(record) : !record.isFinished {
                     unfinished.append(UnfinishedTake(record: record, sidecar: sidecar, movie: nil))
                 }
             }
+            // By number, like `TakeFiles.sorted`: the dates are only kept to the second.
+            if hasDriveTakes { takes[firstOfDay...].sort { Self.number($0) > Self.number($1) } }
         }
         return (takes, unfinished, problem)
     }
@@ -145,6 +159,17 @@ actor TakeStore {
               let files = TakeFiles.sorted(names).first(where: { $0.movie == movie.lastPathComponent }) else { return nil }
         let sidecar = files.sidecar.map { Self.file($0, in: folder) }
         return item(files, record: sidecar.flatMap(read), sidecar: sidecar, in: folder)
+    }
+
+    private static func number(_ take: LibraryTake) -> Int { TakeName(fileName: take.movie.lastPathComponent)?.number ?? 0 }
+
+    /// A take on a drive, as its details describe it. nil = it isn't one, or it left nothing to look for.
+    nonisolated static func driveTake(_ record: TakeSidecar, sidecar: URL) -> LibraryTake? {
+        guard let drive = record.drive, isWorthATry(record) || record.result?.hasPicture == true else { return nil }
+        let folder = sidecar.deletingLastPathComponent()
+        return LibraryTake(movie: file(record.plan.fileName, in: folder), sidecar: sidecar, plan: record.plan,
+                           result: record.result, date: record.startedAt, day: folder.lastPathComponent,
+                           bytes: record.result?.bytes ?? 0, drive: drive)
     }
 
     /// Returns the new place of the movie. The details and the finished copies keep their names: the number connects them.
@@ -176,7 +201,8 @@ actor TakeStore {
     /// Also a take that had no file at an earlier launch and has one now, or whose file couldn't be opened then.
     private static func isWorthATry(_ record: TakeSidecar) -> Bool {
         guard let result = record.result else { return true }
-        return result.endReason == TakeEnds.noFile || result.endReason.hasPrefix(TakeEnds.unreadable)
+        return [TakeEnds.noFile, TakeEnds.notOnDrive, TakeResult.driveLost].contains(result.endReason)
+            || result.endReason.hasPrefix(TakeEnds.unreadable)
     }
 
     private func item(_ files: TakeFiles, record: TakeSidecar?, sidecar: URL?, in folder: URL) -> LibraryTake {

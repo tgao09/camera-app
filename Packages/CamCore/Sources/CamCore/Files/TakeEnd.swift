@@ -2,6 +2,8 @@ import Foundation
 
 extension TakeResult {
     public static let recovered = "recovered"
+    /// The drive was unplugged. When it is back, the file may still be saved.
+    public static let driveLost = "error: drive unplugged"
 
     /// False when the camera delivered nothing and there is no file.
     public var hasPicture: Bool { videoFrames > 0 }
@@ -9,6 +11,9 @@ extension TakeResult {
 
     /// What to say after the take. nil = it went as planned.
     public var note: String? {
+        if endReason == Self.driveLost {
+            return "The drive was unplugged, so the take was stopped. Plug it in again to save what it holds."
+        }
         guard hasPicture else {
             return bytes > 0 ? "The take couldn’t be read. Its file is in the library."
                 : "Nothing was recorded, because no picture arrived."

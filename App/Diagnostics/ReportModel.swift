@@ -23,6 +23,20 @@ import UIKit
         var fakeParts: [String]
     }
 
+    /// Without the drive's name, which can be a person's.
+    private struct DriveSection: Encodable, Sendable {
+        var access: String
+        var freeBytes: Int64?
+        var totalBytes: Int64?
+        var warnings: [DriveWarning]
+        init(_ state: ExternalDriveState) {
+            access = state.access.rawValue
+            freeBytes = state.drive?.freeBytes
+            totalBytes = state.drive?.totalBytes
+            warnings = state.drive?.warnings ?? []
+        }
+    }
+
     /// WP-30 sets the version of the film engine that is linked in.
     @ObservationIgnored var filmEngineVersion = "none"
 
@@ -90,6 +104,7 @@ import UIKit
             .app: AppSection(filmEngine: filmEngineVersion, fakeParts: environment.fakeParts),
             .device: DeviceInfo.current(),
             .proStorage: environment.proStorage.state,
+            .drive: DriveSection(environment.drives.state),
             .settings: environment.settings.value,
             .calibration: calibration.reportEntries,
         ]

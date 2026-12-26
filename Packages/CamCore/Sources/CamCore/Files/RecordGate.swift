@@ -9,7 +9,7 @@ public enum RecordGate: Hashable, Sendable {
     case stopNow
 
     public enum Reason: String, Codable, Sendable {
-        case unsupported, notSetUp, unreadable, busy, reservedSpaceLow, diskLow
+        case unsupported, notSetUp, unreadable, busy, reservedSpaceLow, diskLow, driveLow
         public var text: String {
             switch self {
             case .unsupported: "This phone has no Pro Video Storage."
@@ -18,12 +18,13 @@ public enum RecordGate: Hashable, Sendable {
             case .busy: "Preparing storage."
             case .reservedSpaceLow: "Pro Video Storage is almost full."
             case .diskLow: "There isn't enough free space."
+            case .driveLow: "The drive is almost full."
             }
         }
     }
 
     public enum Fix: String, Codable, Sendable {
-        case wait, refill, openSettings, recordHEVC, freeUpSpace
+        case wait, refill, openSettings, recordHEVC, freeUpSpace, recordToPhone
     }
 
     // Reserved space: a take that runs out can lose the whole file, so stop early.
@@ -31,13 +32,14 @@ public enum RecordGate: Hashable, Sendable {
     public static let reservedStartSeconds = 20.0
     public static let reservedStopBytes: Int64 = 1_000_000_000
     public static let reservedStopSeconds = 8.0
-    // Everything else: the app's folder, or a drive.
+    // Everything else: the app's folder, or a drive. At high data rates the seconds above count here too.
     public static let diskStartBytes: Int64 = 4_000_000_000
     public static let diskStopBytes: Int64 = 2_000_000_000
 
     /// `freeDiskBytes` is the free space where the file goes, and only counts for a take outside Pro Video Storage.
+    /// `isDrive` changes only what is said and offered.
     public static func check(mode: VideoMode, usesProStorage: Bool, storage: ProStorageState, freeDiskBytes: Int64,
-                             measuredBytesPerSecond: Double? = nil, isRecording: Bool) -> RecordGate {
+                             isDrive: Bool = false, measuredBytesPerSecond: Double? = nil, isRecording: Bool) -> RecordGate {
         let measured = measuredBytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         // The cap is far above any drive, and keeps an absurd reading from overflowing below.
         let rate = min(measured ?? StorageEstimate.bytesPerSecond(mode), 1e12)
@@ -51,8 +53,10 @@ public enum RecordGate: Hashable, Sendable {
         }
 
         guard usesProStorage else {
-            return decide(remaining: freeDiskBytes, start: diskStartBytes, stop: diskStopBytes,
-                          reason: .diskLow, fixes: [.freeUpSpace])
+            return decide(remaining: freeDiskBytes,
+                          start: max(diskStartBytes, Int64(reservedStartSeconds * rate)),
+                          stop: max(diskStopBytes, Int64(reservedStopSeconds * rate)),
+                          reason: isDrive ? .driveLow : .diskLow, fixes: [isDrive ? .recordToPhone : .freeUpSpace])
         }
         switch storage.status {
         case .unsupported, .notConfigured, .error:

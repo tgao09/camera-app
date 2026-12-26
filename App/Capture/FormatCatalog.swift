@@ -34,7 +34,8 @@ enum FormatCatalog {
             maxZoomBeforeUpscale: Double(format.videoZoomFactorUpscaleThreshold),
             supportsManualFocus: device.isLockingFocusWithCustomLensPositionSupported,
             videoModes: FormatChoice.videoModes(in: records).filter { !isHidden($0) },
-            photoModes: FormatChoice.photoModes(in: records))
+            photoModes: FormatChoice.photoModes(in: records),
+            driveModes: FormatChoice.driveModes(in: records).filter { !isHidden($0) })
     }
 
     private static func record(of format: AVCaptureDevice.Format, lens: Lens) -> FormatRecord {
