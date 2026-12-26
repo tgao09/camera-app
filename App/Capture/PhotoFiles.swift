@@ -17,6 +17,8 @@ final class PhotoFiles: Sendable {
     private let folders: AppFolders
     /// The highest number given out, by folder.
     private let highest = Mutex<[URL: Int]>([:])
+    /// One change of a sidecar at a time. The viewer and the finisher both write them.
+    private let changes = Mutex(())
 
     init(folders: AppFolders) { self.folders = folders }
 
@@ -60,5 +62,32 @@ final class PhotoFiles: Sendable {
             Log.error(.files, "photo sidecar not written", ["file": sidecar.fileName, "error": "\(error)"])
         }
         return sidecar
+    }
+
+    /// Changes a sidecar in one step, and returns it as it is now. Throws when it is gone, which means that the photo was
+    /// deleted, and never makes a new one. An error thrown by `change` leaves it as it was. Not on the main thread.
+    @discardableResult
+    func change(_ sidecar: URL, _ change: (inout PhotoSidecar) throws -> Void) throws -> PhotoSidecar {
+        try changes.withLock { _ in
+            let old = try PhotoSidecar(jsonData: Data(contentsOf: sidecar))
+            var new = old
+            try change(&new)
+            if new != old { try new.jsonData().write(to: sidecar, options: .atomic) }
+            return new
+        }
+    }
+
+    /// Deletes a photo with everything that was made from it. The sidecar goes last, so what couldn't be deleted stays
+    /// in the list. Not on the main thread.
+    func delete(_ sidecar: URL) throws {
+        try changes.withLock { _ in
+            guard let photo = TakeName(fileName: sidecar.lastPathComponent) else { throw CocoaError(.fileNoSuchFile) }
+            let folder = sidecar.deletingLastPathComponent()
+            for file in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+            where TakeName(fileName: file) == photo && file != sidecar.lastPathComponent {
+                try FileManager.default.removeItem(at: folder.appending(path: file, directoryHint: .notDirectory))
+            }
+            try FileManager.default.removeItem(at: sidecar)
+        }
     }
 }

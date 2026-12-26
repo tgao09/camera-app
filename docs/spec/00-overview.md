@@ -156,7 +156,7 @@ Each package owns its files, so packages in the same wave can run at the same ti
 | WP-26 | Camera Control button | 10, 20 | `App/Capture/CameraControls.swift` |
 | WP-30 | Film engine | 00, 01 | `Vendor/FilmEngine`, `film-engine.yml`, `App/Render/FilmEngine*`, App/Resources/looks.json |
 | WP-31 | Photo mode and screen | 15, 21 | `App/Photo/PhotoModel.swift`, `App/UI/Photo/` |
-| WP-32 | RAW develop and finish | 15, 22, 30 | `App/Photo/Develop*`, `Finisher*` |
+| WP-32 | RAW develop and finish | 15, 22, 30 | `App/Photo/Develop*`, `Finisher*`, `Shaders/Develop*` |
 | WP-40 | Film look live on video | 22, 30 | `App/Render/LiveLook*` |
 | WP-41 | Finishing queue | 25, 30, 40 | `App/Finish/` |
 | WP-42 | Look library, sliders, LUTs on photos | 22, 32 | `App/UI/LookEditor/`, `App/Resources/looks.json` |
@@ -199,7 +199,7 @@ WP-01 creates every file in this table with fakes and empty views. The package t
 | `App/AppEnvironment.swift`, `live()` | The real part instead of its fake, and its name removed from `fakeParts` | `camera`: WP-10. `recorderFactory`, `proStorage`: WP-11. `preview`: WP-12. `cubeLooks`: WP-22. `filmLooks`: WP-30. WP-40 then puts its pipeline in both look places |
 | `App/Record/RecorderFactory.swift`, made by WP-11 | One case per kind of recorder | WP-11, then `OwnLogRecorder`: WP-50, `BakedLookRecorder`: WP-51 |
 | `App/UI/Main/MainSlots.swift` | Your view instead of `EmptyView()` in the function with its name | `picture`: WP-12. `dial`: WP-20. `looksButton`, `looksSheet`: WP-22. `overlays`: WP-24, 43. `modes`: WP-24. `library`: WP-25. `blockedActions`: WP-25. `photoControls`, `photoThumbnail`: WP-31. `lookEditor`: WP-42 |
-| `MainSlots.drawerRows`, `MainSlots.settingsRows` | One row per feature | WP-13, 22, 23, 24, 25, 31, 41, 43, 50, 51, 52, 53 |
+| `MainSlots.drawerRows`, `MainSlots.settingsRows` | One row per feature | WP-13, 22, 23, 24, 25, 31, 32, 41, 43, 50, 51, 52, 53 |
 | `App/AppModel.swift` | Whatever your model needs from the environment or from another model, passed in at `init` | Every package with a model |
 
 Two checks catch a forgotten connection. `scripts/check-linux.sh` lists the fakes that `live()` still uses, and fails on any once WP-13 is in the app. On a real phone, the app shows a red *Test parts* label with the names in `fakeParts`, and the report file lists them.

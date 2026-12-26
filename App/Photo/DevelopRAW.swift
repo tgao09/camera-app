@@ -1,0 +1,147 @@
+import CamCore
+import CoreImage
+import Foundation
+import Metal
+
+enum DevelopError: LocalizedError, Equatable {
+    case unreadable
+    case noMemory
+    case waitsForMemory
+    case noLook
+    case metal(String)
+    case notWritten(String)
+    case keepsEndingTheApp
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: "iOS can't develop this RAW file."
+        case .noMemory: "There isn't enough memory to develop this photo."
+        case .waitsForMemory: "There isn't enough memory right now. The photo is developed when you come back to the app."
+        case .noLook: "This look can't be used for photos in this build."
+        case .metal(let reason): "The GPU can't develop the photo: \(reason)"
+        case .notWritten(let reason): "The finished photo couldn't be saved: \(reason)"
+        case .keepsEndingTheApp: "Developing this photo ended the app twice, so it stays RAW only. Pick a look to try again."
+        }
+    }
+}
+
+/// Opens a RAW file as plain linear light, with everything off that makes it look finished.
+enum DevelopRAW {
+    /// Stops added to each kind of RAW, so that both land at the same brightness. Bench check 13 measures the difference.
+    static func offsetEV(_ mode: PhotoMode) -> Double {
+        switch mode {
+        case .proRAW48, .heif48: 0
+        case .bayer12: 0
+        }
+    }
+
+    static func open(_ url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance?) throws -> CIRAWFilter {
+        guard let raw = CIRAWFilter(imageURL: url) else { throw DevelopError.unreadable }
+        // First, because it decides what the others can do. RAW 9 costs far more, and Apple knows of wrong colors with it
+        // in a working color space of one's own, which is what we use. A fixed version also keeps an update of iOS from
+        // changing how a photo looks when it is developed again.
+        let versions = raw.supportedDecoderVersions
+        if let version = [CIRAWDecoderVersion.version8DNG, .version8].first(where: versions.contains) { raw.decoderVersion = version }
+        raw.boostAmount = 0
+        raw.boostShadowAmount = 0
+        if raw.isLocalToneMapSupported { raw.localToneMapAmount = 0 }
+        if raw.isContrastSupported { raw.contrastAmount = 0 }
+        if raw.isSharpnessSupported { raw.sharpnessAmount = 0 }
+        if raw.isDetailSupported { raw.detailAmount = 0 }
+        raw.isGamutMappingEnabled = false
+        raw.extendedDynamicRangeAmount = 0
+        if raw.isHighlightRecoverySupported { raw.isHighlightRecoveryEnabled = true }
+        // ProRAW comes with its noise already reduced.
+        let isPlain = mode == .bayer12
+        if raw.isLuminanceNoiseReductionSupported { raw.luminanceNoiseReductionAmount = isPlain ? 0.1 : 0 }
+        if raw.isColorNoiseReductionSupported { raw.colorNoiseReductionAmount = isPlain ? 0.5 : 0 }
+        if let whiteBalance, case .manual = whiteBalance.request, whiteBalance.kelvin > 0 {
+            raw.neutralTemperature = Float(whiteBalance.kelvin)
+            raw.neutralTint = Float(whiteBalance.tint)
+        }
+        raw.exposure = Float(offsetEV(mode))
+        return raw
+    }
+
+    /// The photo as linear Rec.2020, with its first row at the top and not turned yet.
+    /// `scale` is 1 for full size. Returns when the GPU is done.
+    static func texture(_ raw: CIRAWFilter, scale: Double, context: CIContext,
+                        storage: MTLStorageMode = .private) throws -> any MTLTexture {
+        raw.orientation = .up
+        raw.scaleFactor = Float(min(max(scale, 0.01), 1))
+        guard let image = raw.outputImage else { throw DevelopError.unreadable }
+        return try texture(image, context: context, storage: storage)
+    }
+
+    static func texture(_ image: CIImage, context: CIContext, storage: MTLStorageMode = .private) throws -> any MTLTexture {
+        // A scaled picture may end in the middle of a pixel.
+        let extent = image.extent
+        guard !extent.isInfinite, extent.width >= 1, extent.height >= 1 else { throw DevelopError.unreadable }
+        let area = CGRect(x: extent.minX.rounded(.up), y: extent.minY.rounded(.up),
+                          width: extent.width.rounded(.down), height: extent.height.rounded(.down))
+        let shape = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float, width: Int(area.width), height: Int(area.height), mipmapped: false)
+        shape.usage = [.shaderRead, .shaderWrite, .renderTarget]
+        shape.storageMode = storage
+        guard let texture = GPU.device.makeTexture(descriptor: shape) else { throw DevelopError.noMemory }
+        let destination = CIRenderDestination(mtlTexture: texture, commandBuffer: nil)
+        destination.colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020)
+        destination.isFlipped = true        // the first row in memory is the top one
+        destination.isClamped = false
+        let task = try context.startTask(toRender: image, from: area, to: destination, at: .zero)
+        _ = try task.waitUntilCompleted()
+        return texture
+    }
+
+    /// One context per developer. It keeps nothing between photos, because each is rendered once.
+    static func makeContext() -> CIContext {
+        var options: [CIContextOption: Any] = [
+            .workingFormat: CIFormat.RGBAh,
+            .cacheIntermediates: false,
+            // Apple's advice for exporting RAW. The default of 256 MB is slow. Objective-C calls it memoryLimit.
+            .memoryTarget: 512,
+            .name: "develop",
+        ]
+        if let space = CGColorSpace(name: CGColorSpace.extendedLinearITUR_2020) { options[.workingColorSpace] = space }
+        return CIContext(mtlCommandQueue: GPU.workQueue, options: options)
+    }
+
+    /// What bench check 13 compares: a grey card in the middle of the frame, shot in both RAW modes.
+    struct Card: Codable, Sendable, Equatable {
+        var red: Double             // linear, the average of the middle tenth
+        var green: Double
+        var blue: Double
+        var brightest: Double       // anywhere. At 1.0 or below with a lamp in the picture, iOS cuts off the highlights
+        /// Stops from this card to the other.
+        func stops(to other: Card) -> Double { log2(max(other.green, 1e-6) / max(green, 1e-6)) }
+    }
+
+    /// Takes a moment: never on the main thread.
+    static func card(in url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance? = nil) throws -> Card {
+        let raw = try open(url, mode: mode, whiteBalance: whiteBalance)
+        let side = max(raw.nativeSize.width, raw.nativeSize.height)
+        guard side > 0 else { throw DevelopError.unreadable }
+        return card(in: try texture(raw, scale: min(1, 1024 / side), context: makeContext(), storage: .shared))
+    }
+
+    /// `texture` must be readable by the CPU.
+    static func card(in texture: any MTLTexture) -> Card {
+        let width = texture.width, height = texture.height
+        var pixels = [SIMD4<Float16>](repeating: .zero, count: width * height)
+        texture.getBytes(&pixels, bytesPerRow: width * MemoryLayout<SIMD4<Float16>>.stride,
+                         from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        let columns = width * 9 / 20 ..< max(width * 11 / 20, width * 9 / 20 + 1)
+        let rows = height * 9 / 20 ..< max(height * 11 / 20, height * 9 / 20 + 1)
+        var sum = SIMD3<Double>.zero, brightest = 0.0
+        for y in 0..<height {
+            for x in 0..<width {
+                let pixel = pixels[y * width + x]
+                let light = SIMD3(Double(pixel.x), Double(pixel.y), Double(pixel.z))
+                brightest = max(brightest, light.max())
+                if rows.contains(y), columns.contains(x) { sum += light }
+            }
+        }
+        sum /= Double(rows.count * columns.count)
+        return Card(red: sum.x, green: sum.y, blue: sum.z, brightest: brightest)
+    }
+}
