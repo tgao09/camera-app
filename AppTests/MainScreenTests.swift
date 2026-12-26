@@ -106,6 +106,12 @@ import UIKit
     #expect(focus.box == nil)
 }
 
+/// True once the live picture has its stand-in image, see `CameraUIView`.
+@MainActor private func showsPicture(_ view: UIView) -> Bool {
+    if view is CameraUIView { return view.subviews.contains { ($0 as? UIImageView)?.image != nil } }
+    return view.subviews.contains { showsPicture($0) }
+}
+
 /// Shows the screen in a window of its own and adds a picture of it to the test result.
 @MainActor private func screenshot(_ model: AppModel, _ name: String,
                                    orientation: UIInterfaceOrientationMask = .landscapeRight) async throws {
@@ -122,6 +128,10 @@ import UIKit
     windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
     #expect(window.bounds.width > window.bounds.height)
+    // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
+    if model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile {
+        try await eventually { showsPicture(window) }
+    }
     let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
         window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
     }
@@ -164,8 +174,20 @@ import UIKit
     try await screenshot(model, "drawer")
     model.screen.isDrawerOpen = false
 
+    model.scopes.showsHistogram = true
+    model.scopes.showsGrid = true
+    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, homeSideLeft: false)
+    try await screenshot(model, "scopes")
+    model.scopes.showsFalseColour = true
+    model.scopes.level.show(gravityX: -1, y: 0, z: 0, homeSideLeft: false)
+    try await screenshot(model, "scopes-false-color")
+
     model.screen.show(photo: true)
     try await eventually { model.screen.isPhoto }
+    try await screenshot(model, "photo-scopes")
+    model.scopes.showsHistogram = false
+    model.scopes.showsGrid = false
+    model.scopes.showsFalseColour = false
     try await screenshot(model, "photo")
     model.screen.show(photo: false)
     try await eventually { !model.screen.isPhoto }

@@ -12,6 +12,15 @@ for path in [*pathlib.Path("App").rglob("*.swift"), *pathlib.Path("Packages").rg
         code = line.split("//")[0]
         if re.search(r"\btry!|\bas!|\bfatalError\(", code):
             bad.append(f"{path}:{number}: {line.strip()}")
+# On Linux Foundation brings CGRect and its members, on Apple's systems it doesn't.
+for path in pathlib.Path("Packages").rglob("*.swift"):
+    text = path.read_text()
+    if re.search(r"\bCG(Rect|Size|Point|Float|Vector)\b", text) and "import CoreGraphics" not in text:
+        bad.append(f"{path}: uses CGRect or its kin, so it needs #if canImport(CoreGraphics) import CoreGraphics #endif")
+for path in pathlib.Path("AppTests").rglob("*.swift"):
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if len(re.findall(r"#(?:require|expect)\(", line)) > 1:
+            bad.append(f"{path}:{number}: one #require or #expect inside another doesn't compile")
 for path in pathlib.Path("App/Resources").glob("*.json"):
     json.loads(path.read_text())
 # Real parts replace the fakes as packages land. Once the test bench exists (WP-13), none may be left.

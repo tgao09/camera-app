@@ -1,4 +1,7 @@
 import CamCore
+#if canImport(CoreGraphics)
+import CoreGraphics      // on Apple's systems Foundation alone doesn't bring CGRect's members
+#endif
 import Foundation
 import Testing
 
@@ -23,7 +26,8 @@ private func layouts() -> [MainLayout] {
             ("info", layout.info), ("lens rail", layout.lensRail), ("handle", layout.handle),
             ("mode switch", layout.modeSwitch), ("photo strip", layout.photoStrip), ("record", layout.record),
             ("looks", layout.looksButton), ("thumbnail", layout.photoThumbnail), ("banner", layout.banner),
-            ("status", layout.status), ("dial", layout.dial),
+            ("status", layout.status), ("dial", layout.dial), ("legend", layout.legend),
+            ("histogram", layout.histogram),
         ]
         for (index, first) in places.enumerated() {
             #expect(layout.safe.insetBy(dx: -0.01, dy: -0.01).contains(first.1), "\(first.0) \(first.1) on \(layout.screen)")
@@ -32,7 +36,8 @@ private func layouts() -> [MainLayout] {
             }
         }
         // The reason stands beside the button and may cover the picture, but no control.
-        for control in [layout.record, layout.modeSwitch, layout.looksButton, layout.dial, layout.banner, layout.lensRail] {
+        for control in [layout.record, layout.modeSwitch, layout.looksButton, layout.dial, layout.banner, layout.lensRail,
+                        layout.legend, layout.histogram] {
             #expect(!layout.blockedReason.intersects(control))
         }
         #expect(!layout.card.intersects(layout.lensRail) && !layout.card.intersects(layout.record))
