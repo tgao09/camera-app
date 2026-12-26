@@ -3,7 +3,7 @@ import Synchronization
 
 /// The parts of the report file. docs/spec/10-tests-and-report.md shows what each one holds.
 enum ReportSection: String, CaseIterable, Sendable {
-    case app, device, proStorage, camera, formats, checks, takes, calibration, settings, log
+    case app, device, proStorage, drive, camera, formats, checks, takes, calibration, settings, log
 }
 
 /// Collects the parts of the report and writes them into one JSON file.

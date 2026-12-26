@@ -36,6 +36,7 @@ import SwiftUI
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
         DrawerRow(model: model, title: "Video mode", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
+        RecordPlaceRow(model: model)
         FramingRow(model: model)
         PhotosRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
@@ -47,5 +48,6 @@ import SwiftUI
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
         PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
+        ExternalDriveInfo(model: model)
     }
 }

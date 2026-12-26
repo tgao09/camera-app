@@ -41,6 +41,8 @@ struct BlockedActions: View {
             button("Open Settings") { model.takes.openStorageSettings() }
         case .recordHEVC:
             button("Record HEVC", label: "Record HEVC instead") { Task { await model.takes.recordHEVC() } }
+        case .recordToPhone:
+            button("Record to phone") { Task { await model.drive.chooseInsidePhone() } }
         case .freeUpSpace:
             button("Open library") { model.screen.sheet = .library }
         }

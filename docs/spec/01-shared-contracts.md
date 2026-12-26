@@ -490,6 +490,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | --- | --- | --- | --- |
 | `camera` | `Capture/CameraModel.swift` | WP-10 | The latest `CameraSnapshot`, and one method per control request |
 | `dial` | `UI/Dial/DialModel.swift` | WP-20 | Which value has the dial, and its position |
+| `drive` | `Store/ExternalDriveModel.swift` | WP-52 | The connected drive, and where takes go |
 | `takes` | `Store/TakesModel.swift` | WP-25 | Record state, seconds left, the take list |
 | `looks` | `Store/LooksModel.swift` | WP-22, then WP-42 | All looks, the active one for video and for photo |
 | `calibration` | `Diagnostics/CalibrationModel.swift` | WP-23 | One `LensCalibration` per lens, progress of a run |
@@ -597,6 +598,13 @@ WP-40 put one `LiveLookPipeline` in both look places:
 - A finished copy makes its own: `LiveLookPipeline(cube: CubeRenderer(…), film: FilmEngine.makeRenderer(.finish), quality: .finish)`. Call `update(LiveLookConditions(focalLength35: …))` with the take’s `stop`, or the vignette is that of 24 mm. It never simplifies. Its `output` needs the usages `.renderTarget` and `.shaderWrite`.
 - `renderStill` passes a photo on to the engine or to `CubeRenderer`. The `effects` of a LUT look aren’t applied to photos yet: WP-42.
 
+WP-52 added recording to a drive:
+
+- `model.drive` (`ExternalDriveModel`) knows the connected drive. `place(for:)` says where a take of a mode goes, and `modes(of:)` what can be chosen right now. Use it instead of `capabilities.videoModes` wherever a person picks a mode.
+- `LibraryTake.drive` is set for a take on a drive. Its `movie` is then no file. `FinishModel.takeFinished` never gets such a take. Leave them out wherever a movie is read.
+- `TakePlan.usesProStorage` is false on a drive, also for ProRes. `TakeSidecar.drive` tells the two apart.
+- `VideoMode.needsDrive`: ProRes above 30 frames a second.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
@@ -611,6 +619,7 @@ struct AppEnvironment: Sendable {
     var camera: any CameraControlling
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
+    var drives: any ExternalDriveProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
     var filmLooks: (any LookRendering)?   // the same LiveLookPipeline as cubeLooks, since WP-40

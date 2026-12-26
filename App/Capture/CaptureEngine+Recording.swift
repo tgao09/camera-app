@@ -7,6 +7,7 @@ struct RunningTake {
     let plan: TakePlan
     let layout: CaptureLayout
     let recorder: any TakeRecording
+    let isOnDrive: Bool
     let startedAt = ContinuousClock.now
     /// Passes the recorder's status on to the snapshot.
     var follower: Task<Void, Never>?
@@ -31,7 +32,7 @@ extension CaptureEngine {
         }
 
         let recorder = try recorderFactory(plan, layout)
-        take = RunningTake(plan: plan, layout: layout, recorder: recorder)
+        take = RunningTake(plan: plan, layout: layout, recorder: recorder, isOnDrive: !TakeRules.isInsidePhone(url))
         state.update {
             $0.recording = .arming
             $0.endedTake = nil
@@ -139,6 +140,8 @@ extension CaptureEngine {
     }
 
     private var nothingElseIsWrong: Bool {
+        // An unplugged or slow drive fails in many ways, and none of them may switch a layout off for the phone too.
+        guard take?.isOnDrive != true else { return false }
         guard session.isRunning, !session.isInterrupted, ![.critical, .shutdown].contains(state.value.thermal),
               (DeviceInfo.freeBytes() ?? .max) > 1_000_000_000 else { return false }
         guard take?.plan.usesProStorage == true else { return true }

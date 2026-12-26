@@ -237,7 +237,8 @@ actor FakeCamera: CameraControlling {
             videoModes: shapes.flatMap { shape in
                 rates.map { VideoMode(source: shape.0, width: shape.1, height: shape.2, rate: $0, codec: shape.3) }
             },
-            photoModes: PhotoMode.allCases)
+            photoModes: PhotoMode.allCases,
+            driveModes: FormatChoice.driveRates.map { FormatChoice.standardMode(.log2, rate: $0) })
     }
 
     private static func automaticReadout(for capabilities: LensCapabilities) -> CameraReadout {

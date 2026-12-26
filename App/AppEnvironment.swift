@@ -7,6 +7,7 @@ struct AppEnvironment: Sendable {
     var camera: any CameraControlling
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
+    var drives: any ExternalDriveProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
     var filmLooks: (any LookRendering)?   // the same `LiveLookPipeline` in the app, so it sees every change of look
@@ -36,6 +37,7 @@ struct AppEnvironment: Sendable {
             camera: CaptureEngine(settings: settings, storage: storage, recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
+            drives: ExternalDrives(),
             preview: PreviewRenderer(),
             cubeLooks: looks,
             filmLooks: looks,
@@ -55,10 +57,11 @@ struct AppEnvironment: Sendable {
             camera: FakeCamera(recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
+            drives: FakeExternalDrives(),
             preview: PreviewRenderer(),
             cubeLooks: looks,
             filmLooks: looks,
-            fakeParts: ["camera", "recorder", "Pro Video Storage"])
+            fakeParts: ["camera", "recorder", "Pro Video Storage", "drive"])
     }
 
     private static func liveLooks(_ folders: AppFolders) -> LiveLookPipeline {

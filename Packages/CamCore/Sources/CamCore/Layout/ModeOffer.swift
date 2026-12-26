@@ -60,18 +60,20 @@ extension VideoCodec {
 
 extension VideoMode {
     /// "5.3 GB a minute, 7 min in the reserved space", or why it can't be recorded right now.
-    /// `freeDiskBytes` nil = it couldn't be read, so there is no time for HEVC.
+    /// `freeDiskBytes` is the space where the file goes. nil = it couldn't be read, so there is no time to show.
     /// The time is the one the main screen shows, because both ask `RecordGate`.
-    public func spaceText(storage: ProStorageState, freeDiskBytes: Int64?, measuredBytesPerSecond: Double?) -> String {
+    public func spaceText(storage: ProStorageState, freeDiskBytes: Int64?, measuredBytesPerSecond: Double?,
+                          onDrive: Bool = false) -> String {
+        let usesProStorage = codec.usesProStorage && !onDrive
         let measured = measuredBytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let perMinute = (measured ?? StorageEstimate.bytesPerSecond(self)) * 60
         let size = String(format: "%.1f GB a minute", perMinute / 1e9)
-        guard codec.usesProStorage || freeDiskBytes != nil else { return size }
-        switch RecordGate.check(mode: self, usesProStorage: codec.usesProStorage, storage: storage,
-                                freeDiskBytes: freeDiskBytes ?? 0, measuredBytesPerSecond: measured, isRecording: false) {
+        guard usesProStorage || freeDiskBytes != nil else { return size }
+        switch RecordGate.check(mode: self, usesProStorage: usesProStorage, storage: storage,
+                                freeDiskBytes: freeDiskBytes ?? 0, isDrive: onDrive, measuredBytesPerSecond: measured, isRecording: false) {
         case .ready(let seconds?):
-            let place = codec.usesProStorage ? "reserved" : "free"
-            return "\(size), \(TimeLeft.duration(seconds)) in the \(place) space"
+            let place = onDrive ? "on the drive" : usesProStorage ? "in the reserved space" : "in the free space"
+            return "\(size), \(TimeLeft.duration(seconds)) \(place)"
         case .ready(nil), .stopNow:
             return size
         case .blocked(let reason, _):
