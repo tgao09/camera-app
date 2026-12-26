@@ -464,7 +464,7 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 - `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
 - `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `DialModel`: `owner`, `tap(_:)`, `toggleAuto(_:)`, `note`, and `isCoveredBySystem`, which WP-26 sets while the Camera Control overlay is on screen.
-- `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
+- `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`. WP-43 added `showsHistogram`, `showsGrid`, `histogram` (the newest `HistogramReading`, about 12 a second while it is on) and `level`. False color, histogram and grid are kept in `AppSettings`.
 
 Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for modes) or `DrawerToggle` (with `usesLiveFrames` for zebras, false color and the histogram, which dims it in the basic preview). Any other button that needs live frames gets `.needsLiveFrames(model)`.
 
@@ -520,7 +520,7 @@ struct AppEnvironment: Sendable {
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
-    @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
+    @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View { EmptyView() }   // over `layout.picture`
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }   // strip above the shutter
