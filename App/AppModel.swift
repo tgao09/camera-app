@@ -36,6 +36,7 @@ import UIKit
     let photo: PhotoModel
     let scopes: ScopesModel
     let finish: FinishModel
+    let screen: MainScreenModel
     let report: ReportModel
 
     /// Consumers that only listen for a while, such as a calibration run or the test bench.
@@ -58,6 +59,7 @@ import UIKit
         photo = PhotoModel()
         scopes = ScopesModel()
         finish = FinishModel()
+        screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
         report = ReportModel(environment: environment, calibration: calibration)
         report.filmEngineVersion = FilmEngine.version
         report.appLaunched()
@@ -88,6 +90,15 @@ import UIKit
         UIApplication.shared.isIdleTimerDisabled = running
         enqueue { camera in
             if running { await camera.start() } else { await camera.stop() }
+        }
+    }
+
+    /// For the button on the screen that says the camera stopped.
+    func restartCamera() {
+        guard wantsCamera else { return }
+        enqueue { camera in
+            await camera.stop()
+            await camera.start()
         }
     }
 

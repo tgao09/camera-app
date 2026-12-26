@@ -10,6 +10,7 @@ No camera code from this project has run on tony’s phone yet. This tab lists w
 | Can one session record ProRes and feed the live picture at full rate? | `movieFile` layout, with a simpler preview | Bench 6, 7, 10 |
 | Does Pro Video Storage accept open gate RAW from our app? | SSD, or our own Log in HEVC | Bench 9 |
 | Do RAW video frames carry their black level, white level and color matrix? | Decode one recorded RAW file per lens and store its values | Bench 9 |
+| In which order do packed RAW frames store their bits? | Nothing to do: the app knows both orders and picks one from the picture. A wrong pick looks like colored noise | Bench 9, 12 |
 | Do live frames carry their own exposure data while recording Log? | Read the device’s values, which may lag by two frames | Bench 11 |
 | Does the clip point move with iris, shutter or white balance? | Add points to the calibration and show *estimated* in between | Check B |
 | Can our own full-size Log keep 24 fps for 3 minutes? | The mode stays hidden, and RAW does the job | Bench 12 |
