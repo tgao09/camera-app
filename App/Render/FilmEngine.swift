@@ -34,11 +34,15 @@ enum FilmEngine {
 
     /// The same for the context that `.recording` uses. Works once, too.
     static func warmUpForTakes() { warmUpForTakesOnce }
-    private static let warmUpForTakesOnce: Void = DispatchQueue.global(qos: .userInitiated).async {
+    private static let takesQueue = DispatchQueue(label: "film-engine-takes", qos: .userInitiated)
+    private static let warmUpForTakesOnce: Void = takesQueue.async {
         do { try FilmEngineContext.work().warmUp(savesShaders: false) } catch {
             Log.error(.looks, "film engine not warmed up for takes", ["error": "\(error)"])
         }
     }
+
+    /// Returns once a warm-up that has begun is over. In the middle of a take, its steps would hold up the frames.
+    static func waitForWarmUpForTakes() { takesQueue.sync {} }
 
     /// Swaps each film look whose film, print or paper isn't in the engine's pack for its baked LUT, and logs it.
     static func usable(_ looks: [Look]) async -> [Look] {
@@ -63,6 +67,7 @@ enum FilmEngine {
     static func makeRenderer(_ quality: Quality) -> (any LookRendering)? { nil }
     static func warmUp() {}
     static func warmUpForTakes() {}
+    static func waitForWarmUpForTakes() {}
     static func usable(_ looks: [Look]) async -> [Look] {
         looks.compactMap { if case .film = $0.kind { bakedLUT(for: $0) } else { $0 } }
     }

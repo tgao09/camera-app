@@ -42,6 +42,7 @@ final class BakedLookFrames: TakeFrameMaking, @unchecked Sendable {
     func prepare(for plan: TakePlan) throws -> TakeFrameFormat {
         guard let look = plan.look, plan.mode.canBakeLook else { throw RecordError.noLook }
         let width = plan.fileWidth, height = plan.mode.height
+        if usesEngine, look.film != nil { FilmEngine.waitForWarmUpForTakes() }
         // `.finish` keeps the pipeline from simplifying. The engine still gets its fast tables.
         let pipeline = LiveLookPipeline(cube: CubeRenderer(files: luts), film: FilmEngine.makeRenderer(.recording), quality: .finish)
         pipeline.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue), usesEngine: usesEngine))

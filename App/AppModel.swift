@@ -100,7 +100,7 @@ import UIKit
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         if let host = environment.camera as? any CameraButtonHosting {
             cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen,
-                                             calibration: calibration, bench: bench)
+                                             takes: takes, calibration: calibration, bench: bench, banner: banner)
         }
         connectConsumers()
         followPreviewSettings()
@@ -205,8 +205,10 @@ import UIKit
     }
 
     var lookConditions: LiveLookConditions {
-        LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(camera.snapshot.stop.rawValue),
-                           usesEngine: settings.usesFilmEngineLive)
+        // The vignette of a look in the file stays that of the start, also after a crop to 48 mm.
+        let stop = takes.bakedLook == nil ? camera.snapshot.stop : takes.runningPlan?.stop ?? camera.snapshot.stop
+        return LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(stop.rawValue),
+                                  usesEngine: settings.usesFilmEngineLive)
     }
 
     /// The same for what the live look needs besides the look itself.

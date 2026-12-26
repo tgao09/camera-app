@@ -437,20 +437,24 @@ extension CaptureEngine: CameraButtonHosting {
     private let dial: DialModel
     private let looks: LooksModel
     private let screen: MainScreenModel
+    private let takes: TakesModel
     private let calibration: CalibrationModel
     private let bench: BenchRunner
+    private let banner: BannerModel
     private let looksToShow: AsyncStream<CameraButtonLooks>.Continuation
     private var lastLooks: CameraButtonLooks?
     private var lensTask: Task<Void, Never>?
 
     init(host: any CameraButtonHosting, camera: CameraModel, dial: DialModel, looks: LooksModel, screen: MainScreenModel,
-         calibration: CalibrationModel, bench: BenchRunner) {
+         takes: TakesModel, calibration: CalibrationModel, bench: BenchRunner, banner: BannerModel) {
         self.camera = camera
         self.dial = dial
         self.looks = looks
         self.screen = screen
+        self.takes = takes
         self.calibration = calibration
         self.bench = bench
+        self.banner = banner
         let (stream, continuation) = AsyncStream.makeStream(of: CameraButtonLooks.self, bufferingPolicy: .bufferingNewest(1))
         looksToShow = continuation
         Task { [weak self] in
@@ -487,6 +491,11 @@ extension CaptureEngine: CameraButtonHosting {
         case .iso(let value): camera.setISO(.manual(value))
         case .focus(let position): camera.setFocus(.manual(position))
         case .look(let id):
+            guard takes.bakedLook == nil else {
+                banner.show(TakesModel.bakedLookStays)
+                if let lastLooks { looksToShow.yield(lastLooks) }       // puts the picker back
+                return
+            }
             guard let id else { return looks.apply(nil) }
             if let look = looks.looks.first(where: { $0.id == id }) { looks.apply(look) }
         case .covers: break

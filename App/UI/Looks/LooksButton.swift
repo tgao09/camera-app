@@ -12,7 +12,7 @@ struct LooksButton: View {
         let isChanged = (baked ?? model.looks.active).map(model.looks.isChanged) ?? false
         Button {
             guard model.takes.bakedLook == nil else {
-                return model.banner.show("This take keeps the look it began with. Change it after the take.")
+                return model.banner.show(TakesModel.bakedLookStays)
             }
             model.screen.panel = model.screen.panel == nil ? .looks : nil
         } label: {

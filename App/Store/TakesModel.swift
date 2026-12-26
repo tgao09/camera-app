@@ -28,9 +28,11 @@ import UIKit
     var takes: [TakeResult] { library.compactMap(\.result) }
 
     /// The plan of the take that is being recorded, from just before its start.
-    private var runningPlan: TakePlan?
+    private(set) var runningPlan: TakePlan?
     /// Whether the look goes into the file, of this take or, when none is running, of the next one.
     var bakesLook: Bool { runningPlan?.bakesLook ?? baked.isReady }
+    /// Said when someone tries to change the look of such a take.
+    static let bakedLookStays = "This take keeps the look it began with. Change it after the take."
     /// The look that the running take gets into its file. nil = its file is clean, or there is none.
     var bakedLook: Look? { runningPlan.flatMap { $0.bakesLook ? $0.look : nil } }
 
