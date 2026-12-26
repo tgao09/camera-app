@@ -25,6 +25,7 @@ actor FakeCamera: CameraControlling {
     private let supportsExposure: @Sendable (ExposureRequest) -> Bool
     private var recorder: (any TakeRecording)?
     private var follower: Task<Void, Never>?
+    private var photoStep: (@Sendable (CapturedPhoto) async throws -> CapturedPhoto)?
 
     /// `supportsExposure` stands in for a phone that refuses some mixes of auto and manual.
     init(recorderFactory: @escaping RecorderFactory = { _, _ in FakeRecorder() },
@@ -65,17 +66,15 @@ actor FakeCamera: CameraControlling {
             $0.mode = mode
             $0.layout = chosen
             if case .photo = mode { $0.photoReadiness = .ready } else { $0.photoReadiness = .off }
-            if case .video(let video) = mode, !video.allowsCropStops, $0.stop.zoomFactor != 1 {
-                $0.stop = $0.stop.lens == .wide24 ? .mm24 : .mm100
-            }
+            if !mode.allowsCropStops { $0.stop = $0.stop.lens.baseStop }
         }
         set(exposure: state.value.exposure)
     }
 
     func select(_ stop: FocalStop) throws {
         let now = state.value
-        if case .video(let video) = now.mode, !video.allowsCropStops, stop.zoomFactor != 1 {
-            throw FakeCameraError("\(stop.rawValue) mm isn't available in open gate.")
+        if let mode = now.mode, !mode.allowsCropStops, stop.zoomFactor != 1 {
+            throw FakeCameraError("\(stop.rawValue) mm isn't available in \(mode.isPhoto ? "12 RAW" : "open gate").")
         }
         if recorder != nil, stop.lens != now.stop.lens {
             throw FakeCameraError("The lens can't change during a take.")
@@ -190,7 +189,16 @@ actor FakeCamera: CameraControlling {
     }
 
     /// A JPEG of the test picture, whatever the mode. It isn't a RAW file.
-    func capturePhoto(_ mode: PhotoMode) throws -> CapturedPhoto {
+    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto {
+        guard state.value.mode == .photo(mode) else { throw CameraError.modeChanged }
+        let photo = try testPhoto(mode)
+        return try await photoStep?(photo) ?? photo
+    }
+
+    /// Runs before a photo is handed out: to make it wait, fail or come out differently.
+    func setPhotoStep(_ step: (@Sendable (CapturedPhoto) async throws -> CapturedPhoto)?) { photoStep = step }
+
+    private func testPhoto(_ mode: PhotoMode) throws -> CapturedPhoto {
         guard let frame = source.currentFrame(), let space = CGColorSpace(name: CGColorSpace.sRGB),
               let data = CIContext().jpegRepresentation(of: CIImage(cvPixelBuffer: frame.pixelBuffer),
                                                         colorSpace: space) else {
