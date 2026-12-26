@@ -1,0 +1,8 @@
+[
+  {
+    "id": "cube.neutral709",
+    "name": "Neutral 709",
+    "kind": { "cube": { "file": "bundle:neutral709.cube", "input": "appleLog2" } },
+    "strength": 1
+  }
+]

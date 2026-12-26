@@ -8,7 +8,7 @@ struct AppEnvironment: Sendable {
     var recorderFactory: RecorderFactory
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
-    var cubeLooks: (any LookRendering)?   // nil until WP-22
+    var cubeLooks: (any LookRendering)?   // LUTs
     var filmLooks: (any LookRendering)?   // nil until WP-30
     /// Names of parts that are still fake, shown in red on a real phone. Empty in the finished app.
     var fakeParts: [String]
@@ -34,7 +34,7 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: nil,
+            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
             filmLooks: nil,
             fakeParts: ["camera"])
     }
@@ -52,7 +52,7 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: nil,
+            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
             filmLooks: nil,
             fakeParts: ["camera", "recorder", "Pro Video Storage"])
     }

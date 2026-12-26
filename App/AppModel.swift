@@ -53,7 +53,8 @@ import UIKit
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel(camera: camera)
         takes = TakesModel()
-        looks = LooksModel()
+        looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
+                           settings: settings, camera: camera, banner: banner, showsFilm: environment.filmLooks != nil)
         let calibration = CalibrationModel()
         self.calibration = calibration
         photo = PhotoModel()
@@ -76,6 +77,7 @@ import UIKit
         case .active:
             report.appBecameActive()
             setCamera(running: true)
+            Task { await looks.findDroppedFiles() }
         case .background:
             setCamera(running: false)
             report.appWentToBackground()
