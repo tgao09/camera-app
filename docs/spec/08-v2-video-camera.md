@@ -159,9 +159,9 @@ As built:
 **Needs** WP-10, WP-20. **Owns** `App/Capture/CameraControls.swift`.
 
 1. If `session.supportsControls`, add up to `maxControlsCount` controls in this order: an index picker for lens, then one each for iris, shutter, ISO and focus, then looks. Use `AVCaptureIndexPicker` with the labels of `DialScale`, and `AVCaptureSlider` for focus, 0 to 1.
-2. Actions arrive on the camera queue through `setActionQueue`, and go through the same `CameraModel` calls as the dial. Changes from the dial set the control’s value back.
+2. Actions arrive on the camera queue through `setActionQueue`, and go through the same `CameraModel` calls as the dial. Changes from the dial set the control’s value back. The button has no entry for auto: on auto it stands where the camera is, turning it makes the value manual, and a double tap on the pill gives it back.
 3. Rebuild the controls on lens or mode change inside the same configuration block. Disable what can’t move, with `isEnabled = false`.
-4. Set the controls delegate. While the system overlay is showing, hide our own dial.
+4. Set the controls delegate. While the system overlay is showing, hide our own dial. The sign for that is the fullscreen appearance (`sessionControlsWillEnterFullscreenAppearance` and `…WillExit…`), as Apple's header advises. *Active* may only mean that the button can be used.
 5. A full press starts or stops a take through `onCameraCaptureEvent`, which WP-21 already handles.
 
 **Done when:** Mac build green. *Phone:* swipe on the button moves the ISO and the pill follows.
