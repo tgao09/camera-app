@@ -1,4 +1,7 @@
 import CamCore
+#if canImport(CoreGraphics)
+import CoreGraphics      // on Apple's systems Foundation alone doesn't bring CGRect's members
+#endif
 import Foundation
 import Testing
 
