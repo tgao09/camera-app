@@ -11,9 +11,9 @@ import SwiftUI
     /// Bottom centre, up to 140 points high, aligned to the bottom.
     @ViewBuilder static func dial(_ model: AppModel) -> some View { DialPanel(dial: model.dial) }
     /// 104 x 44 under the record button.
-    @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func looksButton(_ model: AppModel) -> some View { LooksButton(model: model) }
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.
-    @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { LooksPanel(model: model) }
     @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
     /// Drawn over the picture. `picture` is in points of the whole screen. Gets no touches.
     @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
@@ -27,7 +27,9 @@ import SwiftUI
     /// What to do about `takes.blockedReason`, under its text beside the record button. 220 points wide.
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }
     /// `DrawerRow` and `DrawerToggle`.
-    @ViewBuilder static func drawerRows(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
+        DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
+    }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
 }

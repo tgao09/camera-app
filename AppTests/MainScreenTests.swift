@@ -107,7 +107,7 @@ import UIKit
 }
 
 /// Shows the screen in a window of its own and adds a picture of it to the test result.
-@MainActor private func screenshot(_ model: AppModel, _ name: String,
+@MainActor func screenshot(_ model: AppModel, _ name: String,
                                    orientation: UIInterfaceOrientationMask = .landscapeRight) async throws {
     func scene() -> UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
     try await eventually { scene() != nil }
