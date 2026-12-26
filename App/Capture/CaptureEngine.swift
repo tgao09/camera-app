@@ -258,7 +258,7 @@ actor CaptureEngine: CameraControlling {
             return
         }
         do {
-            if try !switchPhotoMode(to: mode, stop: stop, layout: layout) {
+            if try await !switchPhotoMode(to: mode, stop: stop, layout: layout) {
                 try await bringUp(mode, stop: stop, layout: layout)
             }
             state.update { $0.phase = .running }

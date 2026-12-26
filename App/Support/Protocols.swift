@@ -176,11 +176,12 @@ struct LookBusy: Error {}
 protocol LookRendering: AnyObject, Sendable {
     /// Call it again when the size, the look or the frames' color tags change. May take a while: never on the main thread.
     func prepareLive(width: Int, height: Int, look: Look, colour: FrameColour) throws
-    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3.
+    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3, with the usage `.renderTarget`:
+    /// the film engine draws into it.
     /// Throws `LookBusy` while a prepare is running, and the caller then keeps the last picture.
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws
     /// Renders the rows `rows` of the whole photo `input` (.rgba16Float, linear Rec.2020). `output` is .rgba16Float,
-    /// linear Display P3, as wide as the photo and exactly `rows.count` high. Returns when the GPU is done.
+    /// linear Display P3, as wide as the photo, exactly `rows.count` high, and with the usage `.renderTarget`. Returns when the GPU is done.
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws
 }

@@ -64,7 +64,9 @@ extension CaptureEngine {
     /// And a dial that was moved just before the shutter should count.
     private func waitForOutputAndExposure() async throws {
         let start = ContinuousClock.now
-        let exposurePatience = Duration.seconds(0.5 + (wantedExposure.shutterSeconds.manualValue ?? 0))
+        // The frame that is still exposing with the old shutter has to end first.
+        let shutter = max(state.value.readout?.shutterSeconds ?? 0, wantedExposure.shutterSeconds.manualValue ?? 0)
+        let exposurePatience = Duration.seconds(0.5 + 2 * shutter)
         while true {
             let isOutputReady = photoOutput?.captureReadiness == .ready
             let waited = start.duration(to: .now)
@@ -87,7 +89,8 @@ extension CaptureEngine {
     func finishPhotos(within patience: Duration) async {
         let deadline = ContinuousClock.now + patience
         while !shots.isEmpty, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(20)) } catch { break }
+            // Detached, so that a cancelled caller waits too instead of losing the photos.
+            await Task.detached { try? await Task.sleep(for: .milliseconds(20)) }.value
         }
         for shot in shots.values { shot.giveUp(CameraError.photoLost) }
         shots = [:]
@@ -137,7 +140,9 @@ extension CaptureEngine {
     }
 
     /// From one photo mode to another on the same lens. False when that needs a new setup.
-    func switchPhotoMode(to mode: CaptureMode, stop: FocalStop, layout: CaptureLayout?) throws -> Bool {
+    func switchPhotoMode(to mode: CaptureMode, stop: FocalStop, layout: CaptureLayout?) async throws -> Bool {
+        // Plain RAW must not see a zoom while it is being taken, and the other modes allow one.
+        if state.value.mode == .photo(.bayer12) { await finishPhotos(within: .seconds(10)) }
         let now = state.value
         guard case .photo(let photo) = mode, case .photo = now.mode, layout == nil || layout == .photo, now.layout == .photo,
               isConfigured, session.isRunning, acceptsControls, stop.lens == now.stop.lens, let device,
@@ -171,13 +176,16 @@ extension CaptureEngine {
             settings = AVCapturePhotoSettings(rawPixelFormatType: type)
             // A small picture inside the DNG, so that a thumbnail needs no developing. Windows shows it too.
             if let codec = settings.availableRawEmbeddedThumbnailPhotoCodecTypes.first {
-                settings.rawEmbeddedThumbnailPhotoFormat = [AVVideoCodecKey: codec, AVVideoWidthKey: 1024, AVVideoHeightKey: 768]
+                // The photo is worth more than its thumbnail, so a refusal is only logged.
+                _ = try? ObjC.catching("rawEmbeddedThumbnailPhotoFormat") {
+                    settings.rawEmbeddedThumbnailPhotoFormat = [AVVideoCodecKey: codec, AVVideoWidthKey: 1024, AVVideoHeightKey: 768]
+                }
             }
         case .heif48:
             guard photoOutput.availablePhotoCodecTypes.contains(.hevc) else { return nil }
             settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
         }
-        settings.maxPhotoDimensions = sizes[index]
+        guard (try? ObjC.catching("settings.maxPhotoDimensions") { settings.maxPhotoDimensions = sizes[index] }) != nil else { return nil }
         // Plain RAW allows nothing else, and only `.speed` keeps an exposure set by hand for sure.
         settings.photoQualityPrioritization = mode == .bayer12 ? .speed : .balanced
         return settings
@@ -196,7 +204,7 @@ extension CaptureEngine {
         publishPhotoReadiness()
     }
 
-    private func publishPhotoReadiness() {
+    func publishPhotoReadiness() {
         let new = photoOutput.map { PhotoReadiness($0.captureReadiness) } ?? .off
         guard new != state.value.photoReadiness else { return }
         state.update { $0.photoReadiness = new }

@@ -378,6 +378,7 @@ extension CaptureEngine {
             try await Task.sleep(for: .milliseconds(20))
         }
         applyWantedControls()
+        publishPhotoReadiness()         // in case iOS didn't announce the change
     }
 
     /// The movie file layout delivers no frames, so its connection has to do as proof.

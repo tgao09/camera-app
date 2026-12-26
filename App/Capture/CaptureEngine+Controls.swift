@@ -148,7 +148,7 @@ extension CaptureEngine {
             exposureLanded(ticket, at: nil)
         } else {
             // A handler that never comes must not block the dial for good.
-            let patience = 1 + (request.shutterSeconds.manualValue ?? 0)
+            let patience = 1 + max(readout.shutterSeconds, request.shutterSeconds.manualValue ?? 0)
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(patience))
                 await self?.exposureLanded(ticket, at: nil)

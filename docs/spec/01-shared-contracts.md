@@ -459,12 +459,13 @@ struct LookBusy: Error {}
 protocol LookRendering: AnyObject, Sendable {
     /// Call it again when the size, the look or the frames' color tags change. May take a while: never on the main thread.
     func prepareLive(width: Int, height: Int, look: Look, colour: FrameColour) throws
-    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3.
+    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3, with the usage `.renderTarget`:
+    /// the film engine draws into it.
     /// Throws `LookBusy` while a prepare is running, and the caller then keeps the last picture.
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws
     /// Renders the rows `rows` of the whole photo `input` (.rgba16Float, linear Rec.2020). `output` is .rgba16Float,
-    /// linear Display P3, as wide as the photo and exactly `rows.count` high. Returns when the GPU is done.
+    /// linear Display P3, as wide as the photo and exactly `rows.count` high, and with the usage `.renderTarget`. Returns when the GPU is done.
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws
 }
 ```
@@ -538,10 +539,10 @@ WP-11 added the real recorders. What their callers rely on:
 WP-15 added photo mode. What its callers rely on:
 
 - `capturePhoto(mode)` needs the camera in `.photo(mode)` already, or throws `modeChanged`. It returns when the file is ready. The next call may start before that, as soon as `model.camera.isCaptureReady` is true. `snapshot.photoReadiness` tells a short pause from a busy camera, and the shutter button already follows both.
-- It waits up to 2 seconds for the output, and briefly for an exposure change that is still on its way. Every call ends with a photo or an error, after 30 seconds at the latest.
+- It waits up to 2 seconds for the output, and briefly for an exposure change that is still on its way. Every call ends with a photo or an error, at the latest 30 seconds after the shutter fired.
 - Changing the mode, the lens or leaving the app first waits up to 10 seconds for photos in progress. Between two photo modes on one lens nothing is set up again, so the picture doesn’t flash.
 - A photo mode that the lens turns out not to offer throws `photoNotOffered` with the nearest one, and disappears from `capabilities.photoModes` until the next launch.
-- `PhotoFiles` in `App/Capture/PhotoFiles.swift` names and writes photos. Use one instance for the whole app. Call `reserve(_:)` when the shutter is pressed and `save(_:at:look:wantsFinished:)` when the photo arrives, off the main thread.
+- `PhotoFiles` in `App/Capture/PhotoFiles.swift` names and writes photos. Use one instance for the whole app. Call `reserve(_:)` when the shutter is pressed and `save(_:at:look:wantsFinished:)` when the photo arrives, off the main thread. Hold a `BackgroundTime` from before `capturePhoto` until `save` has returned, or iOS may suspend the app in the middle of writing.
 - `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
 - RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
 
@@ -561,7 +562,7 @@ struct AppEnvironment: Sendable {
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
-    var filmLooks: (any LookRendering)?   // nil until WP-30
+    var filmLooks: (any LookRendering)?   // nil in a build without the film engine
     var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment

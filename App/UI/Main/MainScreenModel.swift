@@ -66,7 +66,7 @@ import Observation
         guard camera.snapshot.phase == .running else { return .blocked("The camera isn't running.") }
         if let reason = isPhoto ? photo.blockedReason : takes.blockedReason { return .blocked(reason) }
         // The short pauses between two shots would only make the button flicker.
-        if isPhoto, camera.snapshot.photoReadiness == .busy { return .busy }
+        if isPhoto, ![.ready, .pausing].contains(camera.snapshot.photoReadiness) { return .busy }
         return .ready
     }
 

@@ -34,7 +34,7 @@ final class PhotoFiles: Sendable {
     }
 
     /// Writes the photo, then its sidecar. Not on the main thread: ProRAW files have up to 100 MB.
-    /// The photo is whole or not there at all, and never replaces another file.
+    /// The photo is whole or not there at all, and never replaces another file. A missing sidecar is logged.
     @discardableResult
     func save(_ photo: CapturedPhoto, at place: PhotoPlace, look: Look?, wantsFinished: Bool) throws -> PhotoSidecar {
         let url = place.photo(photo.mode)
@@ -53,7 +53,12 @@ final class PhotoFiles: Sendable {
             wasExposureChanged: photo.wasExposureChanged, whiteBalance: photo.whiteBalance, look: look,
             wantsFinished: wantsFinished, appBuild: "\(AppInfo.version) (\(AppInfo.build))", phoneModel: DeviceInfo.model,
             iosVersion: "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)")
-        try sidecar.jsonData().write(to: place.sidecar, options: .atomic)
+        do {
+            try sidecar.jsonData().write(to: place.sidecar, options: .atomic)
+        } catch {
+            // The photo itself is safe, so this isn't a failed save.
+            Log.error(.files, "photo sidecar not written", ["file": sidecar.fileName, "error": "\(error)"])
+        }
         return sidecar
     }
 }
