@@ -21,6 +21,9 @@ public struct NewestOnly<Value> {
         return lastTicket
     }
 
+    /// Nothing is on its way and nothing waits.
+    public var isIdle: Bool { inFlight == nil }
+
     /// False for a ticket that has landed already, or that was given out before a reset.
     public func isInFlight(_ ticket: Int) -> Bool { inFlight == ticket }
 

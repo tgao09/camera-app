@@ -205,3 +205,37 @@ private func seconds(_ gate: RecordGate) -> Double? {
     for rate in [0, -5, Double.nan, .infinity] { #expect(gate(measured: rate) == normal) }
     #expect(gate(measured: 1e300) == .blocked(reason: .reservedSpaceLow, fixes: [.openSettings, .recordHEVC]))
 }
+
+// MARK: Photo sidecar
+
+private func photoSidecar(_ mode: PhotoMode = .proRAW48, wantsFinished: Bool = true) -> PhotoSidecar {
+    let frame = FrameInfo(ptsSeconds: 12.5, lens: .wide24, iso: 1600, shutterSeconds: 1.0 / 30, aperture: 1.48, infoIsFromFrame: true)
+    return PhotoSidecar(fileName: "P0001_1530_24mm.dng", mode: mode, stop: .mm24, takenAt: halfPastThree, width: 8064, height: 6048,
+                        requested: ExposureRequest(shutterSeconds: .manual(1.0 / 60), iso: .manual(200)), frame: frame,
+                        wasExposureChanged: true, whiteBalance: .init(request: .manual(kelvin: 5600, tint: 3), kelvin: 5600, tint: 3),
+                        look: Look(id: "film.portrait400.print83", name: "Portrait 400",
+                                   kind: .film(FilmSettings(stockID: "portra400", printID: "vision2383"))),
+                        seed: 7, wantsFinished: wantsFinished, appBuild: "0.1.0 (12)", phoneModel: "iPhone19,2", iosVersion: "27.3.0")
+}
+
+@Test func photoSidecarKeepsBothExposures() throws {
+    let record = photoSidecar()
+    let back = try PhotoSidecar(jsonData: record.jsonData())
+    #expect(back == record)
+    #expect(back.requested.iso == .manual(200) && back.frame.iso == 1600 && back.seed == 7)
+
+    var newer = record
+    newer.version = 2
+    let data = try newer.jsonData()
+    #expect(throws: SidecarError.newerVersion(2)) { try PhotoSidecar(jsonData: data) }
+}
+
+@Test func aPhotoWaitsUntilItIsFinishedAtFullSize() {
+    var record = photoSidecar()
+    #expect(record.needsFinishing)
+    record.finished = .init(fileName: "a.heic", look: record.look, madeAt: halfPastThree, seconds: 2, isHalfSize: true)
+    #expect(record.needsFinishing)
+    record.finished?.isHalfSize = false
+    #expect(!record.needsFinishing)
+    #expect(!photoSidecar(.heif48, wantsFinished: false).needsFinishing)
+}

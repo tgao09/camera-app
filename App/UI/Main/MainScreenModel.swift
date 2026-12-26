@@ -65,6 +65,8 @@ import Observation
         if let reason = CameraNotice(camera.snapshot)?.recordReason { return .blocked(reason) }
         guard camera.snapshot.phase == .running else { return .blocked("The camera isn't running.") }
         if let reason = isPhoto ? photo.blockedReason : takes.blockedReason { return .blocked(reason) }
+        // The short pauses between two shots would only make the button flicker.
+        if isPhoto, ![.ready, .pausing].contains(camera.snapshot.photoReadiness) { return .busy }
         return .ready
     }
 
@@ -86,6 +88,7 @@ import Observation
                 isStopping = false
             }
         case .ready where isPhoto:
+            guard camera.isCaptureReady else { return }
             Task { await photo.capture() }
         case .ready:
             // Two quick presses must not ask for two takes before the first one shows up in `status`.

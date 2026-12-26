@@ -12,6 +12,9 @@ struct SessionPreview: CameraPreviewSource, @unchecked Sendable {
         if layer.session != nil { layer.session = nil }
         layer.session = session
         layer.videoGravity = .resizeAspect
+        if let connection = layer.connection, connection.isVideoStabilizationSupported {
+            connection.preferredVideoStabilizationMode = .off
+        }
     }
 
     @MainActor func detach(from layer: AVCaptureVideoPreviewLayer) {

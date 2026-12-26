@@ -6,6 +6,8 @@ import Foundation
 extension CaptureEngine {
     /// Tries the layouts of a mode until frames arrive. With `layout` set, only that one is tried and nothing is remembered.
     func bringUp(_ mode: CaptureMode, stop: FocalStop, layout named: CaptureLayout?) async throws {
+        // Taking the outputs away would lose the photos that are still being made.
+        await finishPhotos(within: .seconds(10))
         let candidates = named.map { [$0] } ?? LayoutChoice.candidates(for: mode, failed: failedLayouts(of: mode))
         guard !candidates.isEmpty else { throw CameraError.hidden }
         var last: (any Error)?
@@ -62,10 +64,12 @@ extension CaptureEngine {
     }
 
     func capabilities(of lens: Lens, camera: AVCaptureDevice, format: AVCaptureDevice.Format) -> LensCapabilities {
-        FormatCatalog.capabilities(of: lens, device: camera, format: format,
-                                   records: formatRecords(of: lens, camera: camera)) {
+        var result = FormatCatalog.capabilities(of: lens, device: camera, format: format,
+                                                records: formatRecords(of: lens, camera: camera)) {
             LayoutChoice.isHidden(.video($0), failed: failedLayouts(of: .video($0)))
         }
+        if let missing = missingPhotoModes[lens] { result.photoModes.removeAll(where: missing.contains) }
+        return result
     }
 
     func refreshCapabilities() {
@@ -79,7 +83,6 @@ extension CaptureEngine {
     /// No `await` in here: nothing may look at a session that is half set up.
     private func configure(_ mode: CaptureMode, stop: FocalStop, layout: CaptureLayout) throws {
         // Ask everything that can be asked before touching a session that works.
-        if layout == .photo { throw CameraError.notBuilt("Photo mode") }     // WP-15
         guard let camera = FormatCatalog.device(for: stop.lens) else { throw CameraError.noLens(stop.lens) }
         guard let index = FormatChoice.index(for: mode, in: formatRecords(of: stop.lens, camera: camera)),
               camera.formats.indices.contains(index) else { throw CameraError.noFormat }
@@ -96,16 +99,20 @@ extension CaptureEngine {
         try inConfiguration {
             try connect(camera, layout: layout, mode: mode)
             try setUp(camera, format: format, mode: mode, stop: stop)
+            try setUpPhotoOutput(for: format)
             // The lists may be incomplete until the commit, so a miss here isn't final.
             _ = try choosePixelFormats(layout: layout, format: format)
             settleConnections()
+            configureButton(for: camera, format: format, mode: mode, stop: stop, layout: layout)
         }
         try inConfiguration {
             guard try choosePixelFormats(layout: layout, format: format) else {
                 throw CameraError.layout("the output doesn't offer the format's own pixels")
             }
             if let video = mode.video { try chooseMovieCodec(for: video) }
+            try setUpPhotoOutput(for: format)       // ProRAW may only be offered now
         }
+        if case .photo(let photo) = mode { try checkPhotoModes(wanted: photo, lens: stop.lens, format: format) }
         // Adding an input can reset them.
         try locked(camera) { try setFrameDurations(mode.rate, on: camera) }
         try checkCodec(for: mode, layout: layout, camera: camera)
@@ -137,7 +144,7 @@ extension CaptureEngine {
     }
 
     /// Changes the session in one step. Every begin needs its commit, also after an error, or `startRunning` raises.
-    private func inConfiguration(_ body: () throws -> Void) throws {
+    func inConfiguration(_ body: () throws -> Void) throws {
         session.beginConfiguration()
         do {
             try body()
@@ -188,8 +195,13 @@ extension CaptureEngine {
             try add(output)
             movieOutput = output
         case .photo:
-            throw CameraError.notBuilt("Photo mode")        // WP-15
+            let output = AVCapturePhotoOutput()
+            try add(output)
+            photoOutput = output
+            // Marked as recorded, because its frames are the proof that the camera runs.
+            previewOutput = try addVideoOutput(kind: .photoPreview, isRecorded: true, isPreviewSized: true)
         }
+        observePhotoOutput()
         if layout != .movieFile {
             // A preview layer may still be attached: the screen lets go of it only when it hears of the new layout.
             for connection in session.connections where connection.videoPreviewLayer != nil { session.removeConnection(connection) }
@@ -299,7 +311,9 @@ extension CaptureEngine {
             isComplete = try setPixelFormat([own], on: videoOutput)
         }
         if let previewOutput {
-            isComplete = try setPixelFormat([
+            // Photo mode shows Apple's 8-bit picture.
+            let eightBit = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+            isComplete = try setPixelFormat((layout == .photo ? eightBit : []) + [
                 kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange,
                 kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                 kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
@@ -365,6 +379,7 @@ extension CaptureEngine {
             try await Task.sleep(for: .milliseconds(20))
         }
         applyWantedControls()
+        publishPhotoReadiness()         // in case iOS didn't announce the change
     }
 
     /// The movie file layout delivers no frames, so its connection has to do as proof.

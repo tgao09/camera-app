@@ -1,0 +1,64 @@
+import CamCore
+import SwiftUI
+import Testing
+@testable import ProCam
+
+@MainActor private func runningModel(_ folders: AppFolders = .temporary()) async throws -> AppModel {
+    let model = AppModel(environment: .fake(folders: folders))
+    model.sceneChanged(to: .active)
+    try await eventually { model.camera.snapshot.phase == .running }
+    return model
+}
+
+@MainActor @Test func theModeSheetAppliesWhatWasPicked() async throws {
+    let model = try await runningModel()
+    defer { model.sceneChanged(to: .background) }
+    let raw = FormatChoice.standardMode(.rawOpenGate)
+    model.screen.sheet = .modes
+    model.choose(raw)
+    #expect(model.screen.sheet == nil)
+    try await eventually { model.camera.snapshot.mode == .video(raw) }
+
+    // Not during a take, however the sheet got there.
+    model.takes.status = .recording(seconds: 1, dropped: 0)
+    model.choose(FormatChoice.standardMode(.log2))
+    #expect(model.banner.message?.text == "The mode can't change during a take.")
+    #expect(model.camera.snapshot.mode == .video(raw))
+}
+
+@MainActor @Test func theGuidesSurviveARelaunch() async throws {
+    let folders = AppFolders.temporary()
+    let first = AppModel(environment: .fake(folders: folders))
+    #expect(first.settings.framingGuides.isEmpty)
+    first.settings.framingGuides.toggle(.r239)
+    first.settings.framingGuides.toggle(.r4x5)
+    await first.environment.settings.flush()
+    let second = AppModel(environment: .fake(folders: folders))
+    #expect(second.settings.framingGuides == [.r239, .r4x5])
+    #expect(second.settings.framingGuides.main == .r239)
+}
+
+/// Called by `screenshotsOfTheMainScreen`, so that only one window is on screen at a time.
+@MainActor func takeScreenshotsOfTheGuides() async throws {
+    let model = try await runningModel()
+    defer { model.sceneChanged(to: .background) }
+    for shape in ["16x9", "4x3"] {
+        if shape == "4x3" {
+            model.choose(FormatChoice.standardMode(.log2OpenGate))
+            try await eventually { model.camera.snapshot.mode?.video?.source == .log2OpenGate }
+            // The fake camera always sends 16:9. Squeezed by a quarter, the picture gets the shape of open gate.
+            model.scopes.desqueeze = 0.75
+        }
+        for guide in FramingGuide.choices {
+            model.settings.framingGuides = [guide]
+            try await screenshot(model, "guide-\(guide.rawValue)-on-\(shape)")
+        }
+        model.settings.framingGuides = [.r239, .r9x16]
+        try await screenshot(model, "guides-two-on-\(shape)")
+    }
+    model.screen.isDrawerOpen = true
+    try await screenshot(model, "guides-drawer")
+    model.screen.isDrawerOpen = false
+    model.screen.sheet = .modes
+    try await screenshot(model, "modes")
+}

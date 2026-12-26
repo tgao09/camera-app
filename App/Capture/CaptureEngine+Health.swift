@@ -69,6 +69,8 @@ extension CaptureEngine {
         // An error from a layout that has been replaced since is old news. After a reset nothing can be trusted.
         guard wasReset || (state.value.phase == .running && !session.isRunning) else { return }
         await endTake(reason: "error: \(text)")
+        // After a reset nobody answers any more.
+        await finishPhotos(within: wasReset ? .zero : .seconds(2))
         isConfigured = false
         guard wantsRunning else { return }
         restarts = restarts.filter { $0.duration(to: .now) < .seconds(60) }
