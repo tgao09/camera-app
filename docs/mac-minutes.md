@@ -17,3 +17,6 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 26 Dec | App build 6 | both | 2 | 18 | Install file green with WP-11. Tests didn't compile: one #require inside another |
 | 26 Dec | App build 7 | tests | 4 | 22 | Red: 77 of 78. The Simulator's encoder fell behind for one frame of a recorder test |
 | 26 Dec | App build 8 | both | 5 | 27 | Install file green with the film engine in it. 92 of 93 tests passed, all of the engine's too. Red: the same recorder test as in build 7 |
+| 26 Dec | App build 9 | both | 5 | 32 | Install file green with WP-10 and WP-22, both compiled at the first try. 106 of 107 tests passed. Red: a crash when a texture cache was freed while the GPU still used its textures |
+| 26 Dec | App build 10 | both | 4 | 36 | Install file green with everything merged so far. No test ran: the app ended at launch, because the Simulator's Metal can't save the film engine's shaders |
+| 26 Dec | App build 11 | both | 5 | 41 | Install file green, with the film engine starting in 5.3 s in the Simulator. 118 of 119 tests passed. Red: a dial test looked at the new lens a moment too early, fixed after this run |
