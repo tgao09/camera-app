@@ -13,7 +13,8 @@ struct LookEditor: View {
             if let look = model.looks.active {
                 LookEditorHeader(model: model, look: look)
                 chips(look)
-                LookSliderBar(looks: model.looks, slider: slider(of: look))
+                // A new bar for each slider, so a finger that is still down can't carry its value over to the next one.
+                LookSliderBar(looks: model.looks, slider: slider(of: look)).id("\(look.id)/\(slider(of: look))")
             } else {
                 // The Camera Control can switch the look off meanwhile.
                 LooksPanel(model: model)
@@ -23,6 +24,10 @@ struct LookEditor: View {
         .padding(.horizontal, model.looks.active == nil ? 0 : 8)
         .background(.black.opacity(model.looks.active == nil ? 0 : 0.5), in: .rect(cornerRadius: 16))
         .modifier(LookPrompts(looks: model.looks))
+        // The strip works as usual from here, and a waiting question about a LUT can come.
+        .onChange(of: model.looks.active == nil) { _, isNone in
+            if isNone, model.screen.panel == .lookEditor { model.screen.panel = .looks }
+        }
         .onDisappear {
             model.looks.endMove()
             model.looks.prompt = nil

@@ -56,7 +56,7 @@ struct LUTImport: ViewModifier {
     /// The question, unless a take runs or something else is open. Then it waits, and comes back afterwards.
     private var askable: LUTCandidate? {
         let isBusy = model.screen.isTakeRunning || model.screen.sheet != nil || model.looks.isPickingFiles
-            || model.screen.panel == .lookEditor || model.report.offersReport
+            || model.looks.prompt != nil || model.report.offersReport
         return isBusy ? nil : model.looks.question
     }
 

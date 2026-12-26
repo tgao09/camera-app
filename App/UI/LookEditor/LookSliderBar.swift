@@ -38,10 +38,12 @@ struct LookSliderBar: View {
             start = nil
             looks.endMove()
         }
+        .onDisappear { looks.endMove() }
         .sensoryFeedback(.selection, trigger: value == usual) { _, isUsual in isUsual && start != nil }
         .accessibilityElement()
         .accessibilityLabel(slider.title)
         .accessibilityValue(slider.text(value))
+        .accessibilityAction(named: "Reset") { looks.reset(slider) }
         .accessibilityAdjustableAction { direction in
             let step = slider.isInStops ? 0.2 : 0.1
             switch direction {

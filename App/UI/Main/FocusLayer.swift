@@ -37,6 +37,7 @@ struct FocusLayer: View {
     /// While the looks are open, a hold compares with the normal view instead of locking the focus.
     private var comparesLooks: Bool {
         model.screen.panel != nil && model.looks.active != nil && model.photo.looksOffReason == nil
+            && model.camera.snapshot.layout != .movieFile      // the basic preview shows no look
     }
 
     private func hold(at point: CGPoint, isDown: Bool) {

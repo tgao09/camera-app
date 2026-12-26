@@ -86,7 +86,7 @@ import Observation
             FilmEngine.warmUp()
         }
         if library.wasReset { banner.show("The list of LUTs was damaged. Your LUTs are still here, but check their names and what they expect.") }
-        if store.unreadable > 0 { banner.show("\(store.unreadable == 1 ? "A saved look" : "\(store.unreadable) saved looks") can't be read.") }
+        if let problem = store.problem { banner.show(problem) }
     }
 
     private func engineAnswered(missing: Set<FilmParts>) {
@@ -272,29 +272,32 @@ import Observation
     func saveAsNew(_ old: Look, name: String) async {
         endMove()
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var new = original(old.id)?.moved(to: changes[old.id] ?? [:]) else { return }
+        guard var new = original(old.id).map(withChanges) else { return }
         new.name = name.isEmpty ? suggestedName(for: old) : name
-        new.id = SavedLookName.id(for: new.name, taken: saved.map(\.id))
         do {
-            // In the list first, so that a second one can't get the same ID.
+            new = try await store.create(new)
             saved = Self.sorted(saved + [new])
-            try await store.save(new)
             changes[old.id] = nil
             refresh()
             saveChanges()
             if active?.id == old.id, let shown = looks.first(where: { $0.id == new.id }) { apply(shown) }
-        } catch {
-            saved.removeAll { $0.id == new.id }
-            refresh()
-            banner.show(error)
-        }
+        } catch { banner.show(error) }
     }
 
     /// Writes the moved sliders into a saved look.
     func saveChanges(of look: Look) async {
         endMove()
         guard let old = saved.first(where: { $0.id == look.id }) else { return }
-        if await replace(old.moved(to: changes[look.id] ?? [:])) { forgetChanges(of: look.id) }
+        if await replace(withChanges(old)) { forgetChanges(of: look.id) }
+    }
+
+    /// The look with its moved sliders, to be saved.
+    private func withChanges(_ look: Look) -> Look {
+        let values = changes[look.id] ?? [:]
+        var look = look.moved(to: values)
+        // A film look that is shown through its LUT has this slider too, and hands the value on to its LUT.
+        if let strength = values[LookSlider.strength.rawValue] { look.strength = LookSlider.strength.rounded(strength) }
+        return look
     }
 
     func rename(_ look: Look, to name: String) async {

@@ -135,13 +135,19 @@ private func files(_ folders: AppFolders) throws -> [String] {
     #expect(looks.luts.isEmpty && looks.active == nil)
 }
 
-@MainActor @Test func aDamagedLookIsReportedAndKept() throws {
+@MainActor @Test func aDamagedLookIsReportedAndKept() async throws {
     let folders = AppFolders.temporary()
     try Data("{}".utf8).write(to: folders.savedLooks().appending(path: "mine.broken.json"))
     let model = AppModel(environment: .fake(folders: folders))
     #expect(model.looks.saved.isEmpty && model.looks.looks.contains { $0.id == neutral })
     #expect(model.banner.message?.text.contains("saved look") == true)
-    #expect(try files(folders) == ["mine.broken.json"])
+    // A new look with that name doesn't replace the file.
+    let plain = try #require(model.looks.looks.first { $0.id == neutral })
+    model.looks.apply(plain)
+    await model.looks.saveAsNew(plain, name: "Broken")
+    #expect(model.looks.active?.id == "mine.broken-2")
+    #expect(try files(folders) == ["mine.broken-2.json", "mine.broken.json"])
+    #expect(try Data(contentsOf: folders.savedLooks().appending(path: "mine.broken.json")) == Data("{}".utf8))
 }
 
 @MainActor @Test func holdingThePictureShowsTheNormalView() throws {

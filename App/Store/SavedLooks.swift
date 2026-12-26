@@ -7,12 +7,22 @@ actor SavedLooks {
 
     /// As they are on disk. A few small files, so the first screen can wait for them.
     nonisolated let looksAtLaunch: [Look]
-    /// Files that can't be read. They stay where they are.
-    nonisolated let unreadable: Int
+    /// What to tell tony about looks that can't be read. Their files stay where they are.
+    nonisolated let problem: String?
 
     init(folders: AppFolders) {
         self.folders = folders
-        (looksAtLaunch, unreadable) = Self.load(folders)
+        (looksAtLaunch, problem) = Self.load(folders)
+    }
+
+    /// Saves a new look under the first free ID, and returns it with that. A file counts as taken even if it can't be read.
+    func create(_ look: Look) throws -> Look {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folders.savedLooks().path)
+        var new = look
+        // Folders on the phone don't care about capitals.
+        new.id = SavedLookName.id(for: look.name, taken: names.filter { $0.hasSuffix(".json") }.map { $0.dropLast(5).lowercased() })
+        try save(new)
+        return new
     }
 
     /// Also replaces the look that has this ID.
@@ -32,14 +42,14 @@ actor SavedLooks {
 
     private struct Unusable: Error { let reason: String }
 
-    private static func load(_ folders: AppFolders) -> ([Look], Int) {
+    private static func load(_ folders: AppFolders) -> ([Look], String?) {
         let names: [String], folder: URL
         do {
             folder = try folders.savedLooks()
             names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".json") }
         } catch {
             Log.error(.looks, "saved looks unusable", ["error": "\(error)"])
-            return ([], 0)
+            return ([], "Your saved looks can't be read.")
         }
         var looks: [Look] = [], unreadable = 0
         for name in names {
@@ -56,6 +66,10 @@ actor SavedLooks {
                 Log.error(.looks, "saved look unusable", ["file": name, "error": "\(error)"])
             }
         }
-        return (looks, unreadable)
+        return switch unreadable {
+        case 0: (looks, nil)
+        case 1: (looks, "A saved look can't be read.")
+        default: (looks, "\(unreadable) saved looks can't be read.")
+        }
     }
 }
