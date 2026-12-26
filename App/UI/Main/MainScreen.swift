@@ -48,6 +48,13 @@ struct MainScreen: View {
         if model.screen.isTakeRunning, notice == .tooHot(isCameraOff: false) { notice = nil }
         return ZStack {
             MainSlots.picture(model)
+            if let still = model.modeFade.still {
+                Image(uiImage: still.image)
+                    .resizable()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             MainSlots.overlays(model, layout: layout).allowsHitTesting(false)
             if model.calibration.isOpen {
                 CalibrationScreen(model: model, layout: layout)
@@ -70,6 +77,7 @@ struct MainScreen: View {
         }
         .animation(.snappy(duration: 0.25), value: model.screen.isDrawerOpen)
         .animation(.easeOut(duration: 0.2), value: model.banner.message)
+        .animation(.easeInOut(duration: 0.3), value: model.modeFade.still?.id)
     }
 
     @ViewBuilder private func controls(_ layout: MainLayout) -> some View {
@@ -87,6 +95,7 @@ struct MainScreen: View {
             .placed(layout.record)
         MainSlots.looksButton(model)
             .needsLiveFrames(model)
+            .needsRAWPhoto(model)
             .placed(layout.looksButton)
         if model.screen.isPhoto {
             MainSlots.photoControls(model).placed(layout.photoStrip, alignment: .trailing)
@@ -99,6 +108,7 @@ struct MainScreen: View {
     /// Looks take the place of the dial while they are open, so the picture stays free.
     @ViewBuilder private var bottom: some View {
         switch model.screen.panel {
+        case _ where model.photo.looksOffReason != nil: MainSlots.dial(model)
         case .looks: MainSlots.looksSheet(model)
         case .lookEditor: MainSlots.lookEditor(model)
         case nil: MainSlots.dial(model)
@@ -153,6 +163,7 @@ private struct SheetFrame: View {
                 switch sheet {
                 case .modes: MainSlots.modes(model)
                 case .library: MainSlots.library(model)
+                case .photos: MainSlots.photos(model)
                 case .settings: SettingsScreen(model: model)
                 }
             }
@@ -169,6 +180,7 @@ private struct SheetFrame: View {
         switch sheet {
         case .modes: "Mode"
         case .library: "Library"
+        case .photos: model.photo.viewed.map { "\(TakeName(fileName: $0.sidecar.fileName)?.stem ?? "Photo"), \($0.sidecar.mode.title)" } ?? "Photos"
         case .settings: "Settings"
         }
     }
