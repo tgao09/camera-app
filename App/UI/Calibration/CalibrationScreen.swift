@@ -152,10 +152,11 @@ private struct RunningCard: View {
                 if status.isFound {
                     ProgressView(value: status.progress).tint(.green)
                 } else {
-                    // Full when there is enough of the lamp for the run to start.
-                    ProgressView(value: min(status.share / Calibrator.wantedShare, 1)).tint(.white)
+                    // Full when there is enough of the lamp for the run to start. The share says nothing about
+                    // how bright it is, so a lamp that is too dim leaves the bar empty.
+                    ProgressView(value: isTooDim ? 0 : min(status.share / Calibrator.wantedShare, 1)).tint(.white)
                 }
-                Text("\(Int((status.share * 100).rounded()))% of the target is \(status.isFound ? "clipped" : "evenly bright")")
+                Text(caption)
                     .font(.system(size: 13)).monospacedDigit().foregroundStyle(.white.opacity(0.8))
             }
             CalibrationButton(title: "Cancel", action: cancel)
@@ -165,6 +166,13 @@ private struct RunningCard: View {
         .foregroundStyle(.white)
         .padding(12)
         .background(.black.opacity(0.75), in: .rect(cornerRadius: 16))
+    }
+
+    private var isTooDim: Bool { status.step == .tooDark && !status.isFound }
+
+    private var caption: String {
+        if isTooDim { return "It fills enough of the target, but its light is too dim." }
+        return "\(Int((status.share * 100).rounded()))% of the target is \(status.isFound ? "clipped" : "evenly bright")"
     }
 
     private var instruction: String {
