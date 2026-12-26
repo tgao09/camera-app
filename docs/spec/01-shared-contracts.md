@@ -527,6 +527,13 @@ WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.
 - `CameraButtonModel` passes the button's actions on to `CameraModel`, `MainScreenModel.select(_:)` and `LooksModel.apply(_:)`, and sends the list of looks to the camera after every change. Nobody has to tell it about a new look.
 - `CaptureEngine.configure` calls `configureButton` inside its configuration block. A new layout needs nothing more. A camera without a session, like the fake one, doesn't conform to `CameraButtonHosting` and has no button.
 
+WP-24 added the modes and the framing guides:
+
+- `model.settings.framingGuides`: none, one or two guides. `framingGuides.main` is the one for `TakePlan.framing`, `.none` when all are off. `FramingGuide.frame(in:)` places a guide on the screen, and `rect(width:height:)` crops pixels.
+- `ModeOffer.list(_:)` groups the video modes of a lens, and `model.choose(_ mode:)` switches to one from a sheet. It closes the sheet, because the banner is under it.
+- `VideoCodec.usesProStorage` says where a take inside the phone goes: ProRes into the reserved space, HEVC into the app’s folder.
+- `ChoiceChip`: one of a few short choices in a line.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected

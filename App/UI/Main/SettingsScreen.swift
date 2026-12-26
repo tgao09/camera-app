@@ -4,6 +4,8 @@ import SwiftUI
 /// Everything that is set once and rarely. Other packages add rows in `MainSlots.settingsRows`.
 struct SettingsScreen: View {
     let model: AppModel
+    /// RAW was picked for the first time. Holds the choice before it, while its notes are on screen.
+    @State private var sourceBeforeRAW: VideoMode.Source?
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -36,6 +38,10 @@ struct SettingsScreen: View {
             }
         }
         .monospacedDigit()
+        .onChange(of: settings.defaultVideoSource) { old, new in
+            if new == .rawOpenGate, !settings.hasReadRAWNotes { sourceBeforeRAW = old }
+        }
+        .rawNotes(model, asked: $sourceBeforeRAW, use: { _ in }, cancel: { model.settings.defaultVideoSource = $0 })
     }
 
     /// What the lens offers, plus the current choice, which a picker must always be able to show.
