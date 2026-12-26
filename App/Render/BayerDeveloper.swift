@@ -2,7 +2,6 @@ import CamCore
 import CoreVideo
 import Foundation
 import Metal
-import os
 
 enum BayerError: LocalizedError, Equatable {
     case notBayer
@@ -47,7 +46,6 @@ final class BayerDeveloper: @unchecked Sendable {
     private let device: any MTLDevice
     private let library: any MTLLibrary
     private let textures: CVMetalTextureCache
-    private let logger = Logger(subsystem: "app.procam.camera", category: "bayer")
     private let lock = NSLock()
     private var pipelines: [Variant: any MTLComputePipelineState] = [:]
     private var spareCopies: [any MTLBuffer] = []
@@ -231,7 +229,7 @@ final class BayerDeveloper: @unchecked Sendable {
             return lastPathWasCopy != isCopy
         }
         guard changed else { return }
-        logger.notice("RAW frames reach the GPU \(isCopy ? "through a copy" : "in place", privacy: .public)")
+        Log.info(.record, "RAW frames reach the GPU", ["copied": isCopy])
     }
 }
 

@@ -4,7 +4,6 @@ import CoreVideo
 import Foundation
 import Metal
 import UIKit
-import os
 
 /// Develops live RAW frames for a while and measures it, for bench check 12.
 /// 1. Put the camera into a RAW mode with the `rawDual` layout.
@@ -30,7 +29,6 @@ final class BayerBenchmark: FrameConsumer, @unchecked Sendable {
     private let framesPerSecond: Double
     private let queue = DispatchQueue(label: "procam.bayer.benchmark", qos: .userInitiated)
 
-    private let logger = Logger(subsystem: "app.procam.camera", category: "bayer")
     private let lock = NSLock()
 
     private var admitted = 0               // frames between `consume` and the end of their work
@@ -222,7 +220,7 @@ final class BayerBenchmark: FrameConsumer, @unchecked Sendable {
     private func fail(_ reason: String) {
         result.failed += 1
         if result.lastError != reason {
-            logger.error("RAW benchmark: \(reason, privacy: .public)")
+            Log.error(.bench, "RAW frame not developed", ["reason": reason])
             result.lastError = reason
         }
     }
