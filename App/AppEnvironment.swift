@@ -27,10 +27,10 @@ struct AppEnvironment: Sendable {
             camera: FakeCamera(recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
-            preview: FakePreview(),
+            preview: PreviewRenderer(),
             cubeLooks: nil,
             filmLooks: nil,
-            fakeParts: ["camera", "recorder", "Pro Video Storage", "preview"])
+            fakeParts: ["camera", "recorder", "Pro Video Storage"])
     }
 
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
@@ -41,9 +41,9 @@ struct AppEnvironment: Sendable {
             camera: FakeCamera(recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
-            preview: FakePreview(),
+            preview: PreviewRenderer(),
             cubeLooks: nil,
             filmLooks: nil,
-            fakeParts: ["camera", "recorder", "Pro Video Storage", "preview"])
+            fakeParts: ["camera", "recorder", "Pro Video Storage"])
     }
 }
