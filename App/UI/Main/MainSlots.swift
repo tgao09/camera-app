@@ -50,6 +50,7 @@ import SwiftUI
         FinishSettings(model: model)
         PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
+        BenchRow(model: model)
         ExternalDriveInfo(model: model)
     }
 }

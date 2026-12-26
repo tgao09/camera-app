@@ -14,6 +14,8 @@ final class FakeProStorage: ProStorageProviding {
     var state: ProStorageState { broadcaster.value }
     func states() -> AsyncStream<ProStorageState> { broadcaster.stream() }
 
+    func setStatus(_ status: ProStorageState.Status) { broadcaster.update { $0.status = status } }
+
     func use(bytes: Int64) {
         broadcaster.update { $0.remainingBytes = max(0, $0.remainingBytes - bytes) }
     }

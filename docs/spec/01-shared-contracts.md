@@ -500,6 +500,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `screen` | `UI/Main/MainScreenModel.swift` | WP-21 | What is open, the record button, the focus box |
 | `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
 | `report` | `Diagnostics/ReportModel.swift` | WP-03 | The offer after a crash, and the report file |
+| `bench` | `Diagnostics/BenchRunner.swift` | WP-13 | The guided phone test: its screen, the running check, the results |
 
 WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
 

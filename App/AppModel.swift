@@ -47,6 +47,7 @@ import UIKit
     let finish: FinishModel
     let screen: MainScreenModel
     let report: ReportModel
+    let bench: BenchRunner
     /// Names and writes photos. The only one, because it remembers the numbers of photos that aren't on disk yet.
     @ObservationIgnored let photoFiles: PhotoFiles
     /// Turns RAW photos into finished pictures.
@@ -89,17 +90,20 @@ import UIKit
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner,
                                  fade: modeFade)
         report = ReportModel(environment: environment, calibration: calibration)
+        let bench = BenchRunner(environment: environment, settings: settings, report: report.store)
+        self.bench = bench
         report.filmEngineVersion = FilmEngine.version
         report.appLaunched()
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         if let host = environment.camera as? any CameraButtonHosting {
             cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen,
-                                             calibration: calibration)
+                                             calibration: calibration, bench: bench)
         }
         connectConsumers()
         followPreviewSettings()
         followLookConditions()
+        bench.putBackView(on: self)
     }
 
     // MARK: Start and stop
@@ -109,12 +113,14 @@ import UIKit
         switch phase {
         case .active:
             report.appBecameActive()
+            bench.appBecameActive()
             photoFinisher.sceneChanged(isInFront: true)
             setCamera(running: true)
             finish.appBecameActive()
             Task { await looks.findDroppedFiles() }
         case .background:
             takes.appWentToBackground()     // before the camera ends the take
+            bench.appWentToBackground()
             finish.appWentToBackground()
             photoFinisher.sceneChanged(isInFront: false)
             setCamera(running: false)

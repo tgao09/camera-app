@@ -35,6 +35,7 @@ struct AppFolders: Sendable {
     func calibrationFile() throws -> URL { try supportFile("calibration.json") }
     func queueFile() throws -> URL { try supportFile("queue.json") }
     func developingFile() throws -> URL { try supportFile("developing.json") }
+    func benchFile() throws -> URL { try supportFile("bench.json") }
     func runMarkerFile() throws -> URL { try supportFile("running.json") }
 
     // MARK: Helpers
