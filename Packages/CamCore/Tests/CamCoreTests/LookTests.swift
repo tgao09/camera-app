@@ -157,3 +157,23 @@ func shippedLooksAreValid() throws {
     let catalog = try LookCatalog(data: Data(contentsOf: shippedLooks))
     #expect(!catalog.looks.isEmpty && catalog.dropped.isEmpty)
 }
+
+/// scripts/bake-looks.sh writes one LUT for each film look. They stand in for the film engine.
+@Test func bakedLooksAreValid() throws {
+    let looks = try LookCatalog(data: Data(contentsOf: shippedLooks)).looks.filter {
+        if case .film = $0.kind { true } else { false }
+    }
+    #expect(looks.count == 8)
+    let folder = shippedLooks.deletingLastPathComponent().appending(path: "LUTs")
+    for look in looks {
+        let cube = try CubeFile(data: Data(contentsOf: folder.appending(path: "\(look.id).cube")))
+        #expect(cube.size == 33 && cube.title == look.id)
+        let grey = cube.sample(0.4883, 0.4883, 0.4883)
+        // Old slide is cool on purpose: that is how the engine models its film.
+        #expect(max(grey.0, grey.1, grey.2) - min(grey.0, grey.1, grey.2) < (look.id == "film.slide64" ? 0.05 : 0.03), "\(look.id): \(grey)")
+        #expect((0.35...0.55).contains(grey.1), "\(look.id): \(grey)")
+        let ramp = (0...100).map { cube.sample(Double($0) / 100, Double($0) / 100, Double($0) / 100).1 }
+        #expect(zip(ramp, ramp.dropFirst()).allSatisfy { $0 <= $1 + 0.0002 }, "\(look.id)")
+        #expect(cube.sample(0.6, 0.3, 0.3) != cube.sample(0.3, 0.3, 0.6), "\(look.id)")
+    }
+}
