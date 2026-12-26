@@ -236,10 +236,10 @@ private func expectTheLamp(_ calibration: LensCalibration) {
     }
 }
 
+/// Keeps the real preview, because the screenshots need it.
 @MainActor private func makeRunningModel(_ camera: LampCamera, folders: AppFolders = .temporary()) async throws -> AppModel {
     var environment = AppEnvironment.fake(folders: folders)
     environment.camera = camera
-    environment.preview = FakePreview()
     let model = AppModel(environment: environment)
     model.sceneChanged(to: .active)
     try await eventually { model.camera.snapshot.phase == .running }
@@ -255,8 +255,8 @@ private func expectTheLamp(_ calibration: LensCalibration) {
     await camera.stop()
     expectTheLamp(record.calibration)
     #expect(record.points.count == ClipMeasurement.isoSteps.count)
-    #expect(record.points.allSatisfy(\.isComplete))
-    #expect(record.variants.count == 6 && record.variants.allSatisfy(\.point.isComplete))
+    let isEveryPointGood = (record.points + record.variants.map(\.point)).allSatisfy(\.isComplete)
+    #expect(isEveryPointGood && record.variants.count == 6)
     #expect(record.calibration.notes == [])
     #expect(record.rawCheck == "Not checked, no RAW mode")
     #expect(calibrator.statuses.value.isFound)
@@ -305,6 +305,7 @@ private func expectTheLamp(_ calibration: LensCalibration) {
         if case .running(let status) = model.calibration.stage { status.step == .tooDark } else { false }
     }
     #expect(camera.state.value.stop == .mm100 && camera.state.value.focus == .manual(0))
+    try await screenshot(model, "calibration-aiming")
     model.calibration.close()
     try await eventually { model.calibration.stage == .ready }
     let after = camera.state.value
