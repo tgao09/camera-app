@@ -95,3 +95,14 @@ private struct ReportFile: Decodable {
     let model = AppModel(environment: .fake(folders: folders))
     try await eventually { model.report.offersReport }
 }
+
+@MainActor @Test func theFirstPhaseAtLaunchKeepsTheMarker() async throws {
+    let folders = AppFolders.temporary()
+    let model = AppModel(environment: .fake(folders: folders))
+    let file = try folders.runMarkerFile()
+    model.sceneChanged(to: .background)
+    try await eventually { FileManager.default.fileExists(atPath: file.path) }
+    model.sceneChanged(to: .active)
+    model.sceneChanged(to: .background)
+    try await eventually { !FileManager.default.fileExists(atPath: file.path) }
+}

@@ -13,6 +13,7 @@ import UIKit
     @ObservationIgnored private let environment: AppEnvironment
     @ObservationIgnored private let calibration: CalibrationModel
     @ObservationIgnored private let marker: RunMarker
+    @ObservationIgnored private var hasBeenActive = false
 
     private struct AppSection: Encodable, Sendable {
         var version = AppInfo.version
@@ -53,9 +54,14 @@ import UIKit
         }
     }
 
-    func appBecameActive() { marker.begin() }
+    func appBecameActive() {
+        hasBeenActive = true
+        marker.begin()
+    }
 
     func appWentToBackground() {
+        // The first phase reported at launch can be the background. The marker must stay then.
+        guard hasBeenActive else { return }
         marker.end()
         Log.info(.app, "went to the background")
         // Asks iOS for the few milliseconds that the files need.
@@ -71,6 +77,7 @@ import UIKit
     /// Swiping the app away can skip the background, and is no crash. Everything must be done when this returns.
     func appWillTerminate() {
         marker.endNow()
+        environment.settings.flushNow()
         Log.info(.app, "ended")
         Log.file.flushNow()
     }

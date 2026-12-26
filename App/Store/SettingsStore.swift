@@ -75,7 +75,11 @@ final class SettingsStore: Sendable {
     /// Changes the settings in one step, so two queues can't undo each other's change, and saves them.
     @discardableResult
     func update(_ change: (inout AppSettings) -> Void) -> AppSettings {
-        let new = current.update(change)
+        let new = current.update {
+            change(&$0)
+            // JSON has no infinity, and one bad measurement must not keep the rest from being saved.
+            $0.bytesPerSecond = $0.bytesPerSecond.filter { $0.value.isFinite }
+        }
         queue.async { self.save() }
         return new
     }
@@ -84,6 +88,9 @@ final class SettingsStore: Sendable {
     func flush() async {
         await withCheckedContinuation { done in queue.async { done.resume() } }
     }
+
+    /// Blocks the caller. Only for the last moment before the app ends.
+    func flushNow() { queue.sync {} }
 
     /// On `queue`, and always with the newest value, so the last write wins.
     private func save() {

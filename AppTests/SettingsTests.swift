@@ -26,13 +26,14 @@ import Testing
     store.update {
         $0.recordsSound = false
         $0.bytesPerSecond[mode.settingsKey] = 88_300_000.5
+        $0.bytesPerSecond["failed take"] = .infinity
         $0.remember(.singleStream, for: mode, iosBuild: "24D45", works: false)
         $0.remember(.movieFile, for: mode, iosBuild: "24D45", works: true)
     }
     await store.flush()
     let again = SettingsStore(folders: folders)
     #expect(again.value == store.value)
-    #expect(!again.wasReset)
+    #expect(!again.wasReset && again.value.bytesPerSecond.count == 1)
     #expect(again.value.layouts(for: mode, iosBuild: "24D45", thatWork: false) == [.singleStream])
     #expect(again.value.layouts(for: mode, iosBuild: "24D45", thatWork: true) == [.movieFile])
     #expect(again.value.layouts(for: mode, iosBuild: "24E1", thatWork: false).isEmpty)
