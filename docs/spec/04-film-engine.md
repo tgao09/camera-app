@@ -2,7 +2,7 @@
 
 The app gets its film looks from **Vogel**, the engine inside the open source project `fotufilm-engine`. It models light hitting an emulsion, halation, dye layers affecting each other, grain, and the print, and it runs on the iPhone’s GPU for live video and for stills. That is the same chain the build plan describes. Its makers ship it in an iPhone app of their own.
 
-WP-30 built it for iOS and ran it on Linux with the engine’s own Vulkan backend and a software GPU. All eight looks render there, in the camera’s 4:2:2 format too. Its speed on the phone is still unknown, so there is a gate and a fallback.
+WP-30 built it for iOS and ran it on Linux with the engine’s own Vulkan backend and a software GPU. All eight looks render there, in the camera’s 4:2:2 format too, and the same tests pass with Metal in the Simulator. Its speed on the phone is still unknown, so there is a gate and a fallback.
 
 | Item | Value |
 | --- | --- |
