@@ -60,7 +60,7 @@ gh api "$R/actions/jobs/<job id>/logs" | sed -n '/=== Problems found/,/=== End o
 | `scripts/run-xcodebuild.sh` | Runs `xcodebuild`, keeps the full log, and repeats every error and warning once at the end of the job's log |
 | `scripts/make_icon.py` | Draws the app icon |
 | `scripts/build-ipa.sh` | Unsigned Release build, packed as `ProCam-unsigned.ipa` with its checksum, `build-info.json` and debug symbols |
-| `scripts/test-simulator.sh` | Runs `AppTests` on the newest iPhone 18 Pro simulator with the fake camera |
+| `scripts/test-simulator.sh` | Runs `AppTests` on the newest iPhone 18 Pro simulator with the fake camera, lists every test with its result, and fails if none ran |
 | `scripts/build-film-engine.sh`, `fetch-film-engine.sh` | See **Film engine** |
 | `.github/workflows/linux.yml` | The Linux check on pull requests and on `main` |
 | `.github/workflows/app.yml` | By hand: `ipa`, `tests` or `both`, on the `xcode-27` runner with Xcode 27.2. Nothing in this spec needs the 27.3 kit |

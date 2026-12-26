@@ -35,8 +35,8 @@ final class FakeFrameSource: @unchecked Sendable {
     }
 
     func start() {
-        queue.async {
-            guard self.timer == nil else { return }
+        queue.async { [weak self] in
+            guard let self, self.timer == nil else { return }
             self.startTime = CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()),
                                             CMTime(value: CMTimeValue(self.frame), timescale: Self.framesPerSecond))
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
