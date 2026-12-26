@@ -60,13 +60,15 @@ extension VideoCodec {
 
 extension VideoMode {
     /// "5.3 GB a minute, 7 min in the reserved space", or why it can't be recorded right now.
+    /// `freeDiskBytes` nil = it couldn't be read, so there is no time for HEVC.
     /// The time is the one the main screen shows, because both ask `RecordGate`.
-    public func spaceText(storage: ProStorageState, freeDiskBytes: Int64, measuredBytesPerSecond: Double?) -> String {
+    public func spaceText(storage: ProStorageState, freeDiskBytes: Int64?, measuredBytesPerSecond: Double?) -> String {
         let measured = measuredBytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let perMinute = (measured ?? StorageEstimate.bytesPerSecond(self)) * 60
         let size = String(format: "%.1f GB a minute", perMinute / 1e9)
+        guard codec.usesProStorage || freeDiskBytes != nil else { return size }
         switch RecordGate.check(mode: self, usesProStorage: codec.usesProStorage, storage: storage,
-                                freeDiskBytes: freeDiskBytes, measuredBytesPerSecond: measured, isRecording: false) {
+                                freeDiskBytes: freeDiskBytes ?? 0, measuredBytesPerSecond: measured, isRecording: false) {
         case .ready(let seconds?):
             let place = codec.usesProStorage ? "reserved" : "free"
             return "\(size), \(TimeLeft.duration(seconds)) in the \(place) space"

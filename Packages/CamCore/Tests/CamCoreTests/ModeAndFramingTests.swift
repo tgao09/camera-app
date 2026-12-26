@@ -70,7 +70,7 @@ private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [V
 @Test func theModeSheetSaysWhatAModeCostsInSpace() {
     let log = FormatChoice.standardMode(.log2), hevc = FormatChoice.standardMode(.log2, codec: .hevc10)
     var storage = ProStorageState(status: .ready, initialBytes: 40_000_000_000, remainingBytes: 40_000_000_000)
-    func text(_ mode: VideoMode, measured: Double? = nil, free: Int64 = 100_000_000_000) -> String {
+    func text(_ mode: VideoMode, measured: Double? = nil, free: Int64? = 100_000_000_000) -> String {
         mode.spaceText(storage: storage, freeDiskBytes: free, measuredBytesPerSecond: measured)
     }
     #expect(text(log) == "5.3 GB a minute, 7 min in the reserved space")
@@ -79,6 +79,8 @@ private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [V
     #expect(text(log, measured: 0) == text(log))
     #expect(text(hevc) == "1.3 GB a minute, 1 h 12 min in the free space")
     #expect(text(hevc, free: 1_000_000_000) == "1.3 GB a minute. There isn't enough free space.")
+    #expect(text(hevc, free: nil) == "1.3 GB a minute")
+    #expect(text(log, free: nil) == text(log))
     storage = ProStorageState(status: .notConfigured, initialBytes: 0, remainingBytes: 0)
     #expect(text(log) == "5.3 GB a minute. Pro Video Storage isn't set up yet.")
     #expect(text(hevc) == "1.3 GB a minute, 1 h 12 min in the free space")

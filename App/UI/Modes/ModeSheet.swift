@@ -5,7 +5,7 @@ import SwiftUI
 struct ModeSheet: View {
     let model: AppModel
     @State private var storage: ProStorageState?
-    @State private var freeDiskBytes: Int64 = 0
+    @State private var freeDiskBytes: Int64?
     /// RAW, waiting for the answer to its notes.
     @State private var asked: VideoMode?
 
@@ -29,26 +29,10 @@ struct ModeSheet: View {
             }
         }
         .task {
-            freeDiskBytes = DeviceInfo.freeBytes() ?? 0
+            freeDiskBytes = DeviceInfo.freeBytes()
             for await state in model.environment.proStorage.states() { storage = state }
         }
-        .alert("Before you use RAW", isPresented: isAsking, presenting: asked) { mode in
-            Button("Use RAW") {
-                model.settings.hasReadRAWNotes = true
-                model.choose(mode)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("""
-            It needs grading in an editor that reads ProRes RAW.
-            There is no stabilization.
-            48 and 200 mm are off, because the whole sensor is recorded.
-            """)
-        }
-    }
-
-    private var isAsking: Binding<Bool> {
-        Binding { asked != nil } set: { if !$0 { asked = nil } }
+        .rawNotes(model, asked: $asked, use: { model.choose($0) })
     }
 
     private func row(_ offer: ModeOffer, current: VideoMode?) -> some View {
@@ -105,7 +89,8 @@ extension AppModel {
     func choose(_ mode: VideoMode) {
         screen.sheet = nil
         guard !screen.isTakeRunning else { return screen.refuseModeChange() }
-        guard camera.snapshot.mode != .video(mode) else { return }
+        // Also when it seems to be the current one: the snapshot lags behind a switch that is still running, and a camera
+        // that failed gets another try.
         // The looks and their editor belong to the mode they were opened in.
         if isPhotoMode { screen.panel = nil }
         Task { await camera.apply(.video(mode)) }

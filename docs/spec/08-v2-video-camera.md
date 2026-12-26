@@ -126,7 +126,7 @@ As built:
 **Needs** WP-10, WP-11, WP-21. **Owns** `App/UI/Overlays/`, `App/UI/Modes/`.
 
 1. The mode sheet lists what this lens and phone really offer, from `LensCapabilities`: `4K Log 2`, `Open gate small, Log 2, 1920 x 1440`, `Open gate RAW, 4224 x 3024`, each with frame rates, codec, gigabytes a minute and how long the reserved space lasts.
-2. Choosing RAW explains three things once: it needs grading in an editor that reads ProRes RAW, there is no stabilization, and 48 and 200 mm are off.
+2. Choosing RAW explains three things once: it needs grading in an editor that reads ProRes RAW, there is no stabilization, and 48 and 200 mm are off. The picker for the opening mode in Settings asks too.
 3. Guides: 16:9, 9:16, 2.39, 4:5, 1:1, drawn from `FramingGuide.rect` on the picture rectangle. Outside the frame the picture is dimmed by 45%, with a thin white line. Two guides can be on at once.
    The screen uses `FramingGuide.frame(in:)`, which works from the picture as shown and so fits a desqueezed one too. With two guides, only what is outside both is dimmed. They are switched on in the drawer, kept in `AppSettings.framingGuides`, and hidden in photo mode.
 4. The chosen guide goes into the sidecar. With two, it is the one that was switched on first, `settings.framingGuides.main`, which WP-25 puts into `TakePlan.framing`. The file always keeps the full picture.
@@ -140,7 +140,7 @@ As built:
 
 **Needs** WP-02, WP-10, WP-11. **Read** *Pro Video Storage* in iOS camera rules. **Owns** `App/Store/Take*`, `TakesModel.swift`, `App/UI/Library/`.
 
-1. `TakeCoordinator` is the only code that starts and stops takes: ask `RecordGate`, make the name and folder, build the `TakePlan` with the active look, call `startRecording(_:to:)` with the full file URL, write the sidecar, refill Pro Video Storage, update the list, tell the finishing queue.
+1. `TakeCoordinator` is the only code that starts and stops takes: ask `RecordGate`, make the name and folder, build the `TakePlan` with the active look and `settings.framingGuides.main` as its `framing`, call `startRecording(_:to:)` with the full file URL, write the sidecar, refill Pro Video Storage, update the list, tell the finishing queue.
 2. The *min left* text updates every second from `StorageEstimate.seconds`, with measured data rates once they exist. Under 2 minutes it turns amber, under 30 seconds red.
 3. When the gate blocks, the record button shows why and what to do: *Refill now*, *Open Settings*, or *Record HEVC instead*. HEVC records Log 2 into the app’s folder.
 4. Start the sidecar at the start of the take and finish it at the end, so a crash still leaves a record.
