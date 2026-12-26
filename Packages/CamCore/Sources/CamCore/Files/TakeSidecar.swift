@@ -68,25 +68,10 @@ public struct TakeSidecar: Codable, Hashable, Sendable {
     public var isFinished: Bool { result != nil }
 
     /// Dates are kept to the second.
-    public func jsonData() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        // One odd reading from the camera must not cost the whole record.
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(
-            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
-        return try encoder.encode(self)
-    }
+    public func jsonData() throws -> Data { try SidecarJSON.encode(self) }
 
     public init(jsonData: Data) throws {
-        struct Version: Decodable { var version: Int }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
-            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
-        let version = try decoder.decode(Version.self, from: jsonData).version
-        guard version <= Self.currentVersion else { throw SidecarError.newerVersion(version) }
-        self = try decoder.decode(TakeSidecar.self, from: jsonData)
+        self = try SidecarJSON.decode(TakeSidecar.self, from: jsonData, newest: Self.currentVersion)
     }
 }
 
@@ -95,7 +80,7 @@ public enum SidecarError: LocalizedError, Hashable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .newerVersion(let version):
-            "This take's details were written by a newer version of the app (format \(version))."
+            "These details were written by a newer version of the app (format \(version))."
         }
     }
 }

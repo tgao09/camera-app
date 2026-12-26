@@ -38,6 +38,9 @@ import Observation
         if case .video(let mode) = snapshot.mode { mode.rate.value } else { 30 }
     }
 
+    /// Whether the shutter button takes a photo right now. True again while the last photos are still being processed.
+    var isCaptureReady: Bool { snapshot.phase == .running && snapshot.photoReadiness == .ready }
+
     // MARK: Requests. `.auto` gives a value back to the camera.
 
     func setIris(_ value: Setting<Double>) { changeExposure { $0.aperture = value } }

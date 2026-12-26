@@ -6,8 +6,8 @@ import Synchronization
 /// Runs the camera. Everything here happens on one serial queue, which is also the actor's executor.
 ///
 /// Its other parts: `+Session` connects the outputs, `+Controls` sets exposure, focus and white balance,
-/// `+Recording` runs takes, `+Health` reacts to heat, calls and errors. Session, device and outputs are internal,
-/// because WP-15 and WP-26 extend the actor from their own files.
+/// `+Recording` runs takes, `+Health` reacts to heat, calls and errors, and `PhotoCapture` takes photos. Session, device and outputs are internal,
+/// because WP-26 extends the actor from its own file.
 actor CaptureEngine: CameraControlling {
     let queue = DispatchSerialQueue(label: "procam.camera", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -29,7 +29,7 @@ actor CaptureEngine: CameraControlling {
     var videoOutput: AVCaptureVideoDataOutput?      // the one that records
     var previewOutput: AVCaptureVideoDataOutput?    // rawDual and photo
     var movieOutput: AVCaptureMovieFileOutput?
-    var photoOutput: AVCapturePhotoOutput?          // WP-15
+    var photoOutput: AVCapturePhotoOutput?
     var audioOutput: AVCaptureAudioDataOutput?
     /// The outputs hold their delegates weakly.
     var taps: [NSObject] = []
@@ -59,6 +59,14 @@ actor CaptureEngine: CameraControlling {
     var holdsWhiteBalance = false
     var deviceObservers: [NSKeyValueObservation] = []
     let isReadoutPending = Mutex(false)
+
+    // MARK: Photos
+
+    /// The photos on their way, by the ID of their settings. The output holds its delegates weakly or not at all.
+    var shots: [Int64: PhotoProcessor] = [:]
+    var photoObserver: NSKeyValueObservation?
+    /// Photo modes a lens has a format for, and which its photo output then didn't offer. Found out while connecting.
+    var missingPhotoModes: [Lens: Set<PhotoMode>] = [:]
 
     // MARK: Takes and health
 
@@ -129,6 +137,7 @@ actor CaptureEngine: CameraControlling {
         await beginExclusive()
         wantsRunning = false
         await endTake(reason: "interrupted")
+        await finishPhotos(within: .seconds(10))
         acceptsControls = false
         if session.isRunning { session.stopRunning() }
         state.update { $0.phase = .idle }
@@ -249,7 +258,9 @@ actor CaptureEngine: CameraControlling {
             return
         }
         do {
-            try await bringUp(mode, stop: stop, layout: layout)
+            if try !switchPhotoMode(to: mode, stop: stop, layout: layout) {
+                try await bringUp(mode, stop: stop, layout: layout)
+            }
             state.update { $0.phase = .running }
         } catch CameraError.interrupted {
             state.update {
@@ -273,12 +284,7 @@ actor CaptureEngine: CameraControlling {
         }
     }
 
-    // MARK: Photos and facts
-
-    /// WP-15 replaces this together with the `photo` case in `connect`.
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto {
-        throw CameraError.notBuilt("Photo mode")
-    }
+    // MARK: Facts
 
     func diagnostics() async -> CameraDiagnostics {
         for lens in Lens.allCases {
@@ -287,7 +293,7 @@ actor CaptureEngine: CameraControlling {
         let counts = hub.counts
         let codecs = videoOutput?.availableVideoCodecTypesForAssetWriter(writingTo: .mov)
             ?? movieOutput?.availableVideoCodecTypes ?? []
-        let pixelFormats = videoOutput?.availableVideoPixelFormatTypes ?? []
+        let pixelFormats = (videoOutput ?? previewOutput)?.availableVideoPixelFormatTypes ?? []
         return CameraDiagnostics(layout: state.value.layout?.rawValue ?? "none", hardwareCost: Double(session.hardwareCost),
                                  videoCodecs: codecs.map(\.rawValue),
                                  outputPixelFormats: pixelFormats.map(FormatCatalog.fourCharacters),

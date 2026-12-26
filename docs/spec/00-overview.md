@@ -80,7 +80,7 @@ Recording has priority everywhere. When the phone is busy or hot, the preview dr
 | Render queue, serial, `.userInitiated` | Building Metal command buffers | At most 2 frames in flight. A third is dropped and counted |
 | File queue, serial, `.utility` | Moves, sidecar files, checksums | Never runs during a take |
 
-Three capture layouts cover video, and WP-13 measures all of them on the phone. Photo mode uses a fourth, called photo, which WP-15 adds.
+Three capture layouts cover video, and WP-13 measures all of them on the phone. Photo mode uses a fourth, called `photo`: `AVCapturePhotoOutput` plus one preview-sized video data output.
 
 | Layout | Outputs on the session | Used for |
 | --- | --- | --- |

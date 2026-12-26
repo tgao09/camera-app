@@ -126,7 +126,7 @@ Space the user reserves in Settings. It is shared by every app, holds only high-
 ## Photos
 
 1. Log switches the photo output off. Photo mode therefore uses its own format with `.P3_D65`.
-2. Before `startRunning`: `photoOutput.maxPhotoDimensions` = the largest entry of `activeFormat.supportedMaxPhotoDimensions`, `maxPhotoQualityPrioritization = .balanced`, `isAppleProRAWEnabled = true` when `isAppleProRAWSupported`.
+2. Before `startRunning`: `photoOutput.maxPhotoDimensions` = the largest entry of `activeFormat.supportedMaxPhotoDimensions`, `maxPhotoQualityPrioritization = .balanced`, `isAppleProRAWEnabled = true` when `isAppleProRAWSupported`, `isResponsiveCaptureEnabled = true` when `isResponsiveCaptureSupported`. Do it after `activeFormat` is set, in the same configuration, because the sizes belong to the format. A shutter longer than 1/30 stretches the frame time here, and that must stay.
 3. Per shot, make a new `AVCapturePhotoSettings`. One object can’t be used twice.
 
 | Photo mode | Settings |
@@ -136,6 +136,7 @@ Space the user reserves in Settings. It is shared by every app, holds only high-
 | `heif48` | `AVVideoCodecType.hevc`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
 
 4. iOS only promises to keep a custom exposure with `.speed`. Compare the photo’s Exif values with the request: more than 5% off in shutter or ISO sets `wasExposureChanged`, and the screen says so.
+   iOS accepts a new photo while it is still busy, and then takes it at some later moment. So wait until `captureReadiness` is `.ready`. With `isResponsiveCaptureEnabled`, that is the case while the last photo is still being processed.
 5. Skip 24MP. Apple only finishes those inside the photo library.
 6. Save `photo.fileDataRepresentation()` as it is. Keep the DNG’s own baseline exposure.
 

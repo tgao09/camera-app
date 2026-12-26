@@ -17,4 +17,14 @@ extension ExposureRequest {
         result.iso = limit(iso, capabilities.isoRange)
         return result
     }
+
+    /// Whether a photo was taken with the shutter and ISO set by hand. iOS may choose others for its 48 MP photos.
+    /// Up to 5% is rounding. What was on auto can't be wrong.
+    public func wasKept(shutterSeconds taken: Double, iso takenISO: Double) -> Bool {
+        func isClose(_ wanted: Setting<Double>, _ actual: Double) -> Bool {
+            guard let value = wanted.manualValue else { return true }
+            return abs(actual - value) <= value * 0.05 + 1e-12
+        }
+        return isClose(shutterSeconds, taken) && isClose(iso, takenISO)
+    }
 }

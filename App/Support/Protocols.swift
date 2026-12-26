@@ -41,11 +41,20 @@ struct CameraSnapshot: Sendable, Equatable {
     /// When the newest exposure request reached the frames, on their own clock (`FrameInfo.ptsSeconds`).
     /// nil while a request is on its way, and when iOS never said.
     var exposureSettledPTS: Double?
+    var photoReadiness: PhotoReadiness = .off
     var recording: RecorderStatus = .idle
     /// A take the camera ended by itself, because of heat, a call or an error. `stopRecording` returns it once more.
     /// Gone when the next take starts.
     var endedTake: TakeResult?
     var message: CameraMessage?           // the last thing the camera had to say without being asked
+}
+
+/// Whether the camera takes the next photo at once.
+enum PhotoReadiness: Sendable, Equatable {
+    case off            // not in photo mode, or not running
+    case ready
+    case pausing        // for a moment between two shots, too short to show
+    case busy           // still exposing or processing
 }
 
 /// The `id` tells two equal texts apart, so each is shown once.
@@ -91,6 +100,11 @@ struct CapturedPhoto: Sendable {
     let info: FrameInfo
     let requested: ExposureRequest
     let wasExposureChanged: Bool // the system used other values than requested
+    let takenAt: Date
+    let stop: FocalStop
+    let whiteBalance: TakeSidecar.WhiteBalance
+    let width: Int               // as the camera announced it, before any turning
+    let height: Int
 }
 
 enum RecorderStatus: Sendable, Equatable {
