@@ -438,17 +438,19 @@ extension CaptureEngine: CameraButtonHosting {
     private let looks: LooksModel
     private let screen: MainScreenModel
     private let calibration: CalibrationModel
+    private let bench: BenchRunner
     private let looksToShow: AsyncStream<CameraButtonLooks>.Continuation
     private var lastLooks: CameraButtonLooks?
     private var lensTask: Task<Void, Never>?
 
     init(host: any CameraButtonHosting, camera: CameraModel, dial: DialModel, looks: LooksModel, screen: MainScreenModel,
-         calibration: CalibrationModel) {
+         calibration: CalibrationModel, bench: BenchRunner) {
         self.camera = camera
         self.dial = dial
         self.looks = looks
         self.screen = screen
         self.calibration = calibration
+        self.bench = bench
         let (stream, continuation) = AsyncStream.makeStream(of: CameraButtonLooks.self, bufferingPolicy: .bufferingNewest(1))
         looksToShow = continuation
         Task { [weak self] in
@@ -470,14 +472,14 @@ extension CaptureEngine: CameraButtonHosting {
             dial.isCoveredBySystem = isCovered
             return
         }
-        // The run sets every value itself, and a touch of the button would spoil its measurement.
-        guard !calibration.isRunning else { return }
+        // These set every value themselves, and a touch of the button would spoil the measurement.
+        guard !calibration.isRunning, !bench.isOpen else { return }
         switch action {
         case .lens(let stop):
             lensTask?.cancel()
             lensTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.lensDelay)
-                guard let self, !Task.isCancelled, !self.calibration.isRunning else { return }
+                guard let self, !Task.isCancelled, !self.calibration.isRunning, !self.bench.isOpen else { return }
                 self.screen.select(stop)       // says why, when a lens is blocked
             }
         case .iris(let value): camera.setIris(.manual(value))

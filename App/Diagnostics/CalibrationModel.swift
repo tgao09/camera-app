@@ -25,7 +25,7 @@ enum ZebraBasis: String, Sendable {
 
     @ObservationIgnored private let store: CalibrationStore
     @ObservationIgnored private var warnedIOSBuild: String?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var task: Task<CalibrationRecord, any Error>?
 
     init(store: CalibrationStore, banner: BannerModel) {
         self.store = store
@@ -88,13 +88,21 @@ enum ZebraBasis: String, Sendable {
     func start(on model: AppModel) {
         guard !isRunning else { return }
         let lens = lens
-        task = Task { _ = try? await run(lens, on: model) }
+        task = Task { try await run(lens, on: model) }
+    }
+
+    /// For the test bench: the result comes back, and the Cancel button on the screen works as well.
+    func measure(_ lens: Lens, on model: AppModel) async throws -> CalibrationRecord {
+        guard !isRunning else { throw CalibrationError.alreadyRunning }
+        let work = Task { try await run(lens, on: model) }
+        task = work
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     /// The screen is back at `.ready` once the camera is as it was.
     func cancel() { task?.cancel() }
 
-    /// Measures one lens and leaves the result on the screen. It counts only after `use`. The test bench calls this too.
+    /// Measures one lens and leaves the result on the screen. It counts only after `use`.
     func run(_ lens: Lens, on model: AppModel) async throws -> CalibrationRecord {
         guard !isRunning else { throw CalibrationError.alreadyRunning }
         guard !model.screen.isTakeRunning else { throw CalibrationError.takeRunning }

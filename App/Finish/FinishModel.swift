@@ -7,10 +7,11 @@ import Observation
 @MainActor @Observable final class FinishModel {
     /// Why the queue waits although the app is open.
     enum Hold: Equatable {
-        case take, photos, heat
+        case test, take, photos, heat
 
         var text: String {
             switch self {
+            case .test: "Waits for the phone test"
             case .take: "Waits for the take"
             case .photos: "Waits for your photos"
             case .heat: "Waits until the phone is cooler"
@@ -26,6 +27,8 @@ import Observation
     private var photosAreWaiting: Bool
 
     private var phoneIsHot: Bool
+    /// The phone test measures how fast the phone is, so nothing else may work meanwhile.
+    var waitsForTest = false
     private var isInFront = false
 
     @ObservationIgnored private var gate: FinishGate?
@@ -140,6 +143,7 @@ import Observation
     // MARK: When it may work
 
     var hold: Hold? {
+        if waitsForTest { return .test }
         switch takes.status {
         case .arming, .recording, .finishing: return .take
         case .idle, .failed: break
