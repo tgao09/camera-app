@@ -42,6 +42,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var showsGrid = false
     /// At most two. The first one is noted in the take, see `framingGuides.main`.
     var framingGuides: [FramingGuide] = []
+    /// How much the anamorphic lens on the phone squeezes the picture. 1 = there is none.
+    var desqueeze = 1.0
     /// What RAW means for the editor and the lenses is explained once.
     var hasReadRAWNotes = false
     /// Bench check 14 turns this off when the film engine is too slow. Film looks then use their LUTs in the preview.

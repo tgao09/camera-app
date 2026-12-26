@@ -183,7 +183,7 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
             let target = passes.hasGrain ? passes.scratch(besides: light) : output
             if let light {
                 try now.renderer.encodeLive(commandBuffer, linear: light, output: target, frameIndex: frameIndex,
-                                            recordedWidth: luma.width)
+                                            recordedWidth: max(luma.width, output.width))
             } else {
                 try now.renderer.encodeLive(commandBuffer, luma: luma, chroma: chroma, output: target, frameIndex: frameIndex)
             }

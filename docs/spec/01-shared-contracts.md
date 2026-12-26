@@ -193,6 +193,7 @@ public struct TakePlan: Codable, Hashable, Sendable {
     public var look: Look?             // shown in the preview, and kept so a finished copy can repeat it
     public var bakesLook: Bool         // v5: the look goes into the file and there is no clean take
     public var framing: FramingGuide
+    public var squeeze: Double?        // of an anamorphic lens, such as 1.33. nil = an ordinary one. Read `desqueeze`
 }
 
 public struct TakeResult: Codable, Hashable, Sendable {
@@ -594,7 +595,7 @@ WP-25 added the take flow. What later packages rely on:
 WP-41 added the finished copies:
 
 - `FinishModel`: `queue`, `runningID`, `progress`, `hold` (why it waits), `add(_:look:preset:crops:)` for a copy by hand, `reasonAgainst(_:)` for a take that can’t have one, `remove`, `tryAgain`. `AppModel` tells it when the app comes and goes.
-- `FinishWork.make(_:gate:report:)` makes one copy, and `FinishRenderer` its frames. A `FinishGate` holds or stops it from any queue. A finishing touch for WP-53 goes into `Finish.metal`, where the look is read, or between the look and it. The seed is in `FinishJob`.
+- `FinishWork.make(_:gate:report:)` makes one copy, and `FinishRenderer` its frames. A `FinishGate` holds or stops it from any queue. `Finish.metal` reads the look in `finishLight`. The seed is in `FinishJob`.
 - `FinishColour` in `CamCore/Finish` has the colors of a finished file, and `FinishColour.gamma` is the one constant.
 - `takes.hasLoaded` is true once the library was read for the first time.
 - `AppSettings.finishPreset`, `cropsFinishedCopies`, and `rawUnreadableIOSBuild`, the iOS build that couldn’t read ProRes RAW.
@@ -614,6 +615,12 @@ WP-42 added the sliders and the saved looks:
 - While `isComparing`, the live picture is the normal view. `prompt` opens the questions of the editor.
 - `CubeRenderer.renderStill` applies `effects` to photos. The version with `focalLength35:` gives the vignette of that lens, the one of `LookRendering` that of 24 mm.
 - `LookChip(name:isActive:isChanged:action:)` is one look in a strip.
+
+WP-53 added gate weave and the anamorphic lens:
+
+- `model.desqueeze` is how much the live picture is stretched right now, always 1 in photo mode. `model.scopes.desqueeze` is the lens that was chosen, kept in `AppSettings.desqueeze`.
+- `TakePlan.desqueeze` is the same for a take. A recorder that writes a clean file ignores it. One that writes a finished picture, such as WP-51, has to stretch it: `Anamorphic.width(_:stretchedBy:)` gives the width, and a `LiveLookPipeline` with an output of that width does the rest.
+- `GateWeave(look:seed:)` is nil when nothing moves. `shift(at:)` is where the picture has gone.
 
 WP-52 added recording to a drive:
 

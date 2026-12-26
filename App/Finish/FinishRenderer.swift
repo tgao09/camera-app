@@ -21,23 +21,34 @@ final class FinishRenderer {
         }
     }
 
+    /// The finished picture inside the stretched one, so its size is that of the file.
     let crop: PixelRect
+    private let takeWidth: Int
+    private let takeHeight: Int
     private let seed: Int
+    private let weave: GateWeave?
+    private var firstTime: Double?
     private let pipeline: LiveLookPipeline
     private let lumaPipeline: any MTLComputePipelineState
     private let chromaPipeline: any MTLComputePipelineState
     private let sourceCache: CVMetalTextureCache
     private let outputCache: CVMetalTextureCache
     private let buffers: BayerOutputPool
-    /// As big as the take. One is enough, because the GPU works through the frames of a queue in order.
+    /// As big as the take, but as wide as an anamorphic one is when stretched. The look is drawn at that size, as in the
+    /// preview, so grain and glow stay round. One is enough, because the GPU works through the frames of a queue in order.
     private let look: any MTLTexture
     private var uniforms: FinishUniforms
     private var count = 0
 
-    /// Takes a while: the look is prepared here. `width` and `height` are those of the take.
-    init(job: FinishJob, plan: TakePlan, width: Int, height: Int, colour: FrameColour, luts: LUTFiles) throws {
+    /// Takes a while: the look is prepared here. `width` and `height` are those of the take. `weave` is for tests, and
+    /// usually comes from the look.
+    init(job: FinishJob, plan: TakePlan, width: Int, height: Int, colour: FrameColour, luts: LUTFiles, weave: GateWeave? = nil) throws {
+        takeWidth = width
+        takeHeight = height
+        let width = Anamorphic.width(width, stretchedBy: plan.desqueeze)
         crop = job.framing.rect(width: width, height: height)
         seed = Int(job.seed)
+        self.weave = weave ?? GateWeave(look: job.look, seed: job.seed)
         // Its own pipeline and queue, so the preview never waits for a copy.
         pipeline = LiveLookPipeline(cube: CubeRenderer(files: luts), film: FilmEngine.makeRenderer(.finish), quality: .finish)
         pipeline.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue)))
@@ -71,7 +82,7 @@ final class FinishRenderer {
 
     /// Hands one frame to the GPU. Call it for every frame in order, because the grain changes with the count.
     func start(_ frame: CameraFrame) throws -> Frame {
-        guard CVPixelBufferGetWidth(frame.pixelBuffer) == look.width, CVPixelBufferGetHeight(frame.pixelBuffer) == look.height else {
+        guard CVPixelBufferGetWidth(frame.pixelBuffer) == takeWidth, CVPixelBufferGetHeight(frame.pixelBuffer) == takeHeight else {
             throw FinishError.reading("The picture changes its size.")
         }
         guard let source = PreviewTextures(frame, cache: sourceCache) else {
@@ -81,6 +92,11 @@ final class FinishRenderer {
         let output = try buffers.next()
         let luma = try plane(0, of: output, .r16Unorm), chroma = try plane(1, of: output, .rg16Unorm)
         try pipeline.encodeLive(commands, luma: source.luma, chroma: source.chroma, output: look, frameIndex: seed + count)
+        if let weave {
+            let first = firstTime ?? frame.info.ptsSeconds
+            firstTime = first
+            uniforms.move(by: weave.shift(at: frame.info.ptsSeconds - first))
+        }
         guard let encoder = commands.makeComputeCommandEncoder() else { throw FinishError.metal("There is no encoder.") }
         encoder.setBytes(&uniforms, length: MemoryLayout<FinishUniforms>.stride, index: 0)
         encoder.setTexture(look, index: 0)
@@ -149,7 +165,10 @@ struct FinishUniforms {
     var power: Float
     var softStart: Float
     var chromaRows: UInt32
-    var padding: UInt32 = 0
+    var isMoved: UInt32 = 0
+    var shift = SIMD2<Float>(0, 0)
+    var shrink = Float(1 / GateWeave.zoom)
+    var padding: Float = 0
 
     init(crop: PixelRect, chromaRows: UInt32) {
         func column(_ v: (Double, Double, Double)) -> SIMD3<Float> {
@@ -162,5 +181,11 @@ struct FinishUniforms {
         power = Float(1 / FinishColour.gamma)
         softStart = Float(FinishColour.softStart)
         self.chromaRows = chromaRows
+    }
+
+    /// `shift` in shares of the finished picture.
+    mutating func move(by shift: (x: Double, y: Double)) {
+        isMoved = 1
+        self.shift = SIMD2(Float(shift.x * Double(size.x)), Float(shift.y * Double(size.y)))
     }
 }

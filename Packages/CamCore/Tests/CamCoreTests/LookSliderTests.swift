@@ -6,7 +6,7 @@ private let film = Look(id: "film.a", name: "A", kind: .film(FilmSettings(stockI
 private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .rec709))
 
 @Test func everySliderMovesItsOwnValue() throws {
-    #expect(film.sliders.count == 7 && lut.sliders.count == 6)
+    #expect(film.sliders.count == 8 && lut.sliders.count == 6)
     for look in [film, lut] {
         for slider in LookSlider.allCases {
             #expect((look[slider] != nil) == look.sliders.contains(slider))

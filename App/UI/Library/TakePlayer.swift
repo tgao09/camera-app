@@ -40,7 +40,7 @@ import QuartzCore
             looks.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue),
                                             usesEngine: environment.settings.value.usesFilmEngineLive))
             renderer.setLookRenderers(cube: looks, film: looks)
-            renderer.update(PreviewSettings(look: plan.look, calibration: nil, showsZebras: false))
+            renderer.update(PreviewSettings(look: plan.look, calibration: nil, showsZebras: false, desqueeze: plan.desqueeze))
             self.renderer = renderer
         } else {
             output = nil

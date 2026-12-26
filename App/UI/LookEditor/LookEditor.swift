@@ -43,7 +43,11 @@ struct LookEditor: View {
             HStack(spacing: 4) {
                 ForEach(look.sliders, id: \.self) { slider in
                     let value = model.looks.value(of: slider), isPicked = slider == self.slider(of: look)
-                    Button { picked = slider } label: {
+                    Button {
+                        picked = slider
+                        // Or it would look broken.
+                        if slider == .gateWeave { model.banner.show("Gate weave only shows in finished copies of video.") }
+                    } label: {
                         VStack(spacing: 0) {
                             Text(slider.title).font(.system(size: 13, weight: isPicked ? .semibold : .regular))
                             Text(slider.text(value)).font(.system(size: 13)).monospacedDigit()

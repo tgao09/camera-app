@@ -44,9 +44,10 @@ public struct TakePlan: Codable, Hashable, Sendable {
     public var look: Look?             // shown in the preview, and kept so a finished copy can repeat it
     public var bakesLook: Bool         // v5: the look goes into the file and there is no clean take
     public var framing: FramingGuide
+    public var squeeze: Double?        // of an anamorphic lens, such as 1.33. nil = an ordinary one. Read `desqueeze`
     public init(id: UUID = UUID(), mode: VideoMode, stop: FocalStop, fileName: String,
                 usesProStorage: Bool, recordsAudio: Bool, look: Look? = nil,
-                bakesLook: Bool = false, framing: FramingGuide = .none) {
+                bakesLook: Bool = false, framing: FramingGuide = .none, squeeze: Double? = nil) {
         self.id = id
         self.mode = mode
         self.stop = stop
@@ -56,6 +57,7 @@ public struct TakePlan: Codable, Hashable, Sendable {
         self.look = look
         self.bakesLook = bakesLook
         self.framing = framing
+        self.squeeze = squeeze
     }
 }
 

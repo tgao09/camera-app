@@ -13,7 +13,7 @@ struct TakeRow: View {
             ZStack {
                 Color.black
                 if let picture {
-                    Image(uiImage: picture).resizable().scaledToFit()
+                    Image(uiImage: picture).resizable().aspectRatio(shape(of: picture), contentMode: .fit)
                 } else {
                     Image(systemName: take.drive == nil ? "film" : "externaldrive").foregroundStyle(.white.opacity(0.4))
                 }
@@ -31,6 +31,13 @@ struct TakeRow: View {
         .accessibilityElement(children: .combine)
         // A renamed movie is another row, and a take that was finished again is a larger one.
         .task(id: take) { picture = await TakePictures.picture(of: take) }
+    }
+
+    /// Width by height. An anamorphic take is stretched along the sensor's width, which is always its longer side.
+    private func shape(of picture: UIImage) -> CGFloat {
+        let factor = take.isCleanTake ? take.plan?.desqueeze ?? 1 : 1
+        let aspect = picture.size.width / max(1, picture.size.height)
+        return aspect < 1 ? aspect / factor : aspect * factor
     }
 
     /// "0:42 · 4K 24 Log 2 · 3.7 GB · Day 250"

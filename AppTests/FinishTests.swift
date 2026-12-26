@@ -19,8 +19,42 @@ private let patches: [FakePattern.Pixel] = [
     .init(y: 420, cb: 480, cr: 600), .init(y: 520, cb: 450, cr: 470), .init(y: 380, cb: 600, cr: 490), .init(y: 600, cb: 490, cr: 540),
 ]
 
+private func patch(x: Int, y: Int) -> FakePattern.Pixel { patches[y * 2 / height * 4 + x * 4 / width] }
+
+/// Grey light on black, `across` and `down` pixels from the middle to its edge.
+private func lamp(across: Double, down: Double) -> (Int, Int) -> FakePattern.Pixel {
+    { x, y in
+        let place = hypot((Double(x) + 0.5 - Double(width) / 2) / across, (Double(y) + 0.5 - Double(height) / 2) / down)
+        // The edge is a few pixels wide, so that its place can be measured more finely than one.
+        let light = min(max((1 - place) * down / 6 + 0.5, 0), 1)
+        return .init(y: UInt16(64 + light * 436), cb: 512, cr: 512)
+    }
+}
+
+/// How far the light reaches, and where its middle is, in pixels of a finished picture.
+private func measureLamp(in picture: CVPixelBuffer) throws -> (width: Double, height: Double, x: Double, y: Double) {
+    let columns = CVPixelBufferGetWidth(picture), rows = CVPixelBufferGetHeight(picture)
+    CVPixelBufferLockBaseAddress(picture, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+    let luma = try #require(CVPixelBufferGetBaseAddressOfPlane(picture, 0)), row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+    func value(_ x: Int, _ y: Int) -> Double { Double(luma.load(fromByteOffset: y * row + x * 2, as: UInt16.self) >> 6) - 64 }
+    let full = value(columns / 2, rows / 2)
+    var sum = 0.0, x = 0.0, y = 0.0, middleRow = 0.0, middleColumn = 0.0
+    for line in 0..<rows {
+        for column in 0..<columns {
+            let light = max(0, value(column, line)) / full
+            sum += light
+            x += light * (Double(column) + 0.5)
+            y += light * (Double(line) + 0.5)
+            if line == rows / 2 { middleRow += light }
+            if column == columns / 2 { middleColumn += light }
+        }
+    }
+    return (middleRow, middleColumn, x / sum, y / sum)
+}
+
 /// An Apple Log 2 picture as the camera delivers it.
-private func makePicture() throws -> CVPixelBuffer {
+private func makePicture(_ pixel: (Int, Int) -> FakePattern.Pixel = patch) throws -> CVPixelBuffer {
     var made: CVPixelBuffer?
     let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: String](), kCVPixelBufferMetalCompatibilityKey: true]
     CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
@@ -33,7 +67,7 @@ private func makePicture() throws -> CVPixelBuffer {
     let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
     for y in 0..<height {
         for x in 0..<width {
-            let patch = patches[y * 2 / height * 4 + x * 4 / width]
+            let patch = pixel(x, y)
             luma.storeBytes(of: patch.y << 6, toByteOffset: y * lumaRow + x * 2, as: UInt16.self)
             guard x.isMultiple(of: 2), y.isMultiple(of: 2) else { continue }
             chroma.storeBytes(of: patch.cb << 6, toByteOffset: y / 2 * chromaRow + x * 2, as: UInt16.self)
@@ -45,7 +79,7 @@ private func makePicture() throws -> CVPixelBuffer {
     return buffer
 }
 
-private func makeFrame(_ picture: CVPixelBuffer) throws -> CameraFrame {
+private func makeFrame(_ picture: CVPixelBuffer, seconds: Double = 0) throws -> CameraFrame {
     var description: CMVideoFormatDescription?
     CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: picture, formatDescriptionOut: &description)
     var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
@@ -53,7 +87,7 @@ private func makeFrame(_ picture: CVPixelBuffer) throws -> CameraFrame {
     CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: picture,
                                              formatDescription: try #require(description), sampleTiming: &timing,
                                              sampleBufferOut: &sample)
-    let info = FrameInfo(ptsSeconds: 0, lens: .wide24, iso: 0, shutterSeconds: 0, aperture: 0, infoIsFromFrame: false)
+    let info = FrameInfo(ptsSeconds: seconds, lens: .wide24, iso: 0, shutterSeconds: 0, aperture: 0, infoIsFromFrame: false)
     return CameraFrame(sampleBuffer: try #require(sample), pixelBuffer: picture, kind: .log2YCbCr, colour: .appleLog2, info: info)
 }
 
@@ -224,6 +258,47 @@ private struct Bench {
         for (index, patch) in patches.enumerated() {
             let got = try pixel(of: made, x: index % 4 * 160 + 80, y: index / 4 * 180 + 90)
             compare(got, try finishedCode(of: patch), within: 5, "patch \(index)")
+        }
+    }
+
+    private func makeRenderer(squeeze: Double? = nil, framing: FramingGuide = .none, weave: GateWeave? = nil) throws -> FinishRenderer {
+        let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, framing: framing, seed: 7)
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true, squeeze: squeeze)
+        return try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                  luts: LUTFiles(folders: .temporary()), weave: weave)
+    }
+
+    @Test func aSqueezedCircleIsRoundInTheCopy() throws {
+        for factor in Anamorphic.choices {
+            let picture = try makePicture(lamp(across: 100 / factor, down: 100))
+            for framing in [FramingGuide.none, .r1x1] {
+                let renderer = try makeRenderer(squeeze: factor, framing: framing)
+                let made = try renderer.finish(renderer.start(makeFrame(picture)))
+                let size = [CVPixelBufferGetWidth(made), CVPixelBufferGetHeight(made)]
+                #expect(size == (framing == .none ? [Anamorphic.width(width, stretchedBy: factor), height] : [height, height]))
+                let light = try measureLamp(in: made)
+                #expect(light.height > 150 && abs(light.width / light.height - 1) < 0.01, "\(factor), \(framing): \(light)")
+                #expect(abs(light.x - Double(size[0]) / 2) < 0.2 && abs(light.y - Double(size[1]) / 2) < 0.2, "\(light)")
+            }
+        }
+    }
+
+    @Test func gateWeaveMovesThePictureAsFarAsItSays() throws {
+        let weave = try #require(GateWeave(amount: 1, seed: 7)), renderer = try makeRenderer(weave: weave)
+        let still = try makeRenderer(), picture = try makePicture(lamp(across: 100, down: 100))
+        let before = try measureLamp(in: still.finish(still.start(makeFrame(picture))))
+        for step in 0..<12 {
+            // The clock of a take doesn't start at 0.
+            let seconds = Double(step) * 0.25, wanted = weave.shift(at: seconds)
+            let light = try measureLamp(in: renderer.finish(renderer.start(makeFrame(picture, seconds: 5000 + seconds))))
+            let x = light.x - before.x, y = light.y - before.y
+            #expect(abs(x - wanted.x * Double(width)) < 0.05 && abs(y - wanted.y * Double(height)) < 0.05, "\(seconds): \(x) \(y)")
+            #expect(abs(x) < GateWeave.widthLimit * Double(width) + 0.05 && abs(y) < GateWeave.heightLimit * Double(height) + 0.05)
+        }
+        // No edge shows, and the colors of plain areas stay.
+        let patches = try makeRenderer(weave: weave), made = try patches.finish(patches.start(makeFrame(makePicture())))
+        for (x, y) in [(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1), (width / 2 - 80, 90)] {
+            compare(try pixel(of: made, x: x, y: y), try finishedCode(of: patch(x: x, y: y)), within: 5, "\(x), \(y)")
         }
     }
 
