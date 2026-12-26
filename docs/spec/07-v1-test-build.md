@@ -174,6 +174,17 @@ static float3 logDecode(float3 p) {
 // linear P3 = awgToP3 * logDecode(logCodes(y, c))
 ```
 
+**As built, for the packages that use it:**
+
+- `CameraView(model:onPictureRect:)` reports the picture’s rectangle in points of the view itself, on the main actor, for the Metal and the basic preview. It fills whatever space it gets, so at full screen these are screen points. In `landscapeLeft` the picture is turned by 180 degrees, so the camera’s origin is at the bottom right.
+- `PreviewColour.h` holds the frame decode for all shaders, and `FrameDecode(colour)` in Swift fills its uniforms by running the `CamCore` functions. New shaders include the header instead of typing the numbers of the snippet above again. `PreviewTextures` wraps the two planes.
+- Look textures are as large as the picture on the screen, never larger than the frame, with even sides, and half of that from thermal level serious on. A look that is drawn once stays on screen while the next one of the same size is prepared, unless `encodeLive` throws `LookBusy`.
+- `.photoPreview` frames get red stripes from 253 of 255 and no amber. `.rawPreviewYCbCr` frames are turned into Log 2 codes first. `.bayer12` frames are ignored.
+- A command buffer that a look was drawn into is always committed, so a renderer may count its frames with completion handlers. When `encodeLive` throws, the buffer is thrown away: add handlers only after everything that can throw.
+- `PreviewStats.skipped` counts every frame that didn’t reach the screen, apart from the ones left out on purpose when the phone is hot.
+- In the camera’s `previewSource`, WP-10 must cope with a layer that is still attached when the layout changes: the view detaches it only when the new snapshot arrives.
+- While tests run, `CameraView` lays an image of the newest frame over the Metal layer five times a second, so screenshots show the picture.
+
 **Done when:** `AppTests` render the `FakeCamera` frame offscreen in the Simulator and compare pixels: middle grey within 2 codes of 10, pure red lands on the expected P3 value, red stripes cover the clip patch, amber covers the patch a sixth of a stop under it, and neither touches grey. One small frame per transfer function matches `FrameColour.linearRec2020` within 0.01. *Phone:* check 10.
 
 ## WP-13 Test bench
