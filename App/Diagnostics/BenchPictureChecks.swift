@@ -205,15 +205,21 @@ struct PhotosCheck: BenchCheck {
     private func card(of photo: CapturedPhoto, _ name: String, _ bench: BenchContext) async throws -> (card: DevelopRAW.Card, light: Double) {
         bench.say("Developing it.")
         let url = FileManager.default.temporaryDirectory.appending(path: "bench-\(UUID().uuidString).dng")
-        let card = try await Task.detached {
+        let (card, limited, facts) = try await Task.detached {
             defer { try? FileManager.default.removeItem(at: url) }
             try photo.fileData.write(to: url)
-            return try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance)
+            return (try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance),
+                    try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance, highlightRange: 0),
+                    DevelopRAW.facts(try DevelopRAW.open(url, mode: photo.mode, whiteBalance: photo.whiteBalance)))
         }.value
         bench.note("\(name).cardRed", card.red)
         bench.note("\(name).cardGreen", card.green)
         bench.note("\(name).cardBlue", card.blue)
         bench.note("\(name).brightest", card.brightest)
+        bench.note("\(name).decoder", facts)
+        // The same file with the highlights squeezed for a normal screen. Its card should be as bright, its lamp darker.
+        bench.note("\(name).limitedCardGreen", limited.green)
+        bench.note("\(name).limitedBrightest", limited.brightest)
         let info = photo.info
         return (card, max(info.iso * info.shutterSeconds / max(info.aperture * info.aperture, 0.01), 1e-9))
     }

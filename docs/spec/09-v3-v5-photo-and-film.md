@@ -59,10 +59,11 @@ As built:
    | Property | Value |
    | --- | --- |
    | `boostAmount`, `boostShadowAmount` | 0 |
+   | `shadowBias` | 0. Its default isn’t 0, and darkens and tints the shadows |
    | `localToneMapAmount`, `contrastAmount`, `sharpnessAmount`, `detailAmount` | 0, each only if supported |
    | `isGamutMappingEnabled` | false |
-   | `extendedDynamicRangeAmount` | 0 |
-   | `isHighlightRecoveryEnabled` | true if supported |
+   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS squeezes the photo into what a normal screen shows, and the film has no highlights to roll off or to glow |
+   | `isHighlightRecoveryEnabled`, `isLensCorrectionEnabled` | true if supported |
    | `luminanceNoiseReductionAmount` | 0.1 for plain RAW, 0 for ProRAW |
    | `colorNoiseReductionAmount` | 0.5 for plain RAW, 0 for ProRAW |
    | `baselineExposure` | leave as it is |
@@ -89,7 +90,19 @@ As built:
 - `Application Support/developing.json` counts photos in whose middle the app was ended. After one such end the photo is made at half size first, after two it is left alone until tony picks a look for it. An end in the background doesn’t count.
 - If the engine fails, the look’s baked LUT makes the photo, with the app’s own grain, halation and mist, and the log says so.
 - The RAW decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one’s own.
-- For bench check 13: `DevelopRAW.card(in:mode:)` measures a grey card in the middle of a RAW file, and `stops(to:)` compares two. Put the difference in `DevelopRAW.offsetEV`. `brightest` must be well above 1.0 with a lamp in the picture. If it stops at 1.0, iOS cuts off the highlights, and `extendedDynamicRangeAmount` has to go up to 1 or 2.
+- For bench check 13: `DevelopRAW.card(in:mode:)` measures a grey card in the middle of a RAW file, and `stops(to:)` compares two. Put the difference in `DevelopRAW.offsetEV`. `brightest` must be well above 1.0 with a lamp in the picture. `limitedCardGreen` and `limitedBrightest` come from the same file with `extendedDynamicRangeAmount` 0: the card should be equally bright, the lamp darker. tony’s first test with 0 gave a `brightest` of only 1.33. `decoder` in the report says how iOS reads the file: version, size, baseline exposure, and whether lens correction is supported.
+- `shadowsAndHighlightsReachTheFilmUntouched` in `AppTests` develops greys from 4 stops below middle grey to 4 above. If it fails, its message holds the numbers for all three ranges.
+
+### Why 48 MP ProRAW and not plain sensor RAW
+
+tony likes that Chromagraph works from the RAW data with its own film pipeline. Checked on December 26, 2026:
+
+- Ours is built the same way. iOS only turns the RAW file into plain linear light, and the film engine, a simulation and not a LUT, makes the picture. What stood in the way were Apple’s defaults for highlights and shadows, see the table in step 2.
+- Chromagraph’s photos were 12 MP until version 2.0 of December 24, 2026 added a 48 MP RAW option. Its makers don’t publish the kind of RAW.
+- Apple offers other apps 48 MP only as ProRAW. Plain Bayer RAW is always 12 MP.
+- ProRAW is linear too, but iOS has already merged exposures, removed noise and demosaiced it. No setting undoes that. Published measurements on an iPhone 17 Pro Max in the dark found it about 2.9 stops cleaner than a single Bayer frame, which also had color errors at the edges of the telephoto that ProRAW had corrected.
+- So ProRAW stays the default. It has four times the pixels and more latitude, and it is the file tony takes to Lightroom. *12 RAW* is the mode for a single untouched exposure with its natural noise, and it goes through the same film engine.
+- `BayerDeveloper` isn’t used for photos. It makes Log 2 video planes, and has no noise reduction or lens correction. Demosaicing 12 RAW ourselves would lose both and change nothing about the look, because iOS hands over linear light either way.
 
 # Version 4: film effects on video
 
