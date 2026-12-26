@@ -131,7 +131,7 @@ struct BenchTools: Sendable {
         before = model.camera.snapshot
         last = nil
         stage = .intro
-        model.finish.waitsForTest = true
+        holdOtherWork(true, on: model)
         lookAtPhone(model)
     }
 
@@ -238,7 +238,7 @@ struct BenchTools: Sendable {
     func close(on model: AppModel) {
         guard !isRunning, isOpen else { return }
         stage = .closed
-        model.finish.waitsForTest = false
+        holdOtherWork(false, on: model)
         guard let before else { return }
         self.before = nil
         Task {
@@ -246,6 +246,12 @@ struct BenchTools: Sendable {
             // The camera keeps the mode it has, so a layout that was switched off would stay until the next change.
             await bench.restore(before, setsUpAgain: settings.layouts.contains { !$0.works })
         }
+    }
+
+    /// Finished copies and photos would spoil the speed values.
+    private func holdOtherWork(_ holds: Bool, on model: AppModel) {
+        model.finish.waitsForTest = holds
+        model.photoFinisher.testChanged(isOpen: holds)
     }
 
     func appWentToBackground() {
