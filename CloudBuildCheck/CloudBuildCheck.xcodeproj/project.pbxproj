@@ -1,0 +1,96 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		C0DE00000000000000000001 /* CloudBuildCheck.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CloudBuildCheck.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0DE00000000000000000002 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		C0DE00000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C0DE00000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C0DE00000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C0DE00000000000000000006 = {isa = PBXGroup; children = (C0DE00000000000000000002, C0DE00000000000000000007); sourceTree = "<group>"; };
+		C0DE00000000000000000007 /* Products */ = {isa = PBXGroup; children = (C0DE00000000000000000001); name = Products; sourceTree = "<group>"; };
+		C0DE00000000000000000008 /* CloudBuildCheck */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0DE0000000000000000000B;
+			buildPhases = (C0DE00000000000000000004, C0DE00000000000000000003, C0DE00000000000000000005);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (C0DE00000000000000000002);
+			name = CloudBuildCheck;
+			productName = CloudBuildCheck;
+			productReference = C0DE00000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		C0DE00000000000000000009 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; };
+			buildConfigurationList = C0DE0000000000000000000A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = C0DE00000000000000000006;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C0DE00000000000000000007;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (C0DE00000000000000000008);
+		};
+		C0DE0000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		C0DE0000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		C0DE0000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.cloudbuildcheck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C0DE0000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.cloudbuildcheck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		C0DE0000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (C0DE0000000000000000000C, C0DE0000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C0DE0000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (C0DE0000000000000000000E, C0DE0000000000000000000F); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = C0DE00000000000000000009 /* Project object */;
+}
