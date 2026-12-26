@@ -90,7 +90,7 @@ extension CaptureEngine {
         guard level != .nominal, level != .fair else { return }
         await beginExclusive()
         defer { endExclusive() }
-        guard let take, take.plan.mode.isTooHot(at: level) else { return }
+        guard let take, take.plan.isTooHot(at: level) else { return }
         await endTake(reason: "thermal")
     }
 

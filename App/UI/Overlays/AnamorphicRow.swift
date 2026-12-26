@@ -20,7 +20,8 @@ struct AnamorphicRow: View {
                 }
                 .opacity(isLocked ? 0.35 : 1)
                 if model.scopes.desqueeze != 1 {
-                    Text("The take stays as the lens squeezes it. The screen and finished copies stretch it.")
+                    Text(model.takes.bakesLook ? "The take is recorded stretched, because its look goes into the file."
+                         : "The take stays as the lens squeezes it. The screen and finished copies stretch it.")
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)

@@ -48,7 +48,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
     private func liveContext() throws -> FilmEngineContext {
         switch quality {
         case .live: try .live()
-        case .finish: try .work()
+        case .finish, .recording: try .work()
         }
     }
 
@@ -82,7 +82,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
                     try filmEngineCheck("create stream", ff_session_stream_create(context.handle, &stream))
                 }
                 var settings = film.stream(width: width, height: height, recordedWidth: width,
-                                           realtime: quality == .live, frameIndex: 0)
+                                           realtime: quality != .finish, frameIndex: 0)
                 do {
                     try filmEngineCheck("prepare stream", ff_stream_prepare(
                         stream, UInt32(width), UInt32(height), FF_FMT_RGBA16_FLOAT, &settings))
@@ -157,10 +157,10 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
             }
             // The caller changes the size first and prepares after that.
             guard key.width == output.width, key.height == output.height else { throw LookBusy() }
-            if quality == .finish { frames.wait(until: FilmEngineFrames.limit - 1) }
+            if quality != .live { frames.wait(until: FilmEngineFrames.limit - 1) }
             guard let frame = frames.start() else { throw LookBusy() }
             var settings = film.stream(width: key.width, height: key.height, recordedWidth: recordedWidth,
-                                       realtime: quality == .live, frameIndex: frameIndex)
+                                       realtime: quality != .finish, frameIndex: frameIndex)
             var target = surface(output, FF_FMT_RGBA16_FLOAT)
             do {
                 let status = try call(&settings, &target, now.colour)
@@ -181,7 +181,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
         let gate = try liveContext().gate
         switch quality {
         case .live: try gate.encode(work)
-        case .finish: try gate.wait(work)
+        case .finish, .recording: try gate.wait(work)
         }
     }
 

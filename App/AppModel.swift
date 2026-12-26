@@ -40,6 +40,7 @@ import UIKit
     let drive: ExternalDriveModel
     let takes: TakesModel
     let looks: LooksModel
+    let baked: BakedLookModel
     let calibration: CalibrationModel
     let photo: PhotoModel
     let modeFade: ModeFade
@@ -72,9 +73,10 @@ import UIKit
                            files: LUTFiles(folders: environment.folders), settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
+        baked = BakedLookModel(settings: settings, camera: camera, looks: looks)
         drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
         takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration,
-                           drive: drive, banner: banner)
+                           drive: drive, baked: baked, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
         photoFinisher = PhotoFinisher(files: photoFiles, folders: environment.folders, settings: environment.settings,
                                       developer: PhotoDeveloper(files: LUTFiles(folders: environment.folders)))
@@ -186,7 +188,7 @@ import UIKit
     var desqueeze: Double { isPhotoMode ? 1 : scopes.desqueeze }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : looks.videoLook,
+        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : takes.bakedLook ?? looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,

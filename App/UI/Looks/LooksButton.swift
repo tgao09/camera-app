@@ -7,9 +7,13 @@ struct LooksButton: View {
 
     var body: some View {
         let title = model.screen.isPhoto ? "Looks" : "LUT"
-        let name = model.looks.active?.name ?? "None"
-        let isChanged = model.looks.active.map(model.looks.isChanged) ?? false
+        let baked = model.takes.bakedLook
+        let name = (baked ?? model.looks.active)?.name ?? "None"
+        let isChanged = (baked ?? model.looks.active).map(model.looks.isChanged) ?? false
         Button {
+            guard model.takes.bakedLook == nil else {
+                return model.banner.show("This take keeps the look it began with. Change it after the take.")
+            }
             model.screen.panel = model.screen.panel == nil ? .looks : nil
         } label: {
             VStack(spacing: 0) {

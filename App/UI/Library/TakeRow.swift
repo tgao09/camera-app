@@ -35,7 +35,7 @@ struct TakeRow: View {
 
     /// Width by height. An anamorphic take is stretched along the sensor's width, which is always its longer side.
     private func shape(of picture: UIImage) -> CGFloat {
-        let factor = take.isCleanTake ? take.plan?.desqueeze ?? 1 : 1
+        let factor = take.isCleanTake ? take.plan?.playerStretch ?? 1 : 1
         let aspect = picture.size.width / max(1, picture.size.height)
         return aspect < 1 ? aspect / factor : aspect * factor
     }
@@ -48,7 +48,7 @@ struct TakeRow: View {
         if !take.isCleanTake { parts.append("Finished copy") }
         if take.bytes > 0 { parts.append(take.bytes.formatted(.byteCount(style: .file))) }
         if let drive = take.drive { parts.append("On \(drive.driveName)") }
-        if let look = take.plan?.look { parts.append(look.name) }
+        if let plan = take.plan, let look = plan.look { parts.append(plan.bakesLook ? "\(look.name) in the file" : look.name) }
         if take.isCleanTake, !take.copies.isEmpty { parts.append(take.copies.count == 1 ? "1 copy" : "\(take.copies.count) copies") }
         return parts.joined(separator: " · ")
     }

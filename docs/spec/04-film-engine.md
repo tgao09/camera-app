@@ -25,7 +25,7 @@ The CMake file looks for the shader compiler in SLANG\_ROOT/bin. If it still doe
 
 ## Use it for live video
 
-Make two `ff_context_t`: `live` for the preview, and `work` for finished copies and photos, made when it is first needed. **Why two:** sessions of one context share caches that have no lock, so two threads must never be inside the same context at once. Every call returns `ff_status_t`. On anything but `FF_OK`, log `ff_last_error_message()`, read right after the failed call on the same thread because it is kept per thread, and switch the preview to its normal view.
+Make two `ff_context_t`: `live` for the preview, and `work` for finished copies, photos and takes with the look in the file (`Quality.recording`, WP-51), made when it is first needed. **Why two:** sessions of one context share caches that have no lock, so two threads must never be inside the same context at once. Every call returns `ff_status_t`. On anything but `FF_OK`, log `ff_last_error_message()`, read right after the failed call on the same thread because it is kept per thread, and switch the preview to its normal view.
 
 **One lock per context, held for every engine call.** `prepareLive` waits for the lock and for the frames still in flight, then prepares. `encodeLive` may wait for another encode, but never for a prepare: while one is running or waiting in the `live` context, it throws `LookBusy`, and the preview keeps its last picture for up to 500 ms, then draws the normal view until the look is ready. Work in the `work` context never blocks the preview.
 

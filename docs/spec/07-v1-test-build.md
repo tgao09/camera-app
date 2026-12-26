@@ -132,7 +132,7 @@ actor CaptureEngine: CameraControlling {
 7. If the writer refuses `usesProVideoStorage`, throw a clear error. Never quietly record ProRes without it: that take would stop within seconds.
 8. ProRes data rates drive storage estimates. Export the measured bytes per second of each finished take to settings, by mode.
 
-9) `App/Record/RecorderFactory.swift` chooses by the plan first and the layout second: `bakesLook` is WP-51’s recorder, `ownLogOpenGate` is WP-50’s, the `movieFile` layout is `MovieFileRecorder`, everything else is `SampleRecorder`. Until WP-51 exists, its case throws “not available yet”.
+9) `App/Record/RecorderFactory.swift` chooses by the plan first and the layout second: `bakesLook` is WP-51’s recorder, `ownLogOpenGate` is WP-50’s, the `movieFile` layout is `MovieFileRecorder`, everything else is `SampleRecorder`.
 10) Compare the first frame’s size with the mode’s width and height. If they differ, end the take with the reason `error: wrong frame size` and log both sizes. A scaled-down take must never look like a good one.
 
 **Done when:** Mac build green. `AppTests` in the Simulator feed 48 synthetic `x420` frames and sound to `SampleRecorder` in HEVC, read the file back with `AVAssetReader`, and find 48 frames, 2 seconds, and Apple Log 2 in the format description. *Phone:* checks 5 to 9.

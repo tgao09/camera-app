@@ -89,8 +89,8 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     private func open(with frame: CameraFrame) throws {
         guard let plan, let setup, let writer else { throw RecordError.noTake }
         let width = CVPixelBufferGetWidth(frame.pixelBuffer), height = CVPixelBufferGetHeight(frame.pixelBuffer)
-        guard width == plan.mode.width, height == plan.mode.height else {
-            throw RecordError.wrongFrameSize(wanted: "\(plan.mode.width)x\(plan.mode.height)", got: "\(width)x\(height)")
+        guard width == plan.fileWidth, height == plan.mode.height else {
+            throw RecordError.wrongFrameSize(wanted: "\(plan.fileWidth)x\(plan.mode.height)", got: "\(width)x\(height)")
         }
         // Settings made for another mode would scale the picture.
         if let fileWidth = (setup.videoSettings[AVVideoWidthKey] as? NSNumber)?.intValue,

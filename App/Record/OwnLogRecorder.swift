@@ -12,10 +12,12 @@ protocol TakeFrameMaking: AnyObject, Sendable {
     func prepare(for plan: TakePlan) throws -> TakeFrameFormat
     /// Encodes one picture into `output` and attaches its color tags. Called on one serial queue, a frame at a time.
     /// If it throws, `commands` is thrown away and the frame counts as lost. Otherwise it is always committed.
+    /// `RecordError.cannotKeepUp` ends the take right there.
     func encode(_ frame: CameraFrame, into output: CVPixelBuffer, commands: any MTLCommandBuffer) throws
 }
 
-/// What a `TakeFrameMaking` draws: 10-bit video range, 4:2:0 for HEVC and 4:2:2 for ProRes.
+/// What a `TakeFrameMaking` draws: 10-bit video range, 4:2:0 for HEVC and 4:2:2 for ProRes. The size has to be
+/// `TakePlan.fileWidth` by the mode's height.
 struct TakeFrameFormat {
     var width: Int
     var height: Int
@@ -33,6 +35,7 @@ final class OwnLogRecorder: TakeRecording {
     private struct Job {
         var rate: FrameRate
         var pool: BayerOutputPool
+        var tooSlowNote: String
     }
     /// Why the recorder asked for the end of the take. No problem: it was only too slow.
     private struct Ending { var problem: RecordError? }
@@ -91,7 +94,8 @@ final class OwnLogRecorder: TakeRecording {
     func start(_ plan: TakePlan, to url: URL, setup: RecorderSetup) async throws {
         let format = try maker.prepare(for: plan)
         let job = Job(rate: plan.mode.rate,
-                      pool: try BayerOutputPool(width: format.width, height: format.height, codec: plan.mode.codec))
+                      pool: try BayerOutputPool(width: format.width, height: format.height, codec: plan.mode.codec),
+                      tooSlowNote: plan.tooSlowNote)
         var setup = setup
         setup.videoSettings = format.videoSettings
         try await sink.start(plan, to: url, setup: setup)
@@ -176,6 +180,7 @@ final class OwnLogRecorder: TakeRecording {
             state.inFlight -= 1
             // At the end, a frame that is lost only makes the take shorter. iOS stops the GPU when the app goes to the background.
             guard let failure, state.phase == .running else { return }
+            if case .cannotKeepUp = failure { return end(&state, problem: nil) }
             state.failed += 1
             if state.lastFailure == nil { Log.error(.record, "frame not drawn", ["reason": failure.reason]) }
             state.lastFailure = failure
@@ -183,17 +188,22 @@ final class OwnLogRecorder: TakeRecording {
         }
     }
 
-    /// Inside the lock. The engine hears `.failed` and stops the take, which keeps the file.
+    /// Inside the lock.
     private func endIfTooManyAreLost(_ state: inout State) {
         guard state.phase == .running, state.ending == nil, let job = state.job,
               OwnPictureRules.losesTooMuch(state.lostInTheTake, of: state.arrived + state.gaps.missing, rate: job.rate) else { return }
-        let ending = Ending(problem: state.failed * 2 > state.lostInTheTake ? state.lastFailure : nil)
-        state.ending = ending
-        Log.error(.record, "too many frames lost", [
+        end(&state, problem: state.failed * 2 > state.lostInTheTake ? state.lastFailure : nil)
+    }
+
+    /// Inside the lock. The engine hears `.failed` and stops the take, which keeps the file.
+    private func end(_ state: inout State, problem: RecordError?) {
+        guard state.ending == nil, let job = state.job else { return }
+        state.ending = Ending(problem: problem)
+        Log.error(.record, "own pictures end the take", [
             "arrived": state.arrived, "missing": state.gaps.missing, "skipped": state.skipped, "failed": state.failed,
-            "lostInFile": state.lostInFile, "lostToOpening": state.lostToOpening ?? -1, "reason": ending.problem?.reason ?? "too slow",
+            "lostInFile": state.lostInFile, "lostToOpening": state.lostToOpening ?? -1, "reason": problem?.reason ?? "too slow",
         ])
-        status.send(.failed(ending.problem?.localizedDescription ?? TakeResult.tooSlowNote))
+        status.send(.failed(problem?.localizedDescription ?? job.tooSlowNote))
     }
 
     // MARK: Stop

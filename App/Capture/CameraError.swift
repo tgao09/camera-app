@@ -21,6 +21,7 @@ enum CameraError: LocalizedError, Equatable {
     case photoLost
     case interrupted
     case tooHot
+    case tooHotForBakedLook
     case bakedLookNeedsFrames
     case whiteBalanceNotLocked
     case storage(ProStorageState.Status)
@@ -47,6 +48,7 @@ enum CameraError: LocalizedError, Equatable {
         case .photoLost: "The camera stopped before the photo was finished."
         case .interrupted: "iOS paused the camera."
         case .tooHot: "The phone is too hot to record. Let it cool down first."
+        case .tooHotForBakedLook: "The phone is too hot to record this look into the file. Turn that option off, or let it cool down."
         case .bakedLookNeedsFrames: "A look can't be put into the take in the basic preview. Turn that option off."
         case .whiteBalanceNotLocked: "White balance couldn't be locked, which a RAW take needs."
         case .storage(.notConfigured): "Pro Video Storage isn't set up yet. Reserve space for it in Settings."

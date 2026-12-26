@@ -415,7 +415,7 @@ struct RecorderSetup: @unchecked Sendable {
 }
 
 /// Implemented by SampleRecorder (AVAssetWriter) and MovieFileRecorder (AVCaptureMovieFileOutput),
-/// later by OwnLogRecorder and BakedLookRecorder. RecorderFactory picks one for each take.
+/// and OwnLogRecorder, for our own Log and for baked looks. RecorderFactory picks one for each take.
 /// The camera actor calls it, because the outputs belong to the session.
 protocol TakeRecording: FrameConsumer {
     func statuses() -> AsyncStream<RecorderStatus>
@@ -494,6 +494,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `drive` | `Store/ExternalDriveModel.swift` | WP-52 | The connected drive, and where takes go |
 | `takes` | `Store/TakesModel.swift` | WP-25 | Record state, seconds left, the take list |
 | `looks` | `Store/LooksModel.swift` | WP-22, then WP-42 | All looks, the active one for video and for photo |
+| `baked` | `Record/BakedLookModel.swift` | WP-51 | The switch *Record the look into the file*, one for each kind of video, in memory only |
 | `calibration` | `Diagnostics/CalibrationModel.swift` | WP-23 | One `LensCalibration` per lens, progress of a run |
 | `photo` | `Photo/PhotoModel.swift` | WP-31 | Photo mode, pending develops, last picture |
 | `scopes` | `Render/ScopesModel.swift` | WP-43 | Histogram bins, which overlays are on |
@@ -629,6 +630,15 @@ WP-50 added takes whose pictures the app makes itself:
 - `AppSettings.ownLogOffer` says whether our own Log may be used, and `allows(_:lens:)` answers for one mode.
 - `VideoMode.isTooHot(at:)` says when heat ends a take, and `VideoMode.note` is a sentence for the mode sheet.
 - `Recorders.factory` also needs the `CalibrationStore`.
+
+WP-51 added takes with the look in the file:
+
+- `model.baked` (`BakedLookModel`) has the switch. `isOn` belongs to the current mode, and `isReady` says whether the next take gets its look.
+- `model.takes.bakesLook` is true while the next or running take is such a one. `bakedLook` is the look of the running one, and the preview shows it.
+- `TakePlan.fileWidth` is the width of the file, stretched if the look is baked in. `playerStretch` is what a player still has to add. `isTooHot(at:)` knows the look, so use it instead of the mode’s for a running take.
+- `FinishPasses` turns a look’s linear light into the two planes of a Rec.709 file. Finished copies use it too.
+- A `TakeFrameMaking` that throws `RecordError.cannotKeepUp` ends the take at once and keeps the file.
+- `Recorders.factory` also needs `LUTFiles`.
 
 WP-52 added recording to a drive:
 

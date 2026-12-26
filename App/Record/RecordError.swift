@@ -17,6 +17,9 @@ enum RecordError: LocalizedError {
     case noFrames
     case badSound
     case tooSlow
+    /// The app can't draw the pictures of this take fast enough. Ends it at once, and the file is kept.
+    case cannotKeepUp
+    case noLook
     case noColourValues
     case notDeveloped(String)
     case endedByItself
@@ -45,6 +48,8 @@ enum RecordError: LocalizedError {
         case .noFrames: "The camera delivered no picture."
         case .badSound: "The sound couldn’t be read."
         case .tooSlow: "The storage was too slow, so the take was stopped."
+        case .cannotKeepUp: TakeResult.tooSlowNote
+        case .noLook: "Pick a look first, or turn off recording it into the file."
         case .noColourValues: "The RAW frames carry no color values, so the take was stopped."
         case .notDeveloped: "The pictures couldn’t be developed, so the take was stopped."
         case .endedByItself: "iOS ended the recording."

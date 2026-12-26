@@ -30,7 +30,7 @@ struct AppEnvironment: Sendable {
         let settings = SettingsStore(folders: folders)
         let storage = ProStorage()
         let recorderFactory = Recorders.factory(settings: settings, storage: storage,
-                                                calibrations: CalibrationStore(folders: folders))
+                                                calibrations: CalibrationStore(folders: folders), luts: LUTFiles(folders: folders))
         let looks = liveLooks(folders)
         return AppEnvironment(
             folders: folders,

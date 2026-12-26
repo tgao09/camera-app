@@ -130,7 +130,7 @@ struct RecordButton: View {
         let state = model.screen.recordState
         Button { model.screen.pressRecord() } label: {
             ZStack {
-                Circle().strokeBorder(.white, lineWidth: 4)
+                if isBaking { FilmStripRing() } else { Circle().strokeBorder(.white, lineWidth: 4) }
                 switch state {
                 case .busy:
                     ProgressView().controlSize(.large).tint(.white)
@@ -139,9 +139,10 @@ struct RecordButton: View {
                         Circle().fill(.white).padding(8)
                     } else {
                         let isRecording = state == .recording
-                        RoundedRectangle(cornerRadius: isRecording ? 7 : 28)
+                        let side = isRecording ? 30.0 : isBaking ? 50 : 56
+                        RoundedRectangle(cornerRadius: isRecording ? 7 : side / 2)
                             .fill(.red)
-                            .frame(width: isRecording ? 30 : 56, height: isRecording ? 30 : 56)
+                            .frame(width: side, height: side)
                             .animation(.snappy(duration: 0.2), value: isRecording)
                     }
                 }
@@ -160,6 +161,7 @@ struct RecordButton: View {
         }
     }
 
+    private var isBaking: Bool { !model.screen.isPhoto && model.takes.bakesLook }
     private var isCapturing: Bool { if case .recording = model.takes.status { true } else { false } }
 
     private func isBlocked(_ state: MainScreenModel.RecordState) -> Bool {
@@ -168,7 +170,7 @@ struct RecordButton: View {
 
     private func label(for state: MainScreenModel.RecordState) -> String {
         switch state {
-        case .ready: model.screen.isPhoto ? "Take a photo" : "Record"
+        case .ready: model.screen.isPhoto ? "Take a photo" : isBaking ? "Record with the look in the file" : "Record"
         case .recording: "Stop recording"
         case .busy: "Working"
         case .blocked(let reason): reason

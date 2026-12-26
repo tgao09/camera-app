@@ -238,9 +238,20 @@ As built:
 **Needs** WP-40, WP-50. **Owns** `App/Record/BakedLook*`.
 
 1. A switch per mode, off at every launch: *Record the look into the file*. The red record button gets a film-strip ring while it is on, and the kind in the file name is `BAKED`.
-2. The switch sets `TakePlan.bakesLook`, and `RecorderFactory` then returns `BakedLookRecorder`. It reuses WP-50’s writing code with a `.live` quality pipeline in front of the encoder, takes the look from `TakePlan.look`, and works only on the Log 2 stream in the `singleStream` layout. Hide the switch in RAW modes. Rec.709 tags, as in WP-41.
+2. The switch sets `TakePlan.bakesLook`, and `RecorderFactory` then returns the baked recorder, an `OwnLogRecorder` with `BakedLookFrames`. It reuses WP-50’s writing code with a `.live` quality pipeline in front of the encoder, takes the look from `TakePlan.look`, and works only on the Log 2 stream in the `singleStream` layout. Hide the switch in RAW modes. Rec.709 tags, as in WP-41.
 3. If the pipeline would have to step down, stop the take and say so. A take never changes look halfway.
 4. There is no clean copy, and the first use says that in one sentence with *OK*.
+
+As built:
+
+- `BakedLookFrames` is the `TakeFrameMaking` that draws the look, and `OwnLogRecorder` does the rest. The last step on the GPU, `FinishPasses`, is the one finished copies use, and so are the tags and data rates.
+- *Would have to step down* has its own measure. The pipeline itself runs as `.finish`, so it never simplifies. `LookPace` in `CamCore` takes the GPU’s average over the last frames, and the take ends when it passes 30 ms at 24 fps, the limit of our own Log. The preview’s 14 ms is for a small picture that has to share the GPU, and a 4K look would nearly always pass it. The first 24 frames only count. The file is kept, with `TakeResult.tooSlow`.
+- The film engine draws with `FilmEngine.Quality.recording`: the fast tables of `.live`, but in the context for background work, where it waits its turn. In the live context, the preview could turn its frames away.
+- At `serious` heat a take ends, or doesn’t start, only if its look gets simpler with heat (`Look.getsSimplerWithHeat`): a film look, or a LUT with mist, halation or grain. A plain LUT goes on until `critical`.
+- Without a look, or in the basic preview, the take is a clean one and the ring is off. The row says that a look is missing.
+- The look can’t be changed during such a take. The preview keeps showing the one in the file, and a tap on the looks button says why.
+- An anamorphic take is written stretched, and the library doesn’t stretch it again. Gate weave is in the file. The framing guide crops nothing.
+- *Verify on phone:* 2 minutes at 24 fps with a LUT and with a film look, the GPU time at 4K, heat, colors next to the preview and to a finished copy, and a 5108 x 2160 file in both codecs.
 
 **Done when:** *Phone:* 2 minutes at 24 fps without dropped frames.
 
