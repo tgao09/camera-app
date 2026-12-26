@@ -82,7 +82,8 @@ private struct Bench {
 
     init() throws {
         settings = SettingsStore(folders: folders)
-        recorder = SampleRecorder(settings: settings, storage: ProStorage())
+        // The Simulator's encoder can fall behind while other tests run. That isn't what these tests are about.
+        recorder = SampleRecorder(settings: settings, storage: ProStorage(), patience: .seconds(2))
         url = try folders.takes().appending(path: "test.mov")
     }
 
