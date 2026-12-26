@@ -186,6 +186,8 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
     }
 
     private static let holdTime = 1.0
+    /// How long the exposure of a new lens takes to find its place.
+    private static let settleTime = 1.0
 
     let actions: AsyncStream<CameraButtonAction>
     private let send: AsyncStream<CameraButtonAction>.Continuation
@@ -196,6 +198,9 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
     private var lenses: Set<Lens> = []
     private var looks = CameraButtonLooks()
     private var snapshot = CameraSnapshot()
+    /// The last reading of the lens before. Until another one comes, nothing is known about the new lens.
+    private var oldReadout: CameraReadout?
+    private var settlesUntil: ContinuousClock.Instant?
     private var isActive = false
     private var isCovering = false
     private var isCheckPlanned = false
@@ -212,6 +217,8 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
     func configure(_ session: AVCaptureSession, for snapshot: CameraSnapshot, lenses: Set<Lens>) {
         self.lenses = lenses
         self.snapshot = snapshot
+        oldReadout = snapshot.readout
+        settlesUntil = nil
         guard session.supportsControls, let plan = newPlan() else { return }
         connect(plan, to: session)
     }
@@ -222,8 +229,8 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
         switch snapshot.phase {
         case .starting, .running: break
         case .idle, .needsPermission, .interrupted, .failed:
-            // iOS may never say goodbye when the session stops, and our dial must not stay hidden.
-            isActive = false
+            // iOS may never say goodbye when the session stops, and our dial must not stay hidden. `isActive` is left to
+            // iOS: cleared here just after a restart, it would never come back.
             setCovering(false)
         }
         guard isConfigured, plan != nil else { return }
@@ -306,6 +313,12 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
     private func showValues() {
         guard let plan else { return }
         let now = ContinuousClock.now
+        if oldReadout != nil, snapshot.readout != oldReadout {
+            oldReadout = nil
+            settlesUntil = now + .seconds(Self.settleTime)
+        }
+        if let end = settlesUntil, end <= now { settlesUntil = nil }
+        let isSettled = oldReadout == nil && settlesUntil == nil
         for index in entries.indices {
             let kind = entries[index].control.kind
             let canMove = plan.canMove(kind, in: snapshot)
@@ -315,7 +328,7 @@ final class CameraControlPanel: NSObject, AVCaptureSessionControlsDelegate, @unc
             // What the camera moves by itself stands still while somebody may be about to turn it.
             if isCovering, !entries[index].isStale, plan.isAuto(kind, in: snapshot) { continue }
             guard let position = plan.position(kind, in: snapshot, activeLook: looks.activeID) else { continue }
-            entries[index].isStale = false
+            if isSettled { entries[index].isStale = false }
             guard !Self.isSame(position, entries[index].shown) else { continue }
             // Before the call, because iOS may answer it with an action.
             entries[index].shown = position
