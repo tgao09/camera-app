@@ -623,6 +623,13 @@ WP-53 added gate weave and the anamorphic lens:
 - `TakePlan.desqueeze` is the same for a take. A recorder that writes a clean file ignores it. One that writes a finished picture, such as WP-51, has to stretch it: `Anamorphic.width(_:stretchedBy:)` gives the width, and a `LiveLookPipeline` with an output of that width does the rest.
 - `GateWeave(look:seed:)` is nil when nothing moves. `shift(at:)` is where the picture has gone.
 
+WP-50 added takes whose pictures the app makes itself:
+
+- `OwnLogRecorder(maker:settings:storage:)` records what a `TakeFrameMaking` draws. That one names the camera frames it wants (`input`), gives the size and `videoSettings` in `prepare(for:)`, and encodes one picture into a command buffer in `encode(_:into:commands:)`. It has to attach the color tags to the picture.
+- `AppSettings.ownLogOffer` says whether our own Log may be used, and `allows(_:lens:)` answers for one mode.
+- `VideoMode.isTooHot(at:)` says when heat ends a take, and `VideoMode.note` is a sentence for the mode sheet.
+- `Recorders.factory` also needs the `CalibrationStore`.
+
 WP-52 added recording to a drive:
 
 - `model.drive` (`ExternalDriveModel`) knows the connected drive. `place(for:)` says where a take of a mode goes, and `modes(of:)` what can be chosen right now. Use it instead of `capabilities.videoModes` wherever a person picks a mode.

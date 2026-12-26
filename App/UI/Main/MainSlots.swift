@@ -52,6 +52,7 @@ import SwiftUI
         PhotoSettingsRow(model: model)
         FinishedPhotoRow(model: model)
         BenchRow(model: model)
+        OwnLogRow(model: model)
         ExternalDriveInfo(model: model)
     }
 }

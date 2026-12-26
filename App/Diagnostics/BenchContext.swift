@@ -170,7 +170,13 @@ import Synchronization
     func restore(_ before: CameraSnapshot, setsUpAgain: Bool) async {
         if setsUpAgain { await attempt("new setup") { try await $0.apply(.photo(.proRAW48), layout: nil) } }
         if before.stop.lens != .wide24 { await attempt("lens") { try await $0.select(before.stop.lens.baseStop) } }
-        if let mode = before.mode { await attempt("mode") { try await $0.apply(mode, layout: nil) } }
+        if var mode = before.mode {
+            // The test may have hidden our own Log, and then the camera would stay in the mode above.
+            if let video = mode.video, !model.settings.values.ownLogOffer.allows(video, lens: before.stop.lens) {
+                mode = .video(FormatChoice.standardMode(.log2, rate: video.rate, codec: video.codec))
+            }
+            await attempt("mode") { [mode] in try await $0.apply(mode, layout: nil) }
+        }
         await attempt("focal length") { try await $0.select(before.stop) }
         model.camera.setExposure(before.exposureChange == nil ? before.requestedExposure : before.exposure)
         model.camera.setFocus(before.focus)

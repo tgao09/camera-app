@@ -42,8 +42,8 @@ private let formats = [
 
 @Test func onlyOfferedModesAreListed() {
     let modes = FormatChoice.videoModes(in: formats)
-    #expect(modes.count == 20)
-    #expect(!modes.contains { $0.source == .ownLogOpenGate })
+    #expect(modes.count == 30)
+    #expect(modes.count { $0.source == .ownLogOpenGate } == 10)      // `OwnLogOffer` decides who sees them
     #expect(FormatChoice.videoModes(in: [formats[3]]).isEmpty)
     #expect(FormatChoice.photoModes(in: [formats[7]]) == [.bayer12])
     #expect(FormatChoice.photoModes(in: formats) == PhotoMode.allCases)

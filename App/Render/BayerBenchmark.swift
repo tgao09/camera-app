@@ -212,9 +212,11 @@ final class BayerBenchmark: FrameConsumer, @unchecked Sendable {
         result.developed += 1
         gpuTimes.append(milliseconds)
         guard let recorder else { return }
-        guard let sample = sampleBuffer(frame) else { return fail("No sample buffer for a developed frame.") }
-        recorder.consume(CameraFrame(sampleBuffer: sample, pixelBuffer: frame.buffer, kind: .log2YCbCr,
-                                     colour: .appleLog2, info: frame.info))
+        let duration = CMTime(seconds: 1 / framesPerSecond, preferredTimescale: 24_000)
+        guard let picture = CameraFrame(rendered: frame.buffer, at: frame.time, duration: duration, info: frame.info) else {
+            return fail("No sample buffer for a developed frame.")
+        }
+        recorder.consume(picture)
     }
 
     private func fail(_ reason: String) {
@@ -223,20 +225,6 @@ final class BayerBenchmark: FrameConsumer, @unchecked Sendable {
             Log.error(.bench, "RAW frame not developed", ["reason": reason])
             result.lastError = reason
         }
-    }
-
-    private func sampleBuffer(_ frame: Developed) -> CMSampleBuffer? {
-        var description: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: frame.buffer,
-                                                     formatDescriptionOut: &description)
-        guard let description else { return nil }
-        var timing = CMSampleTimingInfo(duration: CMTime(seconds: 1 / framesPerSecond, preferredTimescale: 24_000),
-                                        presentationTimeStamp: frame.time, decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: frame.buffer,
-                                                 formatDescription: description, sampleTiming: &timing,
-                                                 sampleBufferOut: &sample)
-        return sample
     }
 
     // MARK: Helpers

@@ -61,6 +61,7 @@ struct BenchTools: Sendable {
     @ObservationIgnored private(set) var isInFront = true
     /// The camera as it was before the test.
     @ObservationIgnored private var before: CameraSnapshot?
+    @ObservationIgnored private var ownLogBefore: OwnLogOffer?
 
     init(environment: AppEnvironment, settings: SettingsModel, report: ReportStore) {
         self.environment = environment
@@ -129,6 +130,7 @@ struct BenchTools: Sendable {
         model.screen.isDrawerOpen = false
         model.screen.focus.clear()
         before = model.camera.snapshot
+        ownLogBefore = settings.values.ownLogOffer
         last = nil
         stage = .intro
         holdOtherWork(true, on: model)
@@ -243,8 +245,9 @@ struct BenchTools: Sendable {
         self.before = nil
         Task {
             let bench = BenchContext(check: 0, model: model, runner: self)
-            // The camera keeps the mode it has, so a layout that was switched off would stay until the next change.
-            await bench.restore(before, setsUpAgain: settings.layouts.contains { !$0.works })
+            // The camera keeps the mode it has, so a layout that was switched off would stay until the next change, and
+            // so would the list of modes with or without our own Log.
+            await bench.restore(before, setsUpAgain: settings.values.ownLogOffer != ownLogBefore || settings.layouts.contains { !$0.works })
         }
     }
 
@@ -375,6 +378,7 @@ struct BenchTools: Sendable {
         let build = DeviceInfo.iosBuild
         let verdicts = LayoutVerdict.list(file.trials)
         let engine = file.result(of: FilmEngineCheck.id)?.values[FilmEngineCheck.verdict]?.text
+        let ownLog = OwnLogRecord(checks: file.checks, iosBuild: build)
         settings.change { settings in
             for verdict in verdicts {
                 guard let layout = CaptureLayout(rawValue: verdict.layout) else { continue }
@@ -382,10 +386,11 @@ struct BenchTools: Sendable {
             }
             if let engine { settings.usesFilmEngineLive = engine == "yes" }
             settings.benchIOSBuild = build
+            settings.ownLog = ownLog
         }
         Log.info(.bench, "bench finished", [
             "layouts": verdicts.map { "\($0.mode.settingsKey) \($0.layout) \($0.works)" }.joined(separator: ", "),
-            "filmEngineLive": engine ?? "not measured",
+            "filmEngineLive": engine ?? "not measured", "ownLog": "\(ownLog.offer)",
         ])
     }
 }
