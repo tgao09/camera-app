@@ -66,7 +66,8 @@ struct LooksPanel: View {
     }
 }
 
-private struct LookChip: View {
+/// One look in a strip. The photo viewer uses it too.
+struct LookChip: View {
     let name: String
     let isActive: Bool
     let action: () -> Void

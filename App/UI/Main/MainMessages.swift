@@ -8,21 +8,38 @@ struct BannerView: View {
 
     var body: some View {
         if let message = banner.message {
-            Button { banner.dismiss() } label: {
-                HStack(spacing: 8) {
-                    Text(message.text)
-                        .font(.system(size: 14, weight: .medium))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.93)
-                    if message.staysUntilTapped { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)) }
+            HStack(spacing: 0) {
+                Button { banner.dismiss() } label: {
+                    HStack(spacing: 8) {
+                        Text(message.text)
+                            .font(.system(size: 14, weight: .medium))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.93)
+                        if message.staysUntilTapped { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)) }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: MainLayout.touch)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(minHeight: MainLayout.touch)
-                .background(.black.opacity(0.75), in: .rect(cornerRadius: 14))
+                .accessibilityHint("Tap to dismiss")
+                if let action = message.action {
+                    Button {
+                        banner.dismiss()
+                        action.run()
+                    } label: {
+                        Text(action.title)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.yellow)
+                            .padding(.trailing, 14)
+                            .frame(minHeight: MainLayout.touch)
+                            .contentShape(Rectangle())
+                    }
+                    .fixedSize()
+                }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Tap to dismiss")
+            .background(.black.opacity(0.75), in: .rect(cornerRadius: 14))
             .task(id: message.id) {
                 guard !message.staysUntilTapped else { return }
                 // Cancelled when a newer message takes the place. That one must stay.
@@ -41,6 +58,11 @@ struct StatusLabels: View {
         HStack(spacing: 8) {
             if model.camera.snapshot.layout == .movieFile {
                 label("Basic preview", colour: .white)
+            }
+            // The stripes of photo mode show where Apple's small live picture clips, not the sensor.
+            if model.screen.isPhoto, model.scopes.showsZebras, !model.scopes.showsFalseColour,
+               model.camera.snapshot.phase == .running {
+                label("Stripes: preview clip", colour: .white)
             }
             if model.screen.isTakeRunning, CameraNotice(model.camera.snapshot) == .tooHot(isCameraOff: false) {
                 label("Too hot, the take is being stopped", colour: .red)

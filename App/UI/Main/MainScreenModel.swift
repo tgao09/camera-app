@@ -9,7 +9,7 @@ import Observation
     enum Panel: Equatable { case looks, lookEditor }
     /// Covers the screen.
     enum Sheet: String, Identifiable {
-        case modes, library, settings
+        case modes, library, photos, settings
         var id: Self { self }
     }
 
@@ -31,16 +31,21 @@ import Observation
     @ObservationIgnored private let banner: BannerModel
     /// The mode to go back to from Photo.
     @ObservationIgnored private var lastVideoMode: VideoMode?
+    /// And the other way round. The settings only decide the first one.
+    @ObservationIgnored private var lastPhotoMode: PhotoMode?
+    @ObservationIgnored private let fade: ModeFade
     /// Between a press and the first change of `takes.status`. Two flags, so a slow start can't block a stop.
     private var isStarting = false
     @ObservationIgnored private var isStopping = false
 
-    init(camera: CameraModel, takes: TakesModel, photo: PhotoModel, settings: SettingsModel, banner: BannerModel) {
+    init(camera: CameraModel, takes: TakesModel, photo: PhotoModel, settings: SettingsModel, banner: BannerModel,
+         fade: ModeFade) {
         self.camera = camera
         self.takes = takes
         self.photo = photo
         self.settings = settings
         self.banner = banner
+        self.fade = fade
         focus = FocusModel(camera: camera)
     }
 
@@ -115,21 +120,24 @@ import Observation
         guard let mode = camera.snapshot.mode, mode.isPhoto != wantsPhoto else { return }
         guard !isTakeRunning else { return refuseModeChange() }
         let capabilities = camera.snapshot.capabilities
-        let next: CaptureMode?
+        let change: @MainActor () async -> Void
         if wantsPhoto {
             if case .video(let video) = mode { lastVideoMode = video }
             let offered = capabilities?.photoModes ?? []
-            let photoMode = offered.contains(settings.defaultPhotoMode) ? settings.defaultPhotoMode : offered.first
-            next = photoMode.map(CaptureMode.photo)
+            guard let next = FormatChoice.nearest(to: lastPhotoMode ?? settings.defaultPhotoMode, in: offered) else {
+                return banner.show("This lens offers no photo mode.")
+            }
+            change = { [photo] in await photo.apply(next) }
         } else {
-            next = videoMode(from: capabilities?.videoModes ?? []).map(CaptureMode.video)
-        }
-        guard let next else {
-            banner.show(wantsPhoto ? "This lens offers no photo mode." : "This lens offers no video mode.")
-            return
+            if case .photo(let photo) = mode { lastPhotoMode = photo }
+            guard let next = videoMode(from: capabilities?.videoModes ?? []) else {
+                return banner.show("This lens offers no video mode.")
+            }
+            change = { [camera] in await camera.apply(.video(next)) }
         }
         panel = nil
-        Task { await camera.apply(next) }
+        let hasFrames = camera.snapshot.phase == .running && camera.snapshot.layout != .movieFile
+        Task { await fade.over(hasFrames: hasFrames, change) }
     }
 
     /// The last one used, then the default from the settings, then anything the lens offers.
@@ -137,6 +145,12 @@ import Observation
         if let lastVideoMode, offered.contains(lastVideoMode) { return lastVideoMode }
         let sameSource = offered.filter { $0.source == settings.defaultVideoSource }
         return sameSource.first { $0.rate == settings.defaultFrameRate } ?? sameSource.first ?? offered.first
+    }
+
+    /// Starts with the newest photo.
+    func openPhotos() {
+        photo.viewedID = nil
+        sheet = .photos
     }
 
     func openModes() {

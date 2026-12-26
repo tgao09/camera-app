@@ -495,8 +495,8 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 - `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
 - `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
 - `LooksModel`: `looks`, `videoLook`, `photoLook`. Since WP-22 also `active` and `apply(_:)` for the current mode, `luts` for the imported ones and `isPickingFiles`, which opens the file picker. Every change of a look is saved. `CalibrationModel`: `measured`, `calibration(for:)`.
-- `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
-- `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
+- `PhotoModel`: `blockedReason`, `capture()`, which the shutter and the volume buttons call. WP-31 added `apply(_:)` to change the photo mode, `look` (nil in 48 HEIF), `photos` with the last 200, `finishing` and `problems`.
+- `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.photos`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `DialModel`: `owner`, `tap(_:)`, `toggleAuto(_:)`, `note`, and `isCoveredBySystem`, which WP-26 sets while the Camera Control overlay is on screen.
 - `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`. WP-43 added `showsHistogram`, `showsGrid`, `histogram` (the newest `HistogramReading`, about 12 a second while it is on) and `level`. False color, histogram and grid are kept in `AppSettings`.
 
@@ -506,7 +506,7 @@ Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for 
 
 Three helpers are shared by everyone:
 
-- `BannerModel` (`model.banner`): `show(_ text:)` or `show(_ error:)` puts a message in the one line at the top. Pass it to your model at `init`.
+- `BannerModel` (`model.banner`): `show(_ text:)` or `show(_ error:)` puts a message in the one line at the top. `show(_:action:)` adds a button to it. Pass it to your model at `init`.
 - `model.addFrameConsumer(_:)` and `removeFrameConsumer(_:)`: for something that wants frames for a while, such as a calibration run. Don't call `setConsumers` on the camera yourself.
 - `Broadcaster<Value>` (`App/Support/Broadcaster.swift`): the latest value plus any number of `AsyncStream`s, callable from any queue. Use it for `snapshots()`, `statuses()` and `states()`.
 
@@ -545,6 +545,14 @@ WP-15 added photo mode. What its callers rely on:
 - `PhotoFiles` in `App/Capture/PhotoFiles.swift` names and writes photos. Use one instance for the whole app. Call `reserve(_:)` when the shutter is pressed and `save(_:at:look:wantsFinished:)` when the photo arrives, off the main thread. Hold a `BackgroundTime` from before `capturePhoto` until `save` has returned, or iOS may suspend the app in the middle of writing.
 - `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
 - RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
+
+WP-31 added the photo screen, and the seam to WP-32:
+
+- `PhotoFinishing` in `App/Photo/PhotoFinishing.swift` is what makes finished pictures. `PhotoModel.init` takes one as `finisher`, nil until WP-32 is in. It gets `start(report:)` once and `photoChanged(_:)` for each new photo or new look, and answers with `PhotoFinishEvent`s.
+- A photo is named by the URL of its sidecar, and the sidecar on disk is the truth. Change it only through `model.photoFiles.change(_:)`, which throws when the photo was deleted. `model.photoFiles` is the one `PhotoFiles` of the app.
+- `needsFinishing` is also true when `finished.look` isn't `look`, so a look picked in the viewer survives a restart. `finished.look` is therefore the look that was asked for, even when a baked LUT stood in for it.
+- *RAW only* deletes the finished file and sets `wantsFinished` to false. `settings.finishesPhotos` decides what new photos get.
+- `FakeCamera.setPhotoStep { }` makes a fake photo wait, fail or come out differently.
 
 WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
 
@@ -593,6 +601,7 @@ struct AppEnvironment: Sendable {
     @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View { EmptyView() }   // over `layout.picture`
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func photos(_ model: AppModel) -> some View { EmptyView() }          // the viewer, WP-31
     @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }   // strip above the shutter
     @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { EmptyView() }  // under the looks button
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }  // what to do when recording is off

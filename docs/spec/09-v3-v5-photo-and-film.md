@@ -36,6 +36,15 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 7. A thumbnail of the last photo sits under the shutter. It shows the untouched preview at once and swaps to the finished photo when WP-32 delivers it. Tap to open the viewer: zoom, look strip, *RAW only*, share, delete.
 8. *48 HEIF* is Apple’s finished picture. It is saved as it is and gets no film look. The look button is dimmed there and says why.
 
+As built:
+
+- `PhotoFinishing` is the seam to WP-32, described in **Shared contracts**.
+- The switch goes back to the last photo mode. The setting only decides the first one. If a lens turns out not to offer a mode, the nearest one comes on and the banner says so.
+- The exposure note names only what was set by hand and changed. The hint in the dark waits 1.5 seconds and until no other message is on screen. Both are in `CamCore/Controls/PhotoNotes.swift`.
+- `ModeFade` draws the last frame through the preview renderer and lays it over the screen until the camera has changed.
+- The viewer pages through the last 200 photos. It shows up to 4096 pixels on the long side, because a whole 48 MP picture takes 200 MB of memory. A RAW-only photo is developed by iOS for the viewer if at least 1.5 GB is free, otherwise its small built-in picture has to do.
+- *Finish RAW photos with the look* in Settings is on by default. Off means that new photos are RAW only.
+
 **Done when:** `AppTests` cover switching modes, the 3-photo limit and the exposure warning on the fake camera. *Phone:* check 13 with real scenes.
 
 ## WP-32 Develop the photo

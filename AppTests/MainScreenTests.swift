@@ -207,4 +207,5 @@ import UIKit
     model.sceneChanged(to: .background)
     try await takeScreenshotsOfTheLooks()
     try await takeScreenshotsOfTheGuides()
+    try await takeScreenshotsOfPhotoMode()
 }
