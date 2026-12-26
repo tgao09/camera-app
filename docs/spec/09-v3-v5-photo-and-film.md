@@ -16,7 +16,7 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 4. Map `FilmSettings` to the engine, and write App/Resources/looks.json by encoding the eight first looks as \[Look\], as the tables in **Film engine** say. `prepareLive` compares the new look with the prepared one. A different size, stock, print, medium, or push and pull prepares the stream again, and until that is done `encodeLive` throws `LookBusy`. Anything else changes only the descriptor and returns at once.
 5. Every call checks its status. `LookBusy` isn’t an error. After 3 errors in a row the renderer reports itself broken, and the preview goes back to the normal view with a banner.
 6. **FilmEngineProbe** is what bench check 14 calls. For three looks it renders 240 frames at 1280 x 720 and 1920 x 1080 from a synthetic Log 2 color-bar and grey-ramp frame in the real 4:2:2 format, then one 12 MP still. It reports GPU milliseconds, the grey ramp, and whether the bars’ colors change sharply at the right column. The limit for live use is 12 ms at 1280 x 720.
-7. **Fallback:** `scripts/bake-looks.sh` makes the same eight looks as `.cube` files on Linux. They are the safety net for a hot phone. `FilmEngine.usable(_:)` puts one in place of each look whose parts are missing, and of all of them when the engine can’t start. Too slow or too hot is up to WP-40, step 4. If bench check 14 says the engine isn’t good for live use, `isGoodForLive` in the report, make the LUTs the preview’s looks in WP-40 for good.
+7. **Fallback:** `scripts/bake-looks.sh` makes the same eight looks as `.cube` files on Linux. They are the safety net for a hot phone. `FilmEngine.usable(_:)` puts one in place of each look whose parts are missing, and of all of them when the engine can’t start. Too slow or too hot is up to WP-40, step 4. If bench check 14 says the engine isn’t good for live use, `isGoodForLive` in the report, WP-13 sets `AppSettings.usesFilmEngineLive` to false, and the LUTs are the preview’s looks from then on.
 8. Credits: add Vogel, the profiles’ CC BY-SA notice, and the files from `THIRD_PARTY_NOTICES.md` to `App/Resources/licences.json`.
 
 **Done when:** the app builds with and without the framework. In the Simulator, or on the phone if the Simulator’s GPU can’t run it, a grey ramp comes out in rising order and middle grey stays neutral within 0.03. Two more tests: a still in strips equals the same still in one piece within one 10-bit code, seams included, and moving the push and pull slider for 5 seconds during live drawing gives no errors.
@@ -81,7 +81,7 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 
 1. `LiveLookPipeline` sits between the preview renderer and `LookRendering`, implements that protocol itself, and is what AppModel hands to setLookRenderers for both kinds. It picks the engine for film looks and `CubeRenderer` for LUTs.
 2. Mist and vignette aren’t in the engine’s live path, so do them here, in linear light, before the film:
-   - **Mist:** half-size copy, three more halvings, a 9-tap blur on each, added back as `mix(image, blur, mist * 0.35)`. The threshold is soft and starts at 1.0 linear, so only highlights glow.
+   - **Mist:** half-size copy, three more halvings, a 9-tap blur on each, added back as `image + (blur - glowing part of the image) * mist * 0.35`, so the light is spread and not doubled. The threshold is soft and starts at 1.0 linear, so only highlights glow.
    - **Vignette:** multiply by `mix(1, cos4(angle), vignette)`, with the angle from the lens’s 35 mm focal length.
    - With either one on, or for frames that aren’t Log 2, decode the frame ourselves by its `FrameColour` to linear Rec.2020 RGBA16F and use the engine’s RGBA input.
 3. LUT looks get their own light grain and halation, so a user LUT can have both. Grain: a tiled 512 x 512 blue-noise texture, a new offset each frame, strongest in the mid-tones, amplitude 0.02 x slider. Halation: the mist blur in red only, threshold 2.0 linear, strength 0.12 x slider.
@@ -89,6 +89,17 @@ Version 3 adds film photos, version 4 brings film effects to video, and version 
 5. Photo and RAW preview frames aren’t Apple Log. `prepareLive` gets their `FrameColour`. Decode them with it to linear Rec.2020, matching `FrameColour.linearRec2020`, and use the engine’s RGBA input. For a LUT, encode that to the LUT’s input space. The look never touches the recorded buffer.
 
 **Done when:** `AppTests` compare a grey ramp and one highlight with stored results. *Phone:* 10 minutes of 4K Log 2 with *Day 250* on and no dropped frames in the file.
+
+As built:
+
+- The order is mist, halation of a LUT look, vignette, exposure of a LUT look, film or LUT, grain of a LUT look. One set of small blurred pictures serves mist and halation. A look without any of these costs nothing extra, and Log 2 frames then go straight to the engine or the LUT.
+- What glows is `over² / (over + 0.5)`, where `over` is the light above the threshold. There is no edge where it starts.
+- The vignette counts 35 mm focal length along the diagonal. 48 and 200 mm use their own number, because they are crops.
+- The noise is made once in the app with `LiveLookMath.blueNoise`, by taking coarse blotches out of random numbers. One value covers one pixel up to about 2,880 pixels of width and two in a 4K copy. The same `frameIndex` always gives the same grain.
+- LUT looks carry their sliders in `Look.effects`. A film look that uses its LUT keeps its exposure and vignette too, so the picture doesn’t jump.
+- `LookGovernor` in `CamCore` decides the steps, and skips those that change nothing for the look. Slow means an average above 14 ms over at least 24 and at most 60 frames, measured anew after each step. Hot phones get 20 seconds between two steps. Steps return one at a time, each after 60 calm seconds. If a return fails within a minute, the wait doubles, up to 16 minutes, so the look doesn’t flicker back and forth.
+- Photos ignore the `effects` of a LUT look. WP-42 adds that.
+- The shaders ran on Linux as C++ to get the stored results. *Verify on phone:* the time per frame with mist on, and whether 14 ms is the right limit while the GPU runs at a low clock.
 
 ## WP-41 Finished copies
 

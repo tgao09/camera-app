@@ -54,7 +54,7 @@ The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_
 **Output textures need the usage `.renderTarget`**, live and for stills, because the engine draws into them.
 
 - **4:2:2 chroma:** the engine documents 4:2:0 input. 4:2:2 works as well: color bars match our own decode within 0.01, and their edges within 2 pixels. Frames in any other format are decoded to linear Rec.2020 in our own shader first and go through `ff_stream_encode_metal_command_buffer`, which takes an RGBA16F texture.
-- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own two passes before the engine.
+- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own passes before the engine.
 
 ## Use it for photos and finished copies
 
@@ -93,4 +93,4 @@ If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview
 2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
 3. Red changes fastest, and the header is `TITLE "<look id>"`.
 
-`FilmEngine.bakedLUT(for:)` gives the LUT version of a look. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.
+`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.

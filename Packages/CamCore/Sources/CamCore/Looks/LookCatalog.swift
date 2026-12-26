@@ -44,6 +44,12 @@ public struct LookCatalog: Sendable {
             if name.isEmpty { return "file is empty" }
             // The path is joined to the LUT folder and must stay inside it.
             if name.hasPrefix("/") || name.split(separator: "/").contains("..") { return "file isn't a plain path" }
+            guard let effects = look.effects else { return nil }
+            return firstOutside([
+                ("exposureEV", effects.exposureEV, -2...2), ("grain", effects.grain, 0...2),
+                ("halation", effects.halation, 0...2), ("mist", effects.mist, 0...1),
+                ("vignette", effects.vignette, 0...1),
+            ])
         case .film(let film):
             if film.stockID.isEmpty { return "stockID is empty" }
             if film.printID?.isEmpty == true { return "printID is empty" }
@@ -53,10 +59,15 @@ public struct LookCatalog: Sendable {
                 ("halation", film.halation, 0...2), ("mist", film.mist, 0...1), ("vignette", film.vignette, 0...1),
                 ("gateWeave", film.gateWeave, 0...1),
             ]
-            for (name, value, range) in sliders where !range.contains(value) {
-                return "\(name) is outside \(Int(range.lowerBound)) to \(Int(range.upperBound))"
-            }
+            if let problem = firstOutside(sliders) { return problem }
             if !(film.gateWidthMM > 0) { return "gateWidthMM must be above 0" }
+        }
+        return nil
+    }
+
+    private static func firstOutside(_ sliders: [(String, Double, ClosedRange<Double>)]) -> String? {
+        for (name, value, range) in sliders where !range.contains(value) {
+            return "\(name) is outside \(Int(range.lowerBound)) to \(Int(range.upperBound))"
         }
         return nil
     }

@@ -1,0 +1,34 @@
+import CamCore
+import Foundation
+import simd
+
+/// What the live look's shaders need for one frame. Same memory as `LiveLookUniforms` in LiveLook.metal.
+struct LiveLookUniforms {
+    var decode: FrameDecode
+    var chromaOffset = SIMD2<Float>(0, 0)
+    var blurStep = SIMD2<Float>(0, 0)
+    var gain: Float
+    var mist: Float
+    var halation: Float
+    var grain: Float
+    var vignette: Float
+    var cornerTangent: Float
+    var clipsBlack: UInt32
+    var grainScale: UInt32
+    var grainOffset: SIMD2<UInt32>
+    var padding = SIMD2<UInt32>(0, 0)
+
+    init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
+        decode = FrameDecode(colour)
+        gain = Float(exp2(effects.exposureEV))
+        mist = Float(effects.mist * LiveLookMath.mistShare)
+        halation = Float(effects.halation * LiveLookMath.halationShare)
+        grain = Float(effects.grain * LiveLookMath.grainAmplitude)
+        vignette = Float(effects.vignette)
+        cornerTangent = Float(LiveLookMath.cornerTangent(focalLength35: focalLength35))
+        clipsBlack = isFilm ? 1 : 0
+        grainScale = UInt32(LiveLookMath.grainScale(width: width))
+        let offset = LiveLookMath.grainOffset(frameIndex: frameIndex, side: LiveLookPasses.noiseSide)
+        grainOffset = SIMD2(UInt32(offset.x), UInt32(offset.y))
+    }
+}
