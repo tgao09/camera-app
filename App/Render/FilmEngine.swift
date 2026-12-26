@@ -28,20 +28,19 @@ enum FilmEngine {
         }
     }
 
-    /// Leaves out the film looks whose film, print or paper isn't in the engine's pack, and logs them.
-    /// LUT looks always stay.
+    /// Swaps each film look whose film, print or paper isn't in the engine's pack for its baked LUT, and logs it.
     static func usable(_ looks: [Look]) async -> [Look] {
         await Task.detached(priority: .userInitiated) {
-            looks.filter { look in
-                guard case .film(let film) = look.kind else { return true }
+            looks.compactMap { look in
+                guard case .film(let film) = look.kind else { return look }
                 do {
                     let missing = try FilmEngineContext.live().missingParts(of: film)
-                    guard !missing.isEmpty else { return true }
-                    Log.error(.looks, "look hidden", ["look": look.id, "missing": missing.joined(separator: ", ")])
+                    guard !missing.isEmpty else { return look }
+                    Log.error(.looks, "film look not available", ["look": look.id, "missing": missing.joined(separator: ", ")])
                 } catch {
-                    Log.error(.looks, "look hidden", ["look": look.id, "error": "\(error)"])
+                    Log.error(.looks, "film look not available", ["look": look.id, "error": "\(error)"])
                 }
-                return false
+                return bakedLUT(for: look)
             }
         }.value
     }
@@ -50,9 +49,18 @@ enum FilmEngine {
     static func makeRenderer(_ quality: Quality) -> (any LookRendering)? { nil }
     static func warmUp() {}
     static func usable(_ looks: [Look]) async -> [Look] {
-        looks.filter { if case .film = $0.kind { false } else { true } }
+        looks.compactMap { if case .film = $0.kind { bakedLUT(for: $0) } else { $0 } }
     }
     #endif
+
+    /// The same film look as a LUT that ships with the app, for `CubeRenderer`: much cheaper, but without grain,
+    /// halation and the look's sliders. Looks that aren't built in have none.
+    static func bakedLUT(for look: Look) -> Look? {
+        guard case .film = look.kind, Bundle.main.url(forResource: look.id, withExtension: "cube") != nil else { return nil }
+        var baked = look
+        baked.kind = .cube(file: "bundle:\(look.id).cube", input: .appleLog2)
+        return baked
+    }
 }
 
 enum FilmEngineError: LocalizedError, Equatable {

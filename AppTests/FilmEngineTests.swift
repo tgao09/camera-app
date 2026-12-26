@@ -42,12 +42,15 @@ private func shippedLooks() throws -> [Look] {
     return catalog.looks
 }
 
-@Test func withoutTheEngineOnlyLUTLooksStay() async throws {
+@Test func everyLookCanBeShown() async throws {
     let looks = try shippedLooks()
     let film = looks.filter { if case .film = $0.kind { true } else { false } }
-    let usable = await FilmEngine.usable(looks)
     #expect(film.count == 8)
-    #expect(usable.count == (FilmEngine.version == "none" ? looks.count - film.count : looks.count))
+    #expect(film.allSatisfy { FilmEngine.bakedLUT(for: $0) != nil })
+    let usable = await FilmEngine.usable(looks)
+    #expect(usable.map(\.id) == looks.map(\.id))
+    // The LUTs only stand in when there is no engine.
+    #expect((usable == looks) == (FilmEngine.version != "none"))
 }
 
 // MARK: With the engine

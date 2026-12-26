@@ -41,7 +41,7 @@ enum FilmEngineNames {
     private static let names = Mutex<[String: Name]>([:])
 
     static func pointer(_ text: String) -> UnsafePointer<CChar>? {
-        names.withLock { names in
+        names.withLock { names -> Name? in
             if let known = names[text] { return known }
             guard let copy = strdup(text) else { return nil }
             let name = Name(pointer: UnsafePointer(copy))

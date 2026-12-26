@@ -78,7 +78,7 @@ As built:
    - Rec.709 input: linear, AWG to Rec.709, the normal view’s shoulder, power 1/2.4, then feed in.
    - Output is read as Rec.709 with gamma 2.4: raise to 2.4, then Rec.709 to P3. `strength` mixes with the normal view in linear light.
 4. Store the table in a 3D `.rgba16Float` texture and interpolate tetrahedrally in the shader, matching `CubeFile.sample` within 1/1023.
-5. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
+5. Pass the looks from `looks.json` through `FilmEngine.usable(_:)` first. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
 6. The active look is saved per mode, video and photo. The take’s sidecar names it.
 7. Ship one LUT of our own, *Neutral 709*, in App/Resources/LUTs/. A small Swift script writes it from the normal view with the CamCore functions. A cube look whose file starts with bundle: is read from the app bundle instead of Application Support, by its file name alone because XcodeGen copies resources flat, and baked film looks use the same rule. Add its entry to looks.json, or create that file if WP-30 hasn’t yet. The feature can then be tested without any import.
 

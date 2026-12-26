@@ -19,7 +19,6 @@ Five open source projects cover most of the hard parts, with licenses that let a
 | XcodeGen 2.49.1 | MIT | Makes the Xcode project from `project.yml` |
 | xcbeautify, on GitHub’s image | MIT | Readable build logs |
 | Slang 2026.24.2 | Apache-2.0 with LLVM exception | Compiles the film engine’s shaders |
-| `spectral_film_lut` 0.20.1, `janlohse/spectral_film_lut` @ `dd6b3ff2131c3c52ffabcc72196d71d73e717a2c` | MIT, © Jan Lohse | Bakes the fallback LUTs. Its data sheets cover more than 60 films |
 | OpenColorIO 2.6.0 | BSD-3-Clause | Source of the Apple Log constants, nothing copied |
 
 ## Read, never copy
