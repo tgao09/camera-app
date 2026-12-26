@@ -30,7 +30,7 @@ Make two `ff_context_t`: `live` for the preview, and `work` for finished copies 
 **One lock per context, held for every engine call.** `prepareLive` waits for the lock and for the frames still in flight, then prepares. `encodeLive` may wait for another encode, but never for a prepare: while one is running or waiting in the `live` context, it throws `LookBusy`, and the preview keeps its last picture for up to 500 ms, then draws the normal view until the look is ready. Work in the `work` context never blocks the preview.
 
 1. `ff_context_create_metal(&desc, device, queue, &context)` with `GPU.device` and `GPU.previewQueue` for `live` or `GPU.workQueue` for `work`, `compiled_shader_dir` = the bundled `FilmEngine/shaders-iphoneos`, `initial_pack_path` = the pack, `lut_cache_entries = 8`, `transient_pool_bytes = 48 MB`.
-2. Off the main thread at launch, `ff_context_prewarm_pipelines` with an archive in Caches, then prepare a small stream for a print, a slide and a paper look, because the first call leaves out the shaders for moving pictures, then `ff_context_save_binary_archive`. Without this the first frame stutters.
+2. Off the main thread at launch, `ff_context_prewarm_pipelines` with an archive in Caches, then prepare a small stream for a print, a slide and a paper look, because the first call leaves out the shaders for moving pictures, then `ff_context_save_binary_archive`. Without this the first frame stutters. Never save the archive in the Simulator: Metal ends the app there with an assertion. On the phone, an attempt that never came back isn't repeated.
 3. `ff_stream_desc_init_default(&s)`, then set the fields in the table below. Swift strings passed as `stock_id` and `print_id` must outlive the call, so keep them in one C-string cache.
 4. `ff_stream_prepare(session, width, height, FF_FMT_RGBA16_FLOAT, &s)` when the size, stock, print, medium or push and pull changes. The engine refuses a frame whose settings differ from the prepared ones in any of these. All other sliders just change `s`. While a finger drags the push and pull slider, prepare at most every 250 ms, and once more when it lifts.
 5. Per frame, `ff_stream_encode_metal_ycbcr_command_buffer(session, commandBuffer, &input, &s, &target, &result)`. It encodes into our command buffer and doesn’t commit it. Never have more than 2 frames in flight.
@@ -54,7 +54,7 @@ The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_
 **Output textures need the usage `.renderTarget`**, live and for stills, because the engine draws into them.
 
 - **4:2:2 chroma:** the engine documents 4:2:0 input. 4:2:2 works as well: color bars match our own decode within 0.01, and their edges within 2 pixels. Frames in any other format are decoded to linear Rec.2020 in our own shader first and go through `ff_stream_encode_metal_command_buffer`, which takes an RGBA16F texture.
-- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own two passes before the engine.
+- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own passes before the engine.
 
 ## Use it for photos and finished copies
 
@@ -93,4 +93,4 @@ If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview
 2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
 3. Red changes fastest, and the header is `TITLE "<look id>"`.
 
-`FilmEngine.bakedLUT(for:)` gives the LUT version of a look. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.
+`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.

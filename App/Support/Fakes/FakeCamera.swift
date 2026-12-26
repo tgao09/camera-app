@@ -63,6 +63,7 @@ actor FakeCamera: CameraControlling {
         state.update {
             $0.mode = mode
             $0.layout = chosen
+            if case .photo = mode { $0.photoReadiness = .ready } else { $0.photoReadiness = .off }
             if case .video(let video) = mode, !video.allowsCropStops, $0.stop.zoomFactor != 1 {
                 $0.stop = $0.stop.lens == .wide24 ? .mm24 : .mm100
             }
@@ -179,8 +180,12 @@ actor FakeCamera: CameraControlling {
                                                         colorSpace: space) else {
             throw FakeCameraError("The test photo couldn't be made.")
         }
-        return CapturedPhoto(fileData: data, mode: mode, info: frame.info, requested: state.value.exposure,
-                             wasExposureChanged: false)
+        let now = state.value
+        return CapturedPhoto(fileData: data, mode: mode, info: frame.info, requested: now.exposure,
+                             wasExposureChanged: false, takenAt: .now, stop: now.stop,
+                             whiteBalance: .init(request: now.whiteBalance, kelvin: now.readout?.kelvin ?? 5600,
+                                                 tint: now.readout?.tint ?? 0),
+                             width: CVPixelBufferGetWidth(frame.pixelBuffer), height: CVPixelBufferGetHeight(frame.pixelBuffer))
     }
 
     func diagnostics() -> CameraDiagnostics {

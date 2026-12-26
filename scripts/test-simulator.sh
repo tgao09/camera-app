@@ -14,6 +14,7 @@ scripts/run-xcodebuild.sh build/logs/simulator.log -project ProCam.xcodeproj -sc
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/Simulator \
   -resultBundlePath build/Tests.xcresult -parallel-testing-enabled NO \
   CODE_SIGNING_ALLOWED=NO test && status=0 || status=$?
+echo "=== Measured"; grep -hE 'film engine (ready|probe)' build/logs/simulator.log | cut -c1-2000 || true
 # xcodebuild also succeeds when it finds no tests at all, so count them and name each one in the log.
 [ -d build/Tests.xcresult ] || exit "$status"
 xcrun xcresulttool get test-results tests --path build/Tests.xcresult > build/logs/tests.json

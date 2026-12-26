@@ -234,5 +234,6 @@ static float3 logDecode(float3 p) {
 4. CameraModel gets an isCaptureReady value for the shutter button. Allow a new shot while the last one is still processing when `photoOutput.captureReadiness` says ready. Show it as busy otherwise.
 5. If a wanted size or RAW type isn’t offered by the lens, throw an error that names the nearest one that is, and let `LensCapabilities.photoModes` hide it from then on.
 6. Adapt from Lucent’s `CameraService.swift`, with credit.
+7. `PhotoFiles` reserves a name for each shot and writes the photo and its `PhotoSidecar`, which lives in `CamCore/Files`. WP-13, 31 and 32 use both.
 
 **Done when:** Mac build green. *Phone:* check 13.

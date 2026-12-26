@@ -114,7 +114,7 @@ final class HistogramCounter: FrameConsumer, @unchecked Sendable {
             let milliseconds = (done.gpuEndTime - done.gpuStartTime) * 1000
             if let error = done.error {
                 self?.readings.send(nil)        // an old histogram would look like a new one
-                self?.queue.async { self?.report(error) }
+                self?.queue.async { [weak self] in self?.report(error) }
             } else {
                 let size = 3 * CodeHistogram.binCount
                 let first = held.bins.contents().bindMemory(to: UInt32.self, capacity: size)

@@ -2,13 +2,29 @@ import CamCore
 import CoreVideo
 import Metal
 
+/// Keeps textures from a cache alive, and the cache for as long as they need it. A `CVMetalTexture` reports back to its
+/// cache when it goes, and crashes if the cache is being freed on another thread at that moment.
+/// `@unchecked Sendable`: nothing changes until the last owner lets go.
+final class CachedTextures: @unchecked Sendable {
+    private var textures: [CVMetalTexture]
+    private let cache: CVMetalTextureCache
+
+    init(_ textures: [CVMetalTexture], of cache: CVMetalTextureCache) {
+        self.textures = textures
+        self.cache = cache
+    }
+
+    // The textures first. Swift promises no order for the rest.
+    deinit { withExtendedLifetime(cache) { textures = [] } }
+}
+
 /// The two planes of a camera frame as textures, without a copy.
 /// Keep it until the GPU is done: without the `CVMetalTexture` objects iOS reuses the memory, and frames tear.
 /// `@unchecked Sendable`: wraps Apple buffers and never changes.
 struct PreviewTextures: @unchecked Sendable {
     let luma: any MTLTexture
     let chroma: any MTLTexture
-    private let owners: [CVMetalTexture]
+    private let owners: CachedTextures
     private let pixelBuffer: CVPixelBuffer
 
     /// nil for anything but two planes of luma and chroma, such as a Bayer frame.
@@ -29,7 +45,7 @@ struct PreviewTextures: @unchecked Sendable {
               let second = plane(1, is8Bit ? .rg8Unorm : .rg16Unorm) else { return nil }
         luma = first.1
         chroma = second.1
-        owners = [first.0, second.0]
+        owners = CachedTextures([first.0, second.0], of: cache)
         pixelBuffer = buffer
     }
 

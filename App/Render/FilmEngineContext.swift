@@ -67,16 +67,31 @@ final class FilmEngineContext: @unchecked Sendable {
                 try filmEngineCheck("prepare stream", ff_stream_prepare(stream, 320, 180, FF_FMT_RGBA16_FLOAT, &settings))
             }
         }
-        if !isKnown {
-            // Moved into place when complete, so the app can be closed at any moment.
-            let unfinished = archive.appendingPathExtension("new")
-            try? FileManager.default.removeItem(at: unfinished)
-            try gate.prepare {
-                try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, unfinished.path))
-            }
-            try FileManager.default.moveItem(at: unfinished, to: archive)
-        }
+        if !isKnown { try save(to: archive) }
         Log.info(.looks, "film engine ready", ["seconds": (ContinuousClock.now - start) / .seconds(1)])
+    }
+
+    /// Metal ends the whole app when it can't save, instead of returning an error. That would happen at every launch,
+    /// so an attempt that never came back isn't repeated. Without the file, the first look only takes longer.
+    private func save(to archive: URL) throws {
+        #if targetEnvironment(simulator)
+        // The Simulator is known to end the app here.
+        #else
+        let attempt = archive.appendingPathExtension("attempt")
+        guard !FileManager.default.fileExists(atPath: attempt.path) else {
+            Log.warning(.looks, "film engine shaders not saved, because the last attempt never ended")
+            return
+        }
+        try Data().write(to: attempt)
+        defer { try? FileManager.default.removeItem(at: attempt) }
+        // Moved into place when complete, so the app can be closed at any moment.
+        let unfinished = archive.appendingPathExtension("new")
+        try? FileManager.default.removeItem(at: unfinished)
+        try gate.prepare {
+            try filmEngineCheck("save shaders", ff_context_save_binary_archive(handle, unfinished.path))
+        }
+        try FileManager.default.moveItem(at: unfinished, to: archive)
+        #endif
     }
 
     private static let oneOfEachMedium = [

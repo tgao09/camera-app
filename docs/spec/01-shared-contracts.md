@@ -223,6 +223,15 @@ public struct FilmSettings: Codable, Hashable, Sendable {
     public var gateWidthMM: Double = 24.9
 }
 
+/// What the app itself adds around a look. Film looks have their own sliders in `FilmSettings`.
+public struct LookEffects: Codable, Hashable, Sendable {
+    public var exposureEV: Double      // -2...2, light before the LUT
+    public var grain: Double           // 0...2
+    public var halation: Double        // 0...2
+    public var mist: Double            // 0...1
+    public var vignette: Double        // 0...1
+}
+
 public struct Look: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: Codable, Hashable, Sendable {
         case film(FilmSettings)
@@ -233,6 +242,7 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var name: String            // what the button shows
     public var kind: Kind
     public var strength: Double        // 0...1, cube looks only
+    public var effects: LookEffects?   // cube looks only, nil = the plain LUT
 }
 ```
 
@@ -324,11 +334,20 @@ struct CameraSnapshot: Sendable, Equatable {
     /// When the newest exposure request reached the frames, on their own clock (`FrameInfo.ptsSeconds`).
     /// nil while a request is on its way, and when iOS never said.
     var exposureSettledPTS: Double?
+    var photoReadiness: PhotoReadiness = .off
     var recording: RecorderStatus = .idle
     /// A take the camera ended by itself, because of heat, a call or an error. `stopRecording` returns it once more.
     /// Gone when the next take starts.
     var endedTake: TakeResult?
     var message: CameraMessage?           // the last thing the camera had to say without being asked
+}
+
+/// Whether the camera takes the next photo at once.
+enum PhotoReadiness: Sendable, Equatable {
+    case off            // not in photo mode, or not running
+    case ready
+    case pausing        // for a moment between two shots, too short to show
+    case busy           // still exposing or processing
 }
 
 /// The `id` tells two equal texts apart, so each is shown once.
@@ -374,6 +393,11 @@ struct CapturedPhoto: Sendable {
     let info: FrameInfo
     let requested: ExposureRequest
     let wasExposureChanged: Bool // the system used other values than requested
+    let takenAt: Date
+    let stop: FocalStop
+    let whiteBalance: TakeSidecar.WhiteBalance
+    let width: Int               // as the camera announced it, before any turning
+    let height: Int
 }
 
 enum RecorderStatus: Sendable, Equatable {
@@ -522,6 +546,16 @@ WP-11 added the real recorders. What their callers rely on:
 - A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
 - The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
 
+WP-15 added photo mode. What its callers rely on:
+
+- `capturePhoto(mode)` needs the camera in `.photo(mode)` already, or throws `modeChanged`. It returns when the file is ready. The next call may start before that, as soon as `model.camera.isCaptureReady` is true. `snapshot.photoReadiness` tells a short pause from a busy camera, and the shutter button already follows both.
+- It waits up to 2 seconds for the output, and briefly for an exposure change that is still on its way. Every call ends with a photo or an error, at the latest 30 seconds after the shutter fired.
+- Changing the mode, the lens or leaving the app first waits up to 10 seconds for photos in progress. Between two photo modes on one lens nothing is set up again, so the picture doesn’t flash.
+- A photo mode that the lens turns out not to offer throws `photoNotOffered` with the nearest one, and disappears from `capabilities.photoModes` until the next launch.
+- `PhotoFiles` in `App/Capture/PhotoFiles.swift` names and writes photos. Use one instance for the whole app. Call `reserve(_:)` when the shutter is pressed and `save(_:at:look:wantsFinished:)` when the photo arrives, off the main thread. Hold a `BackgroundTime` from before `capturePhoto` until `save` has returned, or iOS may suspend the app in the middle of writing.
+- `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
+- RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
+
 WP-26 added the Camera Control button, all of it in `App/Capture/CameraControls.swift`:
 
 - `CameraButtonModel` passes the button's actions on to `CameraModel`, `MainScreenModel.select(_:)` and `LooksModel.apply(_:)`, and sends the list of looks to the camera after every change. Nobody has to tell it about a new look.
@@ -533,6 +567,13 @@ WP-24 added the modes and the framing guides:
 - `ModeOffer.list(_:)` groups the video modes of a lens, and `model.choose(_ mode:)` switches to one from a sheet. It closes the sheet, because the banner is under it.
 - `VideoCodec.usesProStorage` says where a take inside the phone goes: ProRes into the reserved space, HEVC into the app’s folder.
 - `ChoiceChip`: one of a few short choices in a line.
+
+WP-40 put one `LiveLookPipeline` in both look places:
+
+- `model.lookConditions` tells it the phone’s heat, the focal length for the vignette, and `AppSettings.usesFilmEngineLive`. With that setting off, film looks use their LUTs in the preview. Bench check 14 sets it.
+- `step` says how far the look is simplified right now.
+- A finished copy makes its own: `LiveLookPipeline(cube: CubeRenderer(…), film: FilmEngine.makeRenderer(.finish), quality: .finish)`. Call `update(LiveLookConditions(focalLength35: …))` with the take’s `stop`, or the vignette is that of 24 mm. It never simplifies. Its `output` needs the usages `.renderTarget` and `.shaderWrite`.
+- `renderStill` passes a photo on to the engine or to `CubeRenderer`. The `effects` of a LUT look aren’t applied to photos yet: WP-42.
 
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
@@ -550,7 +591,7 @@ struct AppEnvironment: Sendable {
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
-    var filmLooks: (any LookRendering)?   // nil in a build without the film engine
+    var filmLooks: (any LookRendering)?   // the same LiveLookPipeline as cubeLooks, since WP-40
     var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment

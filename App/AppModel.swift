@@ -74,6 +74,7 @@ import UIKit
         }
         connectConsumers()
         followPreviewSettings()
+        followLookConditions()
     }
 
     // MARK: Start and stop
@@ -160,5 +161,19 @@ import UIKit
             Task { @MainActor [weak self] in self?.followPreviewSettings() }
         }
         environment.preview.update(current)
+    }
+
+    var lookConditions: LiveLookConditions {
+        LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(camera.snapshot.stop.rawValue),
+                           usesEngine: settings.usesFilmEngineLive)
+    }
+
+    /// The same for what the live look needs besides the look itself.
+    private func followLookConditions() {
+        guard let looks = environment.filmLooks as? LiveLookPipeline else { return }
+        let current = withObservationTracking { lookConditions } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followLookConditions() }
+        }
+        looks.update(current)
     }
 }
