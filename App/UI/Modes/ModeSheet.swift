@@ -11,7 +11,7 @@ struct ModeSheet: View {
 
     var body: some View {
         let snapshot = model.camera.snapshot
-        let offers = ModeOffer.list(snapshot.capabilities?.videoModes ?? [])
+        let offers = ModeOffer.list(model.drive.modes(of: snapshot.capabilities))
         Form {
             ForEach(offers) { offer in
                 Section { row(offer, current: snapshot.mode?.video) }
@@ -75,8 +75,11 @@ struct ModeSheet: View {
     private func details(of mode: VideoMode) -> String {
         let start = "\(mode.codec.title) at \(mode.rate.label), "
         guard let storage else { return start + "…" }
-        return start + mode.spaceText(storage: storage, freeDiskBytes: freeDiskBytes,
-                                      measuredBytesPerSecond: model.settings.bytesPerSecond[mode.settingsKey])
+        let onDrive = model.drive.isInUse
+        return start + mode.spaceText(storage: storage,
+                                      freeDiskBytes: onDrive ? model.drive.state.drive?.freeBytes : freeDiskBytes,
+                                      measuredBytesPerSecond: model.settings.bytesPerSecond[mode.settingsKey],
+                                      onDrive: onDrive)
     }
 
     private func pick(_ mode: VideoMode) {
@@ -93,6 +96,8 @@ extension AppModel {
         // that failed gets another try.
         // The looks and their editor belong to the mode they were opened in.
         if isPhotoMode { screen.panel = nil }
+        // ProRes doesn't go there, so the choice is over.
+        if settings.recordPlace == .phone, mode.codec.usesProStorage { settings.recordPlace = .fast }
         Task { await camera.apply(.video(mode)) }
     }
 }

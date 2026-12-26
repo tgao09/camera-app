@@ -18,6 +18,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
     private var output: AVCaptureMovieFileOutput?
     private var plan: TakePlan?
     private var url: URL?
+    private var isOnDrive = false
     private var startedAt: Date?
     private var hasEnded = false
     private var failure: RecordError?
@@ -44,13 +45,14 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
                 throw RecordError.wrongFrameSize(wanted: "\(plan.mode.width)x\(plan.mode.height)", got: "\(size.width)x\(size.height)")
             }
         }
-        try configure(output, connection, plan: plan, metadata: setup.metadata)
+        try configure(output, connection, plan: plan, url: url, metadata: setup.metadata)
         try lock.withLock {
             guard phase == .idle else { throw RecordError.alreadyUsed }
             phase = .recording
             self.output = output
             self.plan = plan
             self.url = url
+            isOnDrive = !TakeRules.isInsidePhone(url)
         }
         status.send(.arming)
         do {
@@ -64,7 +66,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         followProgress()
     }
 
-    private func configure(_ output: AVCaptureMovieFileOutput, _ connection: AVCaptureConnection, plan: TakePlan,
+    private func configure(_ output: AVCaptureMovieFileOutput, _ connection: AVCaptureConnection, plan: TakePlan, url: URL,
                            metadata: [AVMetadataItem]) throws {
         let codec = plan.mode.codec.avCodec
         guard output.availableVideoCodecTypes.contains(codec) else {
@@ -73,7 +75,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         try ObjC.catching("setOutputSettings") {
             output.setOutputSettings([AVVideoCodecKey: codec.rawValue], for: connection)
         }
-        output.movieFragmentInterval = TakeRules.fragmentInterval
+        output.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
         output.metadata = metadata.isEmpty ? nil : metadata
         // After the codec, because support depends on the current settings.
         if plan.usesProStorage, !output.isProVideoStorageSupported { throw RecordError.storageRefused }
@@ -144,10 +146,11 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         let background = await BackgroundTime.begin("Finish take")
         await withCheckedContinuation { continuation in
             let done = ResumeOnce(continuation)
-            let hasEnded = lock.withLock {
+            let (hasEnded, isOnDrive) = lock.withLock {
                 waiting = done
-                return self.hasEnded
+                return (self.hasEnded, self.isOnDrive)
             }
+            if isOnDrive { done.resume(after: TakeRules.drivePatience) }
             if hasEnded { return done.resume() }
             do {
                 try ObjC.catching("stopRecording") { output.stopRecording() }
@@ -173,6 +176,8 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
     private func inspect(_ plan: TakePlan, url: URL, reason: String) async -> TakeResult {
         var seconds = 0.0, frames = 0, dropped = 0
         do {
+            // iOS gave no answer in time, so the file can't be read either.
+            guard lock.withLock({ hasEnded || failure != nil }) else { throw RecordError.tooSlow }
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw RecordError.noFrames }
             let (size, average, range) = try await track.load(.naturalSize, .nominalFrameRate, .timeRange)

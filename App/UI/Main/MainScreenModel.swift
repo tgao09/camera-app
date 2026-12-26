@@ -133,7 +133,7 @@ import Observation
             change = { [photo] in await photo.apply(next) }
         } else {
             if case .photo(let photo) = mode { lastPhotoMode = photo }
-            guard let next = videoMode(from: capabilities?.videoModes ?? []) else {
+            guard let next = videoMode(from: takes.drive.modes(of: capabilities)) else {
                 return banner.show("This lens offers no video mode.")
             }
             change = { [camera] in await camera.apply(.video(next)) }

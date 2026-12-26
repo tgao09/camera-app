@@ -50,10 +50,11 @@ public struct TakeSidecar: Codable, Hashable, Sendable {
     public var calibration: LensCalibration?
     public var whiteBalance: WhiteBalance
     public var exposures: [ExposureEntry]
+    public var drive: DriveFile?        // nil = the movie is on the phone
 
     public init(plan: TakePlan, startedAt: Date, result: TakeResult? = nil, appBuild: String, phoneModel: String,
                 iosVersion: String, calibration: LensCalibration?, whiteBalance: WhiteBalance,
-                exposures: [ExposureEntry] = []) {
+                exposures: [ExposureEntry] = [], drive: DriveFile? = nil) {
         self.plan = plan
         self.startedAt = startedAt
         self.result = result
@@ -63,6 +64,7 @@ public struct TakeSidecar: Codable, Hashable, Sendable {
         self.calibration = calibration
         self.whiteBalance = whiteBalance
         self.exposures = exposures
+        self.drive = drive
     }
 
     public var isFinished: Bool { result != nil }

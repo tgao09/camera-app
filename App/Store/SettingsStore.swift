@@ -22,6 +22,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var defaultFrameRate = FrameRate.fps24
     var defaultPhotoMode = PhotoMode.proRAW48
     var recordsSound = true
+    /// The person's choice. Where a take really goes also depends on the codec and on the drive being there.
+    var recordPlace = RecordPlace.fast
     var makesFinishedCopies = true
     var finishesPhotos = true           // RAW photos also get a finished picture, with the look
     var finishedPhotoFormat = FinishedPhotoFormat.heic

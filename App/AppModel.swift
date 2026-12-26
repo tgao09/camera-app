@@ -37,6 +37,7 @@ import UIKit
     let settings: SettingsModel
     let camera: CameraModel
     let dial: DialModel
+    let drive: ExternalDriveModel
     let takes: TakesModel
     let looks: LooksModel
     let calibration: CalibrationModel
@@ -71,7 +72,9 @@ import UIKit
                            settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
-        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
+        drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
+        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration,
+                           drive: drive, banner: banner)
         photoFiles = PhotoFiles(folders: environment.folders)
         photoFinisher = PhotoFinisher(files: photoFiles, folders: environment.folders, settings: environment.settings,
                                       developer: PhotoDeveloper(files: LUTFiles(folders: environment.folders)))
