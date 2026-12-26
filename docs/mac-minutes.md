@@ -8,3 +8,5 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | Date (UTC) | Run | Job | Minutes | Total | Result |
 | --- | --- | --- | --- | --- | --- |
 | 26 Dec | Cloud build test, 2 runs | ipa | 2 | 2 | Green, before this repository's own build |
+| 26 Dec | App build 1 | ipa | 1 | 3 | Green, WP-00 |
+| 26 Dec | App build 2 | both | 3 | 6 | Green, WP-01 compiled at the first try. The log didn't show whether any test ran |

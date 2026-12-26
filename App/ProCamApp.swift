@@ -2,15 +2,36 @@ import SwiftUI
 
 @main
 struct ProCamApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var model = AppModel(environment: .current())
+
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 8) {
-                Text("ProCam").font(.largeTitle.bold())
-                Text(AppInfo.versionText).monospacedDigit()
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black)
+            MainScreen(model: model)
+                .overlay(alignment: .bottomLeading) { TestPartsLabel(names: model.environment.fakeParts) }
+                .preferredColorScheme(.dark)
+                .persistentSystemOverlays(.hidden)
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in model.sceneChanged(to: phase) }
+    }
+}
+
+/// Warns that a build on a real phone still runs on fakes. The Simulator always does, so it shows nothing there.
+private struct TestPartsLabel: View {
+    let names: [String]
+
+    var body: some View {
+        #if !targetEnvironment(simulator)
+        if !names.isEmpty {
+            Text("Test parts: \(names.joined(separator: ", "))")
+                .font(.footnote.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.red, in: .capsule)
+                .padding(8)
+                .allowsHitTesting(false)
+        }
+        #endif
     }
 }
