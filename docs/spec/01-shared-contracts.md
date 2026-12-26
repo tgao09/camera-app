@@ -522,6 +522,13 @@ WP-11 added the real recorders. What their callers rely on:
 - A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
 - The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
 
+WP-24 added the modes and the framing guides:
+
+- `model.settings.framingGuides`: none, one or two guides. `framingGuides.main` is the one for `TakePlan.framing`, `.none` when all are off. `FramingGuide.frame(in:)` places a guide on the screen, and `rect(width:height:)` crops pixels.
+- `ModeOffer.list(_:)` groups the video modes of a lens, and `model.choose(_ mode:)` switches to one from a sheet. It closes the sheet, because the banner is under it.
+- `VideoCodec.usesProStorage` says where a take inside the phone goes: ProRes into the reserved space, HEVC into the app’s folder.
+- `ChoiceChip`: one of a few short choices in a line.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
