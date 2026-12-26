@@ -46,24 +46,18 @@ final class LiveLookPasses: @unchecked Sendable {
         var uniforms = uniforms
         // Chroma sits on the left one of its two pixels, not between them.
         uniforms.chromaOffset.x = chroma.width < luma.width ? 0.5 / Float(luma.width) : 0
-        run(pipelines.decode, [luma, chroma, first], uniforms, encoder)
+        Self.run(pipelines.decode, [luma, chroma, first], uniforms, encoder)
         guard hasGlow else { return first }
 
         var source = first
         for (index, (glow, _)) in glows.enumerated() {
-            run(index == 0 ? pipelines.bright : pipelines.halve, [source, glow], uniforms, encoder)
+            Self.run(index == 0 ? pipelines.bright : pipelines.halve, [source, glow], uniforms, encoder)
             source = glow
         }
         // As wide on a 4K copy as in the smaller preview.
         let reach = Float(min(max(Double(width) / LiveLookMath.designWidth, 0.5), 2))
-        // After all halvings, because each level is made from the unblurred one above it.
-        for (glow, partner) in glows {
-            uniforms.blurStep = SIMD2(reach / Float(glow.width), 0)
-            run(pipelines.blur, [glow, partner], uniforms, encoder)
-            uniforms.blurStep = SIMD2(0, reach / Float(glow.height))
-            run(pipelines.blur, [partner, glow], uniforms, encoder)
-        }
-        run(pipelines.compose, [first] + glows.map(\.0) + [second], uniforms, encoder)
+        Self.blur(glows, pipelines, reach: reach, uniforms, encoder)
+        Self.run(pipelines.compose, [first] + glows.map(\.0) + [second], uniforms, encoder)
         return second
     }
 
@@ -74,18 +68,30 @@ final class LiveLookPasses: @unchecked Sendable {
                      uniforms: LiveLookUniforms) throws {
         guard let noise else { return }
         let encoder = try Self.encoder(commandBuffer)
-        run(pipelines.grain, [input, noise.texture, output], uniforms, encoder)
+        Self.run(pipelines.grain, [input, noise.texture, output], uniforms, encoder)
         encoder.endEncoding()
     }
 
-    private static func encoder(_ commandBuffer: any MTLCommandBuffer) throws -> any MTLComputeCommandEncoder {
+    /// After all halvings, because each level is made from the unblurred one above it.
+    static func blur(_ glows: [(any MTLTexture, any MTLTexture)], _ pipelines: Pipelines, reach: Float,
+                     _ uniforms: LiveLookUniforms, _ encoder: any MTLComputeCommandEncoder) {
+        var uniforms = uniforms
+        for (glow, partner) in glows {
+            uniforms.blurStep = SIMD2(reach / Float(glow.width), 0)
+            Self.run(pipelines.blur, [glow, partner], uniforms, encoder)
+            uniforms.blurStep = SIMD2(0, reach / Float(glow.height))
+            Self.run(pipelines.blur, [partner, glow], uniforms, encoder)
+        }
+    }
+
+    static func encoder(_ commandBuffer: any MTLCommandBuffer) throws -> any MTLComputeCommandEncoder {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw LiveLookError.metal("no encoder") }
         return encoder
     }
 
     /// The last texture is the output and sets the size.
-    private func run(_ pipeline: any MTLComputePipelineState, _ textures: [any MTLTexture], _ uniforms: LiveLookUniforms,
-                     _ encoder: any MTLComputeCommandEncoder) {
+    static func run(_ pipeline: any MTLComputePipelineState, _ textures: [any MTLTexture], _ uniforms: LiveLookUniforms,
+                    _ encoder: any MTLComputeCommandEncoder) {
         guard let output = textures.last else { return }
         var uniforms = uniforms
         encoder.setComputePipelineState(pipeline)
@@ -101,8 +107,8 @@ final class LiveLookPasses: @unchecked Sendable {
 
     // MARK: Pieces
 
-    private struct Pipelines: @unchecked Sendable {     // never changes, and pipelines may be used from any thread
-        let decode, bright, halve, blur, compose, grain: any MTLComputePipelineState
+    struct Pipelines: @unchecked Sendable {     // never changes, and pipelines may be used from any thread
+        let decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
 
         static let shared = Result { try Pipelines() }
 
@@ -118,10 +124,12 @@ final class LiveLookPasses: @unchecked Sendable {
             blur = try pipeline("liveLookBlur")
             compose = try pipeline("liveLookCompose")
             grain = try pipeline("liveLookGrain")
+            photoBright = try pipeline("liveLookPhotoBright")
+            photo = try pipeline("liveLookPhoto")
         }
     }
 
-    private static func texture(width: Int, height: Int) throws -> any MTLTexture {
+    static func texture(width: Int, height: Int) throws -> any MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height,
                                                                   mipmapped: false)
         descriptor.usage = [.shaderRead, .shaderWrite]
@@ -130,9 +138,9 @@ final class LiveLookPasses: @unchecked Sendable {
         return texture
     }
 
-    private struct Noise: @unchecked Sendable { let texture: any MTLTexture }       // only read once it is filled
+    struct Noise: @unchecked Sendable { let texture: any MTLTexture }       // only read once it is filled
 
-    private static let sharedNoise = Result<Noise, any Error> {
+    static let sharedNoise = Result<Noise, any Error> {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Snorm, width: noiseSide, height: noiseSide,
                                                                   mipmapped: false)
         descriptor.usage = .shaderRead

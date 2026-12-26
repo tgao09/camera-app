@@ -1,4 +1,4 @@
-#include "PreviewColour.h"
+#include "CubeColour.h"
 
 /// Same memory as `LiveLookUniforms` in Swift. The formulas are those of `LiveLookMath` in CamCore.
 struct LiveLookUniforms {
@@ -14,7 +14,8 @@ struct LiveLookUniforms {
     uint clipsBlack;            // film can't take negative light
     uint grainScale;            // whole pixels for one noise value
     uint2 grainOffset;
-    uint2 padding;
+    uint firstRow;              // of the photo, for a strip
+    uint padding;
 };
 
 static float glowExcess(float level, float start) {
@@ -70,6 +71,25 @@ kernel void liveLookBright(texture2d<float, access::read> input [[texture(0)]],
     output.write(sum * 0.25, place);
 }
 
+/// The same for a whole photo of any size, which goes into small blurred pictures at once.
+kernel void liveLookPhotoBright(texture2d<float, access::read> input [[texture(0)]],
+                                texture2d<float, access::write> output [[texture(1)]],
+                                uint2 place [[thread_position_in_grid]]) {
+    uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(place >= size)) { return; }
+    uint2 whole = uint2(input.get_width(), input.get_height());
+    uint2 from = place * whole / size;
+    uint2 to = max((place + 1) * whole / size, from + 1);
+    float4 sum = float4(0.0);
+    for (uint y = from.y; y < to.y; y++) {
+        for (uint x = from.x; x < to.x; x++) {
+            float3 light = input.read(uint2(x, y)).rgb;
+            sum += float4(mistPart(light), glowExcess(light.r, 2.0));
+        }
+    }
+    output.write(sum / float((to.x - from.x) * (to.y - from.y)), place);
+}
+
 /// Half the size again.
 kernel void liveLookHalve(texture2d<float> input [[texture(0)]],
                           texture2d<float, access::write> output [[texture(1)]],
@@ -100,6 +120,16 @@ kernel void liveLookBlur(texture2d<float> input [[texture(0)]],
 }
 
 /// Mist moves a part of each highlight into its glow. Halation adds red light around the brightest ones.
+static float3 withGlow(float3 light, float2 uv, texture2d<float> glow2, texture2d<float> glow4, texture2d<float> glow8,
+                       texture2d<float> glow16, constant LiveLookUniforms &u) {
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float4 glow = (glow2.sample(linearSampler, uv, level(0.0)) + glow4.sample(linearSampler, uv, level(0.0))
+                   + glow8.sample(linearSampler, uv, level(0.0)) + glow16.sample(linearSampler, uv, level(0.0))) * 0.25;
+    light += (glow.rgb - mistPart(light)) * u.mist;
+    light.r += glow.a * u.halation;
+    return light;
+}
+
 kernel void liveLookCompose(texture2d<float, access::read> input [[texture(0)]],
                             texture2d<float> glow2 [[texture(1)]],
                             texture2d<float> glow4 [[texture(2)]],
@@ -110,25 +140,54 @@ kernel void liveLookCompose(texture2d<float, access::read> input [[texture(0)]],
                             uint2 place [[thread_position_in_grid]]) {
     uint2 size = uint2(output.get_width(), output.get_height());
     if (any(place >= size)) { return; }
-    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     float2 uv = (float2(place) + 0.5) / float2(size);
-    float4 glow = (glow2.sample(linearSampler, uv, level(0.0)) + glow4.sample(linearSampler, uv, level(0.0))
-                   + glow8.sample(linearSampler, uv, level(0.0)) + glow16.sample(linearSampler, uv, level(0.0))) * 0.25;
-    float3 light = input.read(place).rgb;
-    light += (glow.rgb - mistPart(light)) * u.mist;
-    light.r += glow.a * u.halation;
+    float3 light = withGlow(input.read(place).rgb, uv, glow2, glow4, glow8, glow16, u);
     output.write(float4(throughLens(light, place, size, u), 1.0), place);
 }
 
 /// Noise on the finished picture, most in the mid-tones and none in black and white.
+static float3 withGrain(float3 linear, float noise, constant LiveLookUniforms &u) {
+    float3 code = displayEncode(clamp(linear, 0.0, 1.0));
+    code = clamp(code + noise * u.grain * 4.0 * code * (1.0 - code), 0.0, 1.0);
+    return select(pow((code + 0.055) / 1.055, float3(2.4)), code / 12.92, code <= 0.04045);
+}
+
 kernel void liveLookGrain(texture2d<float, access::read> input [[texture(0)]],
                           texture2d<float, access::read> noise [[texture(1)]],
                           texture2d<float, access::write> output [[texture(2)]],
                           constant LiveLookUniforms &u [[buffer(0)]],
                           uint2 place [[thread_position_in_grid]]) {
     if (place.x >= output.get_width() || place.y >= output.get_height()) { return; }
-    float3 code = displayEncode(clamp(input.read(place).rgb, 0.0, 1.0));
     uint2 tile = (place / u.grainScale + u.grainOffset) % uint2(noise.get_width(), noise.get_height());
-    code = clamp(code + noise.read(tile).r * u.grain * 4.0 * code * (1.0 - code), 0.0, 1.0);
-    output.write(float4(select(pow((code + 0.055) / 1.055, float3(2.4)), code / 12.92, code <= 0.04045), 1.0), place);
+    output.write(float4(withGrain(input.read(place).rgb, noise.read(tile).r, u), 1.0), place);
+}
+
+/// Some rows of a photo in linear Rec.2020 through a LUT, with everything the steps above do to a frame. In one go,
+/// because each step in between would need a texture as large as the strip.
+kernel void liveLookPhoto(texture2d<float, access::read> input [[texture(0)]],
+                          texture3d<float, access::read> table [[texture(1)]],
+                          texture2d<float> noise [[texture(2)]],
+                          texture2d<float> glow2 [[texture(3)]],
+                          texture2d<float> glow4 [[texture(4)]],
+                          texture2d<float> glow8 [[texture(5)]],
+                          texture2d<float> glow16 [[texture(6)]],
+                          texture2d<float, access::write> output [[texture(7)]],
+                          constant LiveLookUniforms &u [[buffer(0)]],
+                          constant CubeUniforms &cube [[buffer(1)]],
+                          uint2 strip [[thread_position_in_grid]]) {
+    if (strip.x >= output.get_width() || strip.y >= output.get_height()) { return; }
+    uint2 place = uint2(strip.x, strip.y + u.firstRow);
+    uint2 size = uint2(input.get_width(), input.get_height());
+    float3 light = input.read(place).rgb;
+    if (u.mist > 0.0 || u.halation > 0.0) {
+        light = withGlow(light, (float2(place) + 0.5) / float2(size), glow2, glow4, glow8, glow16, u);
+    }
+    float3 look = cubeLook(float3(0.0), throughLens(light, place, size, u), table, cube);
+    if (u.grain > 0.0) {
+        // Soft grains of several pixels in a large photo, where the preview has one pixel.
+        constexpr sampler tiles(filter::linear, address::repeat);
+        float2 spot = (float2(place) + 0.5) / float(u.grainScale) + float2(u.grainOffset);
+        look = withGrain(look, noise.sample(tiles, spot / float2(noise.get_width(), noise.get_height()), level(0.0)).r, u);
+    }
+    output.write(float4(look, 1.0), strip);
 }

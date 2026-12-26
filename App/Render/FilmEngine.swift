@@ -56,15 +56,32 @@ enum FilmEngine {
     }
     #endif
 
+    /// The LUT of each film and print that the app's own looks use.
+    private static let bakedFiles: [FilmParts: String] = AppLooks.all.reduce(into: [:]) { files, look in
+        guard let film = look.film, Bundle.main.url(forResource: look.id, withExtension: "cube") != nil else { return }
+        files[FilmParts(film)] = "bundle:\(look.id).cube"
+    }
+
     /// The same film look as a LUT that ships with the app, for `CubeRenderer`: much cheaper, but it ignores
-    /// print light and push and pull. `LiveLookPipeline` adds the other sliders. Looks that aren't built in have none.
+    /// print light and push and pull. The app adds the other sliders. Saved looks have one too, because it is found by the
+    /// film and the print. nil for a film that no look of the app uses.
     static func bakedLUT(for look: Look) -> Look? {
-        guard case .film(let film) = look.kind, Bundle.main.url(forResource: look.id, withExtension: "cube") != nil else { return nil }
+        guard let film = look.film, let file = bakedFiles[FilmParts(film)] else { return nil }
         var baked = look
-        baked.kind = .cube(file: "bundle:\(look.id).cube", input: .appleLog2)
+        baked.kind = .cube(file: file, input: .appleLog2)
         baked.effects = LookEffects(exposureEV: film.exposureEV, grain: film.grain, halation: film.halation,
                                     mist: film.mist, vignette: film.vignette)
         return baked
+    }
+}
+
+/// What a film look is made of, apart from its sliders.
+struct FilmParts: Hashable, Sendable {
+    var stockID: String
+    var printID: String?
+    init(_ film: FilmSettings) {
+        stockID = film.stockID
+        printID = film.printID
     }
 }
 

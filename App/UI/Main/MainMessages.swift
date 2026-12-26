@@ -59,6 +59,7 @@ struct StatusLabels: View {
             if model.camera.snapshot.layout == .movieFile {
                 label("Basic preview", colour: .white)
             }
+            if model.looks.isComparing { label("Without the look", colour: .white) }
             // The stripes of photo mode show where Apple's small live picture clips, not the sensor.
             if model.screen.isPhoto, model.scopes.showsZebras, !model.scopes.showsFalseColour,
                model.camera.snapshot.phase == .running {

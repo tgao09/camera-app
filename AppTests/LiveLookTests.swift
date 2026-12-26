@@ -138,6 +138,65 @@ private let stored = [
     }
 }
 
+// MARK: Photos
+
+/// The same light as in `planes()`, as a photo.
+private func photo() throws -> any MTLTexture {
+    let colour = FrameColour.appleLog2
+    var values: [SIMD4<Float16>] = []
+    for y in 0..<height {
+        for x in 0..<width {
+            let isHighlight = (120..<136).contains(x) && (88..<104).contains(y)
+            let code = Double(isHighlight ? 940 : y < 48 ? 64 + x / 8 * 876 / 31 : 492)
+            let light = colour.linearRec2020(y: code, cb: 512, cr: 512)
+            values.append(SIMD4(Float16(light.0), Float16(light.1), Float16(light.2), 1))
+        }
+    }
+    let photo = try target()
+    photo.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: values, bytesPerRow: width * 8)
+    return photo
+}
+
+/// The photo with a look, drawn in strips.
+private func still(_ cube: CubeRenderer, _ photo: any MTLTexture, _ effects: LookEffects, seed: UInt32 = 3,
+                   focalLength35: Double = 24, stripRows: Int = height) throws -> [SIMD4<Float16>] {
+    try stride(from: 0, to: height, by: stripRows).flatMap { start in
+        let rows = start..<min(start + stripRows, height), strip = try target(width, rows.count)
+        try cube.renderStill(input: photo, look: lut(effects), rows: rows, output: strip, seed: seed, focalLength35: focalLength35)
+        return pixels(strip)
+    }
+}
+
+private func difference(_ a: [SIMD4<Float16>], _ b: [SIMD4<Float16>]) -> Float16 {
+    zip(a, b).reduce(0) { largest, pair in
+        let d = pair.0 - pair.1
+        return max(largest, abs(d.x), abs(d.y), abs(d.z))
+    }
+}
+
+@Test(arguments: [LookEffects(exposureEV: -1, halation: 2, mist: 1, vignette: 1), LookEffects(grain: 2),
+                  LookEffects(exposureEV: 0.5, grain: 1, halation: 1, mist: 0.5, vignette: 0.5)])
+func aPhotoLooksLikeTheLivePicture(effects: LookEffects) throws {
+    let cube = realCube(), pipeline = LiveLookPipeline(cube: cube, film: nil)
+    try pipeline.prepareLive(width: width, height: height, look: lut(effects), colour: .appleLog2)
+    let live = try draw(pipeline, frame: 3)
+    let photo = try photo(), whole = try still(cube, photo, effects)
+    #expect(difference(whole, live) < 0.01)
+    // The strips fit together, also when the last one is shorter.
+    #expect(difference(try still(cube, photo, effects, stripRows: 50), whole) < 0.001)
+}
+
+@Test func aPhotoUsesItsSeedAndItsLens() throws {
+    let cube = realCube(), photo = try photo()
+    let first = try still(cube, photo, LookEffects(grain: 1))
+    #expect(try still(cube, photo, LookEffects(grain: 1)) == first)
+    #expect(try still(cube, photo, LookEffects(grain: 1), seed: 4) != first)
+    // A long lens darkens its corners less.
+    let wide = try still(cube, photo, LookEffects(vignette: 1))
+    let long = try still(cube, photo, LookEffects(vignette: 1), focalLength35: 100)
+    #expect(long[width * height - 1].y > wide[width * height - 1].y * 1.5)
+}
+
 // MARK: Who draws what
 
 /// Remembers what it was asked for, and draws nothing.
@@ -203,8 +262,11 @@ private final class FakeLook: LinearLookRendering {
     let baked = try #require(cube.prepared.first)
     #expect(baked == FilmEngine.bakedLUT(for: look))
     #expect(baked.effects == LookEffects(grain: 1, halation: 1, vignette: 0.5))
-    var unknown = look
-    unknown.id = "film.mine"
+    // A saved look has the LUT of its film, but a film that no look of the app uses has none.
+    var saved = look
+    saved.id = "mine.day"
+    #expect(FilmEngine.bakedLUT(for: saved)?.kind == baked.kind)
+    let unknown = film { $0.stockID = "no such film" }
     #expect(throws: LiveLookError.noFilmEngine) {
         try without.prepareLive(width: width, height: height, look: unknown, colour: .appleLog2)
     }

@@ -16,7 +16,8 @@ struct LiveLookUniforms {
     var clipsBlack: UInt32
     var grainScale: UInt32
     var grainOffset: SIMD2<UInt32>
-    var padding = SIMD2<UInt32>(0, 0)
+    var firstRow: UInt32 = 0
+    var padding: UInt32 = 0
 
     init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
         decode = FrameDecode(colour)

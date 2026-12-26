@@ -40,11 +40,12 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
     }
 
     /// Only its primaries are used, because the picture is linear already.
-    private static let linearRec2020 = FrameColour(transfer: .sRGB, primaries: .rec2020, matrix: .bt2020,
+    static let linearRec2020 = FrameColour(transfer: .sRGB, primaries: .rec2020, matrix: .bt2020,
                                                    isFullRange: true, bitDepth: 10)
     private static let keptTables = 4       // 2 MB each at the largest size
 
     private let files: LUTFiles
+    private let photoEffects = LiveLookPhoto()
     private let lock = NSLock()
     private var tables: [Table] = []        // the newest last
     private var pipelines: [String: any MTLComputePipelineState] = [:]
@@ -83,6 +84,12 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
     }
 
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws {
+        try renderStill(input: input, look: look, rows: rows, output: output, seed: seed, focalLength35: 24)
+    }
+
+    /// With the look's `effects`. The focal length decides how dark the vignette makes the corners.
+    func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32,
+                     focalLength35: Double) throws {
         guard rows.lowerBound >= 0, rows.upperBound <= input.height, !rows.isEmpty,
               output.width == input.width, output.height == rows.count else { throw CubeError.badSize }
         let (table, kind) = try table(for: look)
@@ -90,8 +97,13 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
                                     domainMin: table.domainMin, domainMax: table.domainMax)
         uniforms.firstRow = UInt32(rows.lowerBound)
         guard let commandBuffer = GPU.workQueue.makeCommandBuffer() else { throw CubeError.metal("no command buffer") }
-        try encode(pipeline("cubeStill"), uniforms, table: table, luma: input, chroma: nil, output: output,
-                   into: commandBuffer)
+        if let effects = look.effects, effects != LookEffects() {
+            try photoEffects.encode(commandBuffer, input: input, table: table.texture, cube: uniforms, effects: effects,
+                                    focalLength35: focalLength35, rows: rows, output: output, seed: seed)
+        } else {
+            try encode(pipeline("cubeStill"), uniforms, table: table, luma: input, chroma: nil, output: output,
+                       into: commandBuffer)
+        }
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         if let error = commandBuffer.error { throw CubeError.metal(error.localizedDescription) }

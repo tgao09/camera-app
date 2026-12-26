@@ -67,8 +67,8 @@ import UIKit
         settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel(camera: camera)
-        looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
-                           settings: settings, camera: camera, banner: banner)
+        looks = LooksModel(library: LUTLibrary(folders: environment.folders), store: SavedLooks(folders: environment.folders),
+                           files: LUTFiles(folders: environment.folders), settings: settings, camera: camera, banner: banner)
         let calibration = CalibrationModel(store: CalibrationStore(folders: environment.folders), banner: banner)
         self.calibration = calibration
         drive = ExternalDriveModel(drives: environment.drives, settings: settings, camera: camera, banner: banner)
@@ -177,7 +177,7 @@ import UIKit
     }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: isPhotoMode ? photo.look : looks.videoLook,
+        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,
