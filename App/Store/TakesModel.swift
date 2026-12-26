@@ -135,7 +135,7 @@ import UIKit
 
     private func gate(for mode: VideoMode?, isRecording: Bool) -> RecordGate? {
         mode.map {
-            RecordGate.check(mode: $0, usesProStorage: $0.codec.isProRes, storage: storage.state,
+            RecordGate.check(mode: $0, usesProStorage: $0.codec.usesProStorage, storage: storage.state,
                              freeDiskBytes: freeBytes ?? .max, measuredBytesPerSecond: settings.bytesPerSecond[$0.settingsKey],
                              isRecording: isRecording)
         }
@@ -152,7 +152,7 @@ import UIKit
             break
         case .ready(let seconds):
             // Without a number for the free space there is nothing honest to show.
-            let isKnown = mode?.codec.isProRes == true || freeBytes != nil
+            let isKnown = mode?.codec.usesProStorage == true || freeBytes != nil
             left = timeLeft.secondsLeft(isKnown ? seconds : nil, now: Self.seconds(now))
         case .stopNow:
             left = 0
@@ -192,9 +192,9 @@ import UIKit
     private func start() async {
         phase = .starting
         status = .arming
-        await waitForStorage()
         await readFreeBytes()
-        // Read again after the wait: the press may have come right after a change of mode.
+        await waitForStorage()
+        // Read after the wait: the press may have come right after a change of mode.
         guard let mode = videoMode, case .ready = gate(for: mode, isRecording: false) else {
             let isBusy = storage.state.status == .busy
             endPhase()
@@ -220,7 +220,7 @@ import UIKit
 
     /// A refill starts after every take, and the next one can't start while iOS moves the space around.
     private func waitForStorage() async {
-        guard videoMode?.codec.isProRes == true else { return }
+        guard videoMode?.codec.usesProStorage == true else { return }
         let end = ContinuousClock.now + Self.busyPatience
         // iOS takes a moment to say that it is busy, so a refill that has only just begun counts as well.
         while ContinuousClock.now < end, storage.state.status == .busy || refillIsNew {
@@ -231,8 +231,8 @@ import UIKit
     private var refillIsNew: Bool { refillingSince.map { $0.duration(to: .now) < .milliseconds(500) } ?? false }
 
     private func draft(_ mode: VideoMode) -> TakeSidecar {
-        let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: mode.codec.isProRes,
-                            recordsAudio: settings.recordsSound, look: looks.videoLook)      // the framing guide: WP-24
+        let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: mode.codec.usesProStorage,
+                            recordsAudio: settings.recordsSound, look: looks.videoLook, framing: settings.framingGuides.main)
         return TakeSidecar(plan: plan, startedAt: .now, appBuild: "\(AppInfo.version) (\(AppInfo.build))",
                            phoneModel: DeviceInfo.model, iosVersion: UIDevice.current.systemVersion,
                            calibration: calibration.calibration(for: seen.stop.lens),
@@ -285,7 +285,10 @@ import UIKit
         } else if let note = result.note, saysErrors || !result.isError || banner.message == nil {
             banner.show(note)
         }
-        if result.plan.usesProStorage { Task { await self.refill() } }
+        if result.plan.usesProStorage {
+            refillingSince = .now       // already here, so that a quick next press waits for it
+            Task { await self.refill() }
+        }
     }
 
     private func endPhase() {

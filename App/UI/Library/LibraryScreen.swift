@@ -147,7 +147,7 @@ struct LibraryScreen: View {
 
     private var question: String { doomed.count == 1 ? "Delete “\(doomed[0].title)”?" : "Delete \(doomed.count) takes?" }
 
-    private func isPresented<Value>(_ item: Binding<Value?>) -> Binding<Bool> {
+    private func isPresented<Value: Sendable>(_ item: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 

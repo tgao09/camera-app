@@ -27,15 +27,21 @@ import Observation
     @ObservationIgnored private var waiting: [LUTCandidate] = []
     @ObservationIgnored private var isScanning = false
 
-    /// `showsFilm`: there is a renderer for film looks. Without one they would only show the normal view.
-    init(library: LUTLibrary, files: LUTFiles, settings: SettingsModel, camera: CameraModel, banner: BannerModel,
-         showsFilm: Bool) {
+    init(library: LUTLibrary, files: LUTFiles, settings: SettingsModel, camera: CameraModel, banner: BannerModel) {
         self.library = library
         self.settings = settings
         self.camera = camera
         self.banner = banner
         show(library.recordsAtLaunch)
-        show(builtIn: Self.builtInLooks(files: files, showsFilm: showsFilm))
+        let builtIn = Self.builtInLooks(files: files)
+        // The film looks follow a moment later, because the engine has to start before it can say which ones it has.
+        show(builtIn: builtIn.filter { if case .film = $0.kind { false } else { true } })
+        Task { [weak self] in
+            let usable = await FilmEngine.usable(builtIn)
+            self?.show(builtIn: usable)
+            // Last, because nothing else can use the engine until it is done.
+            FilmEngine.warmUp()
+        }
         if library.wasReset { banner.show("The list of LUTs was damaged. Your LUTs are still here, but check their names and what they expect.") }
     }
 
@@ -167,7 +173,7 @@ import Observation
         if current(photoLook) != photoLook { photoLook = current(photoLook) }
     }
 
-    private static func builtInLooks(files: LUTFiles, showsFilm: Bool) -> [Look] {
+    private static func builtInLooks(files: LUTFiles) -> [Look] {
         do {
             guard let url = Bundle.main.url(forResource: "looks", withExtension: "json") else { throw LUTFileMissing() }
             let catalog = try LookCatalog(data: Data(contentsOf: url))
@@ -176,7 +182,7 @@ import Observation
             }
             return catalog.looks.filter { look in
                 switch look.kind {
-                case .film: return showsFilm
+                case .film: return true
                 case .cube(let file, _):
                     if (try? files.url(file)) != nil { return true }
                     Log.error(.looks, "look without its LUT", ["look": look.id])

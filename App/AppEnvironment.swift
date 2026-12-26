@@ -9,7 +9,7 @@ struct AppEnvironment: Sendable {
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
-    var filmLooks: (any LookRendering)?   // nil until WP-30
+    var filmLooks: (any LookRendering)?   // nil in a build without the film engine
     /// Names of parts that are still fake, shown in red on a real phone. Empty in the finished app.
     var fakeParts: [String]
     /// Free space and movie lengths, which tests replace.
@@ -37,7 +37,7 @@ struct AppEnvironment: Sendable {
             proStorage: storage,
             preview: PreviewRenderer(),
             cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
-            filmLooks: nil,
+            filmLooks: FilmEngine.makeRenderer(.live),
             fakeParts: [])
     }
 
@@ -55,7 +55,7 @@ struct AppEnvironment: Sendable {
             proStorage: storage,
             preview: PreviewRenderer(),
             cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
-            filmLooks: nil,
+            filmLooks: FilmEngine.makeRenderer(.live),
             fakeParts: ["camera", "recorder", "Pro Video Storage"])
     }
 }

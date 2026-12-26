@@ -445,12 +445,13 @@ struct LookBusy: Error {}
 protocol LookRendering: AnyObject, Sendable {
     /// Call it again when the size, the look or the frames' color tags change. May take a while: never on the main thread.
     func prepareLive(width: Int, height: Int, look: Look, colour: FrameColour) throws
-    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3.
+    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3, with the usage `.renderTarget`:
+    /// the film engine draws into it.
     /// Throws `LookBusy` while a prepare is running, and the caller then keeps the last picture.
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws
     /// Renders the rows `rows` of the whole photo `input` (.rgba16Float, linear Rec.2020). `output` is .rgba16Float,
-    /// linear Display P3, as wide as the photo and exactly `rows.count` high. Returns when the GPU is done.
+    /// linear Display P3, as wide as the photo and exactly `rows.count` high, and with the usage `.renderTarget`. Returns when the GPU is done.
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws
 }
 ```
@@ -478,7 +479,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
 
 - `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
-- `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
+- `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`. WP-25 added `library` (every `LibraryTake`, newest first), `fixes`, `refill()`, `recordHEVC()`, `reload()`, `rename`, `delete` and `onFinished`. It sets the first three itself, at least once a second.
 - `LooksModel`: `looks`, `videoLook`, `photoLook`. Since WP-22 also `active` and `apply(_:)` for the current mode, `luts` for the imported ones and `isPickingFiles`, which opens the file picker. Every change of a look is saved. `CalibrationModel`: `measured`, `calibration(for:)`.
 - `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
 - `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
@@ -521,6 +522,21 @@ WP-11 added the real recorders. What their callers rely on:
 - A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
 - The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
 
+WP-24 added the modes and the framing guides:
+
+- `model.settings.framingGuides`: none, one or two guides. `framingGuides.main` is the one for `TakePlan.framing`, `.none` when all are off. `FramingGuide.frame(in:)` places a guide on the screen, and `rect(width:height:)` crops pixels.
+- `ModeOffer.list(_:)` groups the video modes of a lens, and `model.choose(_ mode:)` switches to one from a sheet. It closes the sheet, because the banner is under it.
+- `VideoCodec.usesProStorage` says where a take inside the phone goes: ProRes into the reserved space, HEVC into the app’s folder.
+- `ChoiceChip`: one of a few short choices in a line.
+
+WP-25 added the take flow. What later packages rely on:
+
+- `TakeCoordinator` is the only code that calls `startRecording` and `stopRecording` on the camera for takes of the person. The test bench may call them itself while `takes.status` is `.idle`.
+- `FinishModel.takeFinished(_:)` gets a `LibraryTake` after each take that has a picture and a file. `LibraryTake` has the movie, the finished copies, `plan` and `result`. The whole record, with exposures and calibration, is in the file `sidecar`.
+- A finished copy that isn’t complete yet needs a name that starts with a dot. The library leaves hidden files out. Call `takes.reload()` when a copy is done, and not during a take.
+- `AppEnvironment.takeTools` holds what tests replace: the free space and the length of a movie.
+- `FakeCamera.endTake(reason:)` ends a take the way heat or a call do, and `loseTake()` leaves it without a result.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
@@ -537,8 +553,9 @@ struct AppEnvironment: Sendable {
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
-    var filmLooks: (any LookRendering)?   // nil until WP-30
+    var filmLooks: (any LookRendering)?   // nil in a build without the film engine
     var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
+    var takeTools = TakeTools()           // free space and movie lengths, which tests replace
     @MainActor static func current() -> AppEnvironment   // fake() in the Simulator and with --fake-camera, else live()
     @MainActor static func live() -> AppEnvironment
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.

@@ -129,7 +129,8 @@ import UIKit
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
     #expect(window.bounds.width > window.bounds.height)
     // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
-    if model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile {
+    if model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
+       model.screen.sheet == nil {       // a sheet covers the picture
         try await eventually { showsPicture(window) }
     }
     let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -142,7 +143,7 @@ import UIKit
 @MainActor @Test func screenshotsOfTheMainScreen() async throws {
     let made = try await makeRunningModel()
     let model = made.model
-    model.takes.secondsLeft = 400
+    try await eventually { model.takes.secondsLeft != nil }
     try await screenshot(model, "idle")
     try await screenshot(model, "idle-turned", orientation: .landscapeLeft)
 
@@ -166,9 +167,12 @@ import UIKit
     model.takes.status = .recording(seconds: 12.34, dropped: 0)
     try await screenshot(model, "recording")
     model.takes.status = .idle
-    model.takes.blockedReason = "Pro Video Storage is nearly full."
+    let storage = try #require(model.environment.proStorage as? FakeProStorage)
+    storage.use(bytes: storage.state.remainingBytes - 1_500_000_000)
+    try await eventually { model.takes.blockedReason != nil }
     try await screenshot(model, "blocked")
-    model.takes.blockedReason = nil
+    await model.takes.refillByHand()
+    #expect(model.takes.blockedReason == nil)
 
     model.screen.isDrawerOpen = true
     try await screenshot(model, "drawer")
@@ -205,4 +209,6 @@ import UIKit
     try await screenshot(model, "interrupted")
     model.sceneChanged(to: .background)
     try await takeScreenshotsOfTheLooks()
+    try await takeScreenshotOfTheLibrary()
+    try await takeScreenshotsOfTheGuides()
 }

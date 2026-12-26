@@ -89,7 +89,7 @@ As built:
    - Rec.709 input: linear, AWG to Rec.709, the normal view’s shoulder, power 1/2.4, then feed in.
    - Output is read as Rec.709 with gamma 2.4: raise to 2.4, then Rec.709 to P3. `strength` mixes with the normal view in linear light.
 4. Store the table in a 3D `.rgba16Float` texture and interpolate tetrahedrally in the shader, matching `CubeFile.sample` within 1/1023.
-5. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
+5. The looks from `looks.json` go through `FilmEngine.usable(_:)` first. The looks sheet: a horizontal strip of names, *None* first, tap to apply at once. Swipe up on a LUT to rename, change its input, or delete it.
 6. The active look is saved per mode, video and photo. The take’s sidecar names it.
 7. Ship one LUT of our own, *Neutral 709*, in App/Resources/LUTs/. A small Swift script writes it from the normal view with the CamCore functions. A cube look whose file starts with bundle: is read from the app bundle instead of Application Support, by its file name alone because XcodeGen copies resources flat, and baked film looks use the same rule. Add its entry to looks.json, or create that file if WP-30 hasn’t yet. The feature can then be tested without any import.
 
@@ -126,9 +126,10 @@ As built:
 **Needs** WP-10, WP-11, WP-21. **Owns** `App/UI/Overlays/`, `App/UI/Modes/`.
 
 1. The mode sheet lists what this lens and phone really offer, from `LensCapabilities`: `4K Log 2`, `Open gate small, Log 2, 1920 x 1440`, `Open gate RAW, 4224 x 3024`, each with frame rates, codec, gigabytes a minute and how long the reserved space lasts.
-2. Choosing RAW explains three things once: it needs grading in an editor that reads ProRes RAW, there is no stabilization, and 48 and 200 mm are off.
+2. Choosing RAW explains three things once: it needs grading in an editor that reads ProRes RAW, there is no stabilization, and 48 and 200 mm are off. The picker for the opening mode in Settings asks too.
 3. Guides: 16:9, 9:16, 2.39, 4:5, 1:1, drawn from `FramingGuide.rect` on the picture rectangle. Outside the frame the picture is dimmed by 45%, with a thin white line. Two guides can be on at once.
-4. The chosen guide goes into the sidecar. The file always keeps the full picture.
+   The screen uses `FramingGuide.frame(in:)`, which works from the picture as shown and so fits a desqueezed one too. With two guides, only what is outside both is dimmed. They are switched on in the drawer, kept in `AppSettings.framingGuides`, and hidden in photo mode.
+4. The chosen guide goes into the sidecar. With two, it is the one that was switched on first, `settings.framingGuides.main`, which WP-25 puts into `TakePlan.framing`. The file always keeps the full picture.
 5. Stabilization stays off in every mode. Set `preferredVideoStabilizationMode = .off` on each connection.
 
 **Done when:** screenshots show each guide on 16:9 and 4:3 pictures in the right place. *Phone:* check 9 and a RAW take that opens in an editor.
@@ -139,7 +140,7 @@ As built:
 
 **Needs** WP-02, WP-10, WP-11. **Read** *Pro Video Storage* in iOS camera rules. **Owns** `App/Store/Take*`, `TakesModel.swift`, `App/UI/Library/`.
 
-1. `TakeCoordinator` is the only code that starts and stops takes: ask `RecordGate`, make the name and folder, build the `TakePlan` with the active look, call `startRecording(_:to:)` with the full file URL, write the sidecar, refill Pro Video Storage, update the list, tell the finishing queue.
+1. `TakeCoordinator` is the only code that starts and stops takes: ask `RecordGate`, make the name and folder, build the `TakePlan` with the active look and `settings.framingGuides.main` as its `framing`, call `startRecording(_:to:)` with the full file URL, write the sidecar, refill Pro Video Storage, update the list, tell the finishing queue.
 2. The *min left* text updates every second from `StorageEstimate.seconds`, with measured data rates once they exist. Under 2 minutes it turns amber, under 30 seconds red.
 3. When the gate blocks, the record button shows why and what to do: *Refill now*, *Open Settings*, or *Record HEVC instead*. HEVC records Log 2 into the app’s folder.
 4. Start the sidecar at the start of the take and finish it at the end, so a crash still leaves a record.
@@ -148,6 +149,20 @@ As built:
 7. **Library:** takes by day, newest first, with a frame, length, size, mode and look. Play in full screen through the take’s look. Share, rename, delete with a confirmation. Multi-select for share and delete. Show total size and free space.
 8. Exclude `Documents/Takes` from device backups with `isExcludedFromBackup`, because the files are huge. Photos and LUTs stay included.
 9. Never delete or overwrite a file on the app’s own decision.
+
+As built:
+
+- `TakesModel` decides when, `TakeCoordinator` starts and stops, and `TakeStore` does everything on the disk. `CamCore/Files` holds how a folder is sorted into takes, the renaming, and the text after a take.
+- The space is checked when the camera or the storage changes and once a second. *Preparing storage* appears after 5 seconds of being busy. Before that, a press on record waits.
+- Two buttons fit under the reason, so the third fix is left out. *Record HEVC* takes the same shape and frame rate if the lens has it, otherwise the nearest, which is 4K for open gate.
+- A take that gets no picture within 8 seconds is stopped.
+- If a camera error costs the result of a take, the file is opened and measured, as after a crash.
+- After a crash, a take whose movie is shorter than a second or can’t be opened is marked as an error, and its file stays. If there is no file, the app says that too. Each is said once.
+- A take that couldn’t start leaves its small details file, because the app deletes nothing by itself. The library doesn’t show it.
+- *Rename* adds words after the fixed part: `A003_1530_24mm_LOG2 beach.mov`. The details and the finished copies are found by the number, so they keep their names.
+- *Delete* removes the clean take, its details and its finished copies. *Delete, but keep finished copies* frees the large file only.
+- The library opens only between takes, and *Play* shows Log takes through a second `PreviewRenderer` with the take’s look. Finished copies and RAW takes play in Apple’s player. The small pictures in the list are Apple’s own frames, without the look, so Log looks flat there.
+- *Verify on phone:* that iOS hands out the Log frames of a take unconverted for playback, that RAW takes play at all, and that sound comes from the speaker while the camera runs.
 
 **Done when:** `AppTests` run a take on fakes, simulate storage running low and a crash in the middle, and end with the right files and sidecars. *Phone:* check 15, and a folder that shows up in Apple Devices on Windows.
 

@@ -1,6 +1,7 @@
 import CamCore
 import Foundation
 import Metal
+import UIKit
 
 /// Keeps the look renderer ready for what the preview draws, and decides what to show while it isn't.
 /// `@unchecked Sendable`: every variable is guarded by `lock`.
@@ -38,9 +39,40 @@ final class PreviewLooks: @unchecked Sendable {
     private var reported: Request?      // the last one whose drawing failed
     private var isPreparing = false
     private var busySince: Double?
+    private var observer: (any NSObjectProtocol)?       // only set in init
 
-    /// Call it for a frame without a look, so the next look gets its full time to become ready.
-    func rest() { lock.withLock { busySince = nil } }
+    init() {
+        // iOS refuses GPU work in the background, so a look that failed there deserves another try.
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            lock.withLock {
+                self.forgetFailures()
+                // The renderer may have failed after the last frame that could have said so.
+                self.prepared = nil
+            }
+        }
+    }
+
+    deinit { observer.map(NotificationCenter.default.removeObserver) }
+
+    /// Call it for a frame without a look, so the next look gets its full time to become ready, and one that failed
+    /// gets another try when it is chosen again.
+    func rest() {
+        lock.withLock {
+            busySince = nil
+            forgetFailures()
+        }
+    }
+
+    /// Call it with `lock` held.
+    private func forgetFailures() {
+        // A renderer that failed while drawing may need a new prepare.
+        if reported != nil { prepared = nil }
+        failed = nil
+        failure = nil
+        reported = nil
+    }
 
     /// Draws the look into `output`, or says what to show instead. After anything but `.drawn`, throw the command
     /// buffer away, because it may hold half of the look. `now` is in seconds.
@@ -52,7 +84,7 @@ final class PreviewLooks: @unchecked Sendable {
         guard canDraw else { return waiting(now: now) }
         do {
             try renderer.encodeLive(commandBuffer, luma: luma, chroma: chroma, output: output, frameIndex: frameIndex)
-            rest()
+            lock.withLock { busySince = nil }
             return .drawn
         } catch is LookBusy {
             return waiting(now: now)
