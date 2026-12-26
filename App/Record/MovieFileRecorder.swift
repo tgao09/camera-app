@@ -38,6 +38,12 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         guard let output = setup.movieOutput, let connection = output.connection(with: .video),
               connection.isActive, connection.isEnabled else { throw RecordError.noMovieOutput }
         try TakeRules.check(plan, url: url, storage: storage)
+        if let format = connection.inputPorts.first(where: { $0.mediaType == .video })?.formatDescription {
+            let size = CMVideoFormatDescriptionGetDimensions(format)
+            guard Int(size.width) == plan.mode.width, Int(size.height) == plan.mode.height else {
+                throw RecordError.wrongFrameSize(wanted: "\(plan.mode.width)x\(plan.mode.height)", got: "\(size.width)x\(size.height)")
+            }
+        }
         try configure(output, connection, plan: plan, metadata: setup.metadata)
         try lock.withLock {
             guard phase == .idle else { throw RecordError.alreadyUsed }
@@ -92,9 +98,11 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
 
     /// False once the take is over.
     private func reportProgress() -> Bool {
-        lock.withLock {
-            guard phase == .recording, !hasEnded, let output else { return false }
-            let seconds = output.recordedDuration.seconds
+        // Asked outside the lock, because the callbacks below need the lock too.
+        guard let output = lock.withLock({ self.output }) else { return false }
+        let seconds = output.recordedDuration.seconds
+        return lock.withLock {
+            guard phase == .recording, !hasEnded else { return false }
             // iOS doesn't say how many frames it drops. The result has the number.
             if startedAt != nil, seconds.isFinite { status.send(.recording(seconds: seconds, dropped: 0)) }
             return true

@@ -10,14 +10,16 @@ import Foundation
 final class TakeAudio {
     let input: AVAssetWriterInput
     private(set) var lastEnd = CMTime.invalid
-    /// Seconds of sound that never reached the file, because the writer was too slow for too long.
+    /// Seconds of sound that never reached the file, because the writer was too slow or the sound unreadable.
     private(set) var lostSeconds = 0.0
     var isEmpty: Bool { waiting.isEmpty }
 
     private let start: CMTime
     private var format: AVAudioFormat?
     private var converter: AVAudioConverter?
+    private var isTooSlow = false
     private var waiting: [CMSampleBuffer] = []
+    private var hasBadSound = false
     private static let longestWait = 5.0
 
     /// `start` is the time of the first video frame, and `early` the sound that came before it was delivered.
@@ -27,7 +29,7 @@ final class TakeAudio {
         let settings = Self.settings(for: codec, channels: min(max(Int(channels), 1), 2))
         input = try ObjC.catching("audio input") { AVAssetWriterInput(mediaType: .audio, outputSettings: settings) }
         input.expectsMediaDataInRealTime = true
-        for sample in early { try add(sample) }
+        for sample in early { add(sample) }
     }
 
     /// Linear PCM beside ProRes, as Apple's own recordings have it. AAC beside HEVC.
@@ -53,13 +55,21 @@ final class TakeAudio {
 
     /// Keeps a sample until the writer wants it. Sound from before the first frame is dropped, and the writer
     /// trims a sample that crosses that moment.
-    func add(_ sample: CMSampleBuffer) throws {
+    func add(_ sample: CMSampleBuffer) {
         let end = Self.end(of: sample)
         guard end.isNumeric, end > start else { return }
-        waiting.append(try matched(sample))
+        // The picture matters more than a piece of sound that can't be read.
+        do {
+            if let sample = try matched(sample) { waiting.append(sample) }
+        } catch {
+            if !hasBadSound { Log.error(.record, "sound can't be converted", ["error": "\(error)"]) }
+            hasBadSound = true
+            lostSeconds += (end - sample.presentationTimeStamp).seconds
+        }
         lastEnd = end
         while waiting.count > 1, (end - waiting[0].presentationTimeStamp).seconds > Self.longestWait {
-            if lostSeconds == 0 { Log.error(.record, "sound lost, the writer is too slow") }
+            if !isTooSlow { Log.error(.record, "sound lost, the writer is too slow") }
+            isTooSlow = true
             let lost = waiting.removeFirst()
             lostSeconds += (Self.end(of: lost) - lost.presentationTimeStamp).seconds
         }
@@ -77,7 +87,8 @@ final class TakeAudio {
     // MARK: One format for the whole take
 
     /// Another microphone can bring another format in the middle of a take, and the writer would refuse it.
-    private func matched(_ sample: CMSampleBuffer) throws -> CMSampleBuffer {
+    /// nil = the converter keeps this piece back for the next one.
+    private func matched(_ sample: CMSampleBuffer) throws -> CMSampleBuffer? {
         guard let description = sample.formatDescription else { throw RecordError.badSound }
         let new = AVAudioFormat(cmAudioFormatDescription: description)
         guard let format else {
@@ -97,7 +108,7 @@ final class TakeAudio {
     }
 
     private static func convert(_ sample: CMSampleBuffer, from: AVAudioFormat,
-                                with converter: AVAudioConverter) throws -> CMSampleBuffer {
+                                with converter: AVAudioConverter) throws -> CMSampleBuffer? {
         let count = AVAudioFrameCount(sample.numSamples)
         guard let source = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: count) else { throw RecordError.badSound }
         source.frameLength = count
@@ -114,7 +125,8 @@ final class TakeAudio {
             inputStatus.pointee = part == nil ? .noDataNow : .haveData
             return part
         }
-        guard status != .error, target.frameLength > 0 else { throw failure ?? RecordError.badSound }
+        guard status != .error else { throw failure ?? RecordError.badSound }
+        guard target.frameLength > 0 else { return nil }
         return try makeSample(target, at: sample.presentationTimeStamp)
     }
 

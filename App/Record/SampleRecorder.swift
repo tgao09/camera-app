@@ -33,6 +33,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     private var frames = 0
     private var gaps = FrameGapCounter(rate: .fps24)
     private var notReady = 0
+    private var notReadyInARow = 0
     private var failedAppends = 0
 
     init(settings: SettingsStore, storage: ProStorage) {
@@ -53,7 +54,11 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             writer.movieFragmentInterval = TakeRules.fragmentInterval
             if !setup.metadata.isEmpty { writer.metadata = setup.metadata }     // ProRes RAW can't be developed without it
             // Asked again once the inputs are there, in case iOS only knows by then.
-            if plan.usesProStorage, writer.isProVideoStorageSupported { try useProStorage(writer) }
+            if plan.usesProStorage, writer.isProVideoStorageSupported {
+                try useProStorage(writer)
+            } else if plan.usesProStorage {
+                Log.warning(.record, "no Pro Video Storage before the first frame, asking again then")
+            }
             self.plan = plan
             self.setup = setup
             self.writer = writer
@@ -82,6 +87,13 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         guard width == plan.mode.width, height == plan.mode.height else {
             throw RecordError.wrongFrameSize(wanted: "\(plan.mode.width)x\(plan.mode.height)", got: "\(width)x\(height)")
         }
+        // Settings made for another mode would scale the picture.
+        if let fileWidth = (setup.videoSettings[AVVideoWidthKey] as? NSNumber)?.intValue,
+           let fileHeight = (setup.videoSettings[AVVideoHeightKey] as? NSNumber)?.intValue,
+           fileWidth != width || fileHeight != height {
+            throw RecordError.wrongFrameSize(wanted: "\(width)x\(height)", got: "\(fileWidth)x\(fileHeight) in the settings")
+        }
+        let began = ContinuousClock.now
         let start = frame.sampleBuffer.presentationTimeStamp
 
         let video = try ObjC.catching("video input") {
@@ -111,6 +123,8 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         lastEnd = start
         startedAt = Date()
         phase = .writing
+        // The media queue waits for this, so a slow start costs frames.
+        Log.info(.record, "writer opened", ["took": "\(ContinuousClock.now - began)", "proStorage": writer.usesProVideoStorage])
     }
 
     private func add(_ input: AVAssetWriterInput, to writer: AVAssetWriter) throws {
@@ -142,9 +156,14 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         guard gaps.see(time.seconds) else { return }
         guard waitUntilReady(video) else {
             notReady += 1
+            notReadyInARow += 1
             if notReady == 1 { Log.warning(.record, "the writer wasn't ready for a frame", ["frame": frames]) }
+            // A whole second without a frame isn't a hiccup any more.
+            guard Double(notReadyInARow) < rate.value else { throw RecordError.tooSlow }
+            sendProgress(rate)
             return
         }
+        notReadyInARow = 0
         do {
             guard try ObjC.catching("append video", { video.append(frame.sampleBuffer) }) else {
                 throw RecordError.system(writer.error)
@@ -158,10 +177,13 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             ? duration : CMTime(value: CMTimeValue(rate.seconds), timescale: rate.frames))
         if firstFrame == nil { firstFrame = frame.info }
         frames += 1
-        // The first frame, then four times a second. Counted in frames, so it matches the timecode.
-        if (frames - 1).isMultiple(of: max(1, Int(rate.value / 4))) {
-            status.send(.recording(seconds: Double(frames) / rate.value, dropped: gaps.missing + notReady))
-        }
+        sendProgress(rate)
+    }
+
+    /// At the first frame, then four times a second. The seconds are counted in written frames, so they match the timecode.
+    private func sendProgress(_ rate: FrameRate) {
+        guard (frames + notReady - 1).isMultiple(of: max(1, Int(rate.value / 4))) else { return }
+        status.send(.recording(seconds: Double(frames) / rate.value, dropped: gaps.missing + notReady))
     }
 
     /// Up to 5 ms, the one place where the media queue may wait. Then the frame is dropped and counted.
@@ -185,7 +207,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
                 earlySound.removeAll { !((now - $0.presentationTimeStamp).seconds <= 1) }
             case .writing, .draining:
                 do {
-                    try audio?.add(sampleBuffer)
+                    audio?.add(sampleBuffer)
                     try drainSound()
                 } catch {
                     fail(RecordError(error))

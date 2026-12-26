@@ -12,9 +12,11 @@ enum RecordError: LocalizedError {
     case codecNotOffered(VideoCodec)
     case storageNotReady(ProStorageState.Status)
     case storageRefused
+    case needsProStorage
     case wrongFrameSize(wanted: String, got: String)
     case noFrames
     case badSound
+    case tooSlow
     case endedByItself
     /// What iOS said. nil = it gave no reason.
     case system((any Error)?)
@@ -36,9 +38,11 @@ enum RecordError: LocalizedError {
             case .busy, .ready: "Pro Video Storage is busy. Try again in a moment."
             }
         case .storageRefused: "iOS doesn’t let this app use Pro Video Storage. Record HEVC instead."
+        case .needsProStorage: "ProRes can only be recorded to Pro Video Storage or to a drive."
         case .wrongFrameSize: "The camera delivered the wrong picture size, so the take was stopped."
         case .noFrames: "The camera delivered no picture."
         case .badSound: "The sound couldn’t be read."
+        case .tooSlow: "The storage was too slow, so the take was stopped."
         case .endedByItself: "iOS ended the recording."
         case .system(let error?): "The recording failed. \(error.localizedDescription)"
         case .system(nil): "The recording failed, and iOS gave no reason."
@@ -50,6 +54,7 @@ enum RecordError: LocalizedError {
         case .wrongFrameSize: return "wrong frame size"
         case .noFrames: return "no frames"
         case .storageRefused: return "Pro Video Storage refused"
+        case .tooSlow: return "writer too slow"
         case .endedByItself: return "ended by iOS"
         case .system(let error?):
             if let error = error as? ObjCError { return "\(error.call): \(error.reason)" }

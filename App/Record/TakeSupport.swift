@@ -24,12 +24,22 @@ enum TakeRules {
     static func check(_ plan: TakePlan, url: URL, storage: ProStorage) throws {
         guard !FileManager.default.fileExists(atPath: url.path) else { throw RecordError.fileExists }
         guard plan.usesProStorage else {
-            // Right for a drive (WP-52). Inside the phone such a take fails within seconds.
-            if plan.mode.codec.isProRes { Log.warning(.record, "ProRes without Pro Video Storage", ["mode": plan.mode.settingsKey]) }
+            // Fine on a drive (WP-52). Inside the phone such a take would stop within seconds.
+            if plan.mode.codec.isProRes, isInsidePhone(url) { throw RecordError.needsProStorage }
             return
         }
-        let status = storage.state.status
-        guard status == .ready else { throw RecordError.storageNotReady(status) }
+        let state = storage.state
+        guard state.status == .ready else { throw RecordError.storageNotReady(state.status) }
+        guard state.remainingBytes >= 0 else { throw RecordError.storageNotReady(.error) }
+    }
+
+    /// True when the file goes to the volume that also holds the app's own folder.
+    private static func isInsidePhone(_ url: URL) -> Bool {
+        func volume(_ folder: URL) -> (any NSObjectProtocol)? {
+            (try? folder.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
+        }
+        guard let target = volume(url.deletingLastPathComponent()), let own = volume(.temporaryDirectory) else { return false }
+        return target.isEqual(own)
     }
 
     /// 0 when there is no file.
@@ -49,6 +59,8 @@ enum TakeRules {
         Log.info(.record, "take finished", values)
         // The file's fixed parts would distort the rate of a very short take.
         guard result.durationSeconds >= 1, result.bytes > 0 else { return }
+        // Missing frames would make the rate look too low, and the time left too long.
+        guard result.droppedFrames * 50 <= result.videoFrames else { return }
         settings.update {
             $0.bytesPerSecond[result.plan.mode.settingsKey] = Double(result.bytes) / result.durationSeconds
         }

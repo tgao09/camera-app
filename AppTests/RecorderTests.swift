@@ -3,6 +3,7 @@ import CamCore
 import CoreVideo
 import Foundation
 import Testing
+import VideoToolbox
 @testable import ProCam
 
 private struct NoSample: Error {}
@@ -90,7 +91,8 @@ private struct Bench {
     }
 
     var setup: RecorderSetup {
-        RecorderSetup(videoSettings: [AVVideoCodecKey: AVVideoCodecType.hevc.rawValue, AVVideoWidthKey: 640, AVVideoHeightKey: 360],
+        RecorderSetup(videoSettings: [AVVideoCodecKey: AVVideoCodecType.hevc.rawValue, AVVideoWidthKey: 640, AVVideoHeightKey: 360,
+                                      AVVideoCompressionPropertiesKey: [AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String]],
                       metadata: [], timeScale: 24_000, rotationDegrees: 180, movieOutput: nil)
     }
 
@@ -117,128 +119,141 @@ private struct Bench {
     }
 }
 
-@Test(.timeLimit(.minutes(1))) func aTakeKeepsEveryFrameItsSoundAndTheLogTag() async throws {
-    let bench = try Bench()
-    try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
-    bench.recorder.consumeAudio(try makeSound(-1))      // before the picture, so it must not be in the file
-    try await bench.feed(0..<48) { try makeSound($0) }
-    let result = try await bench.recorder.stop(reason: "user")
-
-    #expect(result.endReason == "user")
-    #expect(result.videoFrames == 48)
-    #expect(result.droppedFrames == 0)
-    #expect(result.failedAppends == 0)
-    #expect(abs(result.durationSeconds - 2) < 0.001)
-    #expect(result.firstFrame?.iso == 400)
-    #expect(result.bytes > 0)
-    let rate = try #require(bench.settings.value.bytesPerSecond[bench.mode.settingsKey])
-    #expect(abs(rate - Double(result.bytes) / result.durationSeconds) < 1)
-
-    let asset = AVURLAsset(url: bench.url)
-    let duration = try await asset.load(.duration)
-    #expect(abs(duration.seconds - 2) < 0.03)
-    let frames = try await bench.countSamples(.video)
-    #expect(frames == 48)
-    let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
-    let (descriptions, turn) = try await track.load(.formatDescriptions, .preferredTransform)
-    let extensions = try #require(CMFormatDescriptionGetExtensions(try #require(descriptions.first)) as? [String: Any])
-    #expect(extensions[kCVImageBufferLogTransferFunctionKey as String] as? String
-            == kCVImageBufferLogTransferFunction_AppleLog2 as String, "\(extensions)")
-    #expect(turn.a == -1 && turn.tx == 640 && turn.ty == 360)
-    let sound = try #require(try await asset.loadTracks(withMediaType: .audio).first)
-    let soundRange = try await sound.load(.timeRange)
-    #expect(abs(soundRange.duration.seconds - 2) < 0.1)
-}
-
-@Test(.timeLimit(.minutes(1))) func anotherMicrophoneInTheMiddleKeepsTheTake() async throws {
-    let bench = try Bench()
-    try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
-    try await bench.feed(0..<24) { index in
-        index < 12 ? try makeSound(index, channels: 2) : try makeSound(index, rate: 24_000)
-    }
-    let result = try await bench.recorder.stop(reason: "user")
-    #expect(result.endReason == "user")
-    #expect(result.videoFrames == 24)
-    let sound = try #require(try await AVURLAsset(url: bench.url).loadTracks(withMediaType: .audio).first)
-    let range = try await sound.load(.timeRange)
-    #expect(abs(range.duration.seconds - 1) < 0.1)
-}
-
-@Test(.timeLimit(.minutes(1))) func missingFramesAreCountedAndNotFilled() async throws {
-    let bench = try Bench()
-    try await bench.recorder.start(bench.plan(sound: false), to: bench.url, setup: bench.setup)
-    try await bench.feed([0, 1, 2, 5, 6, 7]) { _ in nil }
-    let result = try await bench.recorder.stop(reason: "user")
-    #expect(result.videoFrames == 6)
-    #expect(result.droppedFrames == 2)
-    #expect(abs(result.durationSeconds - 8.0 / 24) < 0.001)
-    let frames = try await bench.countSamples(.video)
-    #expect(frames == 6)
-}
-
-@Test(.timeLimit(.minutes(1))) func aSmallerFrameEndsTheTake() async throws {
-    let bench = try Bench()
-    try await bench.recorder.start(bench.plan(sound: false), to: bench.url, setup: bench.setup)
-    bench.recorder.consume(try makeFrame(0, width: 320, height: 180))
-    var statuses = bench.recorder.statuses().makeAsyncIterator()
-    let status = await statuses.next()
-    guard case .failed = status else {
-        Issue.record("status is \(String(describing: status))")
-        return
-    }
-    let result = try await bench.recorder.stop(reason: "user")
-    #expect(result.endReason == "error: wrong frame size")
-    #expect(result.videoFrames == 0)
-    #expect(!FileManager.default.fileExists(atPath: bench.url.path))
-    #expect(bench.settings.value.bytesPerSecond.isEmpty)
-    await #expect(throws: RecordError.self) { try await bench.recorder.stop(reason: "user") }
-}
-
-@Test(.timeLimit(.minutes(1))) func aTakeWithoutFramesLeavesNoFile() async throws {
-    let bench = try Bench()
-    try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
-    let result = try await bench.recorder.stop(reason: "user")
-    #expect(result.endReason == "error: no frames")
-    #expect(!FileManager.default.fileExists(atPath: bench.url.path))
-}
-
-@Test func anExistingFileIsNeverReplaced() async throws {
-    let bench = try Bench()
-    try Data("keep me".utf8).write(to: bench.url)
-    await #expect(throws: RecordError.self) {
+/// One after the other, so that the encodes don't slow each other down and cost frames.
+@Suite(.serialized) struct RecorderTests {
+    @Test(.timeLimit(.minutes(1))) func aTakeKeepsEveryFrameItsSoundAndTheLogTag() async throws {
+        let bench = try Bench()
         try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
+        bench.recorder.consumeAudio(try makeSound(-1))      // before the picture, so it must not be in the file
+        try await bench.feed(0..<48) { try makeSound($0) }
+        let result = try await bench.recorder.stop(reason: "user")
+
+        #expect(result.endReason == "user")
+        #expect(result.videoFrames == 48, "\(result)")
+        #expect(result.droppedFrames == 0)
+        #expect(result.failedAppends == 0)
+        #expect(abs(result.durationSeconds - 2) < 0.001)
+        #expect(result.firstFrame?.iso == 400)
+        #expect(result.bytes > 0)
+        let rate = try #require(bench.settings.value.bytesPerSecond[bench.mode.settingsKey])
+        #expect(abs(rate - Double(result.bytes) / result.durationSeconds) < 1)
+
+        let asset = AVURLAsset(url: bench.url)
+        let duration = try await asset.load(.duration)
+        #expect(abs(duration.seconds - 2) < 0.03)
+        let frames = try await bench.countSamples(.video)
+        #expect(frames == 48)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let (descriptions, turn) = try await track.load(.formatDescriptions, .preferredTransform)
+        let extensions = try #require(CMFormatDescriptionGetExtensions(try #require(descriptions.first)) as? [String: Any])
+        #expect(extensions[kCVImageBufferLogTransferFunctionKey as String] as? String
+                == kCVImageBufferLogTransferFunction_AppleLog2 as String, "\(extensions)")
+        #expect(turn.a == -1 && turn.tx == 640 && turn.ty == 360)
+        let sound = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let soundRange = try await sound.load(.timeRange)
+        #expect(abs(soundRange.duration.seconds - 2) < 0.1)
     }
-    let kept = try Data(contentsOf: bench.url)
-    #expect(kept == Data("keep me".utf8))
-}
 
-@Test(.enabled(if: AVProVideoStorage.shared == nil, "this device has Pro Video Storage"))
-func aTakeThatNeedsProStorageIsRefusedWithoutIt() async throws {
-    let bench = try Bench()
-    #expect(ProStorage().state.status == .unsupported)
-    await #expect(throws: RecordError.self) {
-        try await bench.recorder.start(bench.plan(proStorage: true), to: bench.url, setup: bench.setup)
+    @Test(.timeLimit(.minutes(1))) func anotherMicrophoneInTheMiddleKeepsTheTake() async throws {
+        let bench = try Bench()
+        try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
+        try await bench.feed(0..<24) { index in
+            index < 12 ? try makeSound(index, channels: 2) : try makeSound(index, rate: 24_000)
+        }
+        let result = try await bench.recorder.stop(reason: "user")
+        #expect(result.endReason == "user")
+        #expect(result.videoFrames == 24)
+        let sound = try #require(try await AVURLAsset(url: bench.url).loadTracks(withMediaType: .audio).first)
+        let range = try await sound.load(.timeRange)
+        #expect(abs(range.duration.seconds - 1) < 0.1)
     }
-}
 
-@Test func proStorageStates() {
-    let gigabyte = 1_000_000_000
-    #expect(ProStorage.state(initial: 0, remaining: 0, isBusy: false).status == .notConfigured)
-    #expect(ProStorage.state(initial: -1, remaining: -1, isBusy: false).status == .error)
-    #expect(ProStorage.state(initial: 40 * gigabyte, remaining: gigabyte, isBusy: true).status == .busy)
-    #expect(ProStorage.state(initial: 40 * gigabyte, remaining: gigabyte, isBusy: false)
-            == ProStorageState(status: .ready, initialBytes: 40_000_000_000, remainingBytes: 1_000_000_000))
-}
+    @Test(.timeLimit(.minutes(1))) func missingFramesAreCountedAndNotFilled() async throws {
+        let bench = try Bench()
+        try await bench.recorder.start(bench.plan(sound: false), to: bench.url, setup: bench.setup)
+        try await bench.feed([0, 1, 2, 5, 6, 7]) { _ in nil }
+        let result = try await bench.recorder.stop(reason: "user")
+        #expect(result.videoFrames == 6)
+        #expect(result.droppedFrames == 2)
+        #expect(abs(result.durationSeconds - 8.0 / 24) < 0.001)
+        let frames = try await bench.countSamples(.video)
+        #expect(frames == 6)
+    }
 
-@Test func theFactoryChoosesByPlanThenLayout() throws {
-    let settings = SettingsStore(folders: .temporary())
-    let factory = Recorders.factory(settings: settings, storage: ProStorage())
-    var plan = TakePlan(mode: FakeCamera.log2Mode, stop: .mm24, fileName: "a.mov", usesProStorage: true, recordsAudio: true)
-    let single = try factory(plan, .singleStream), raw = try factory(plan, .rawDual), movie = try factory(plan, .movieFile)
-    #expect(single is SampleRecorder && raw is SampleRecorder && movie is MovieFileRecorder)
-    plan.bakesLook = true
-    #expect(throws: RecordError.self) { _ = try factory(plan, .singleStream) }
-    plan.bakesLook = false
-    plan.mode.source = .ownLogOpenGate
-    #expect(throws: RecordError.self) { _ = try factory(plan, .rawDual) }
+    @Test(.timeLimit(.minutes(1))) func aSmallerFrameEndsTheTake() async throws {
+        let bench = try Bench()
+        try await bench.recorder.start(bench.plan(sound: false), to: bench.url, setup: bench.setup)
+        bench.recorder.consume(try makeFrame(0, width: 320, height: 180))
+        var statuses = bench.recorder.statuses().makeAsyncIterator()
+        let status = await statuses.next()
+        guard case .failed = status else {
+            Issue.record("status is \(String(describing: status))")
+            return
+        }
+        let result = try await bench.recorder.stop(reason: "user")
+        #expect(result.endReason == "error: wrong frame size")
+        #expect(result.videoFrames == 0)
+        #expect(!FileManager.default.fileExists(atPath: bench.url.path))
+        #expect(bench.settings.value.bytesPerSecond.isEmpty)
+        await #expect(throws: RecordError.self) { try await bench.recorder.stop(reason: "user") }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTakeWithoutFramesLeavesNoFile() async throws {
+        let bench = try Bench()
+        try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
+        let result = try await bench.recorder.stop(reason: "user")
+        #expect(result.endReason == "error: no frames")
+        #expect(!FileManager.default.fileExists(atPath: bench.url.path))
+    }
+
+    @Test func anExistingFileIsNeverReplaced() async throws {
+        let bench = try Bench()
+        try Data("keep me".utf8).write(to: bench.url)
+        await #expect(throws: RecordError.self) {
+            try await bench.recorder.start(bench.plan(), to: bench.url, setup: bench.setup)
+        }
+        let kept = try Data(contentsOf: bench.url)
+        #expect(kept == Data("keep me".utf8))
+    }
+
+    @Test(.enabled(if: AVProVideoStorage.shared == nil, "this device has Pro Video Storage"))
+    func aTakeThatNeedsProStorageIsRefusedWithoutIt() async throws {
+        let bench = try Bench()
+        #expect(ProStorage().state.status == .unsupported)
+        await #expect(throws: RecordError.self) {
+            try await bench.recorder.start(bench.plan(proStorage: true), to: bench.url, setup: bench.setup)
+        }
+    }
+
+    @Test func proResInsideThePhoneNeedsProStorage() async throws {
+        let bench = try Bench()
+        var plan = bench.plan()
+        plan.mode.codec = .proRes422HQ
+        let wrong = plan
+        await #expect(throws: RecordError.self) {
+            try await bench.recorder.start(wrong, to: bench.url, setup: bench.setup)
+        }
+    }
+
+    @Test func proStorageStates() {
+        let gigabyte = 1_000_000_000
+        #expect(ProStorage.state(initial: 0, remaining: 0, isBusy: false).status == .notConfigured)
+        #expect(ProStorage.state(initial: -1, remaining: -1, isBusy: false).status == .error)
+        #expect(ProStorage.state(initial: 40 * gigabyte, remaining: gigabyte, isBusy: true).status == .busy)
+        #expect(ProStorage.state(initial: 40 * gigabyte, remaining: gigabyte, isBusy: false)
+                == ProStorageState(status: .ready, initialBytes: 40_000_000_000, remainingBytes: 1_000_000_000))
+    }
+
+    @Test func theFactoryChoosesByPlanThenLayout() throws {
+        let settings = SettingsStore(folders: .temporary())
+        let factory = Recorders.factory(settings: settings, storage: ProStorage())
+        var plan = TakePlan(mode: FakeCamera.log2Mode, stop: .mm24, fileName: "a.mov", usesProStorage: true, recordsAudio: true)
+        let single = try factory(plan, .singleStream), raw = try factory(plan, .rawDual), movie = try factory(plan, .movieFile)
+        #expect(single is SampleRecorder && raw is SampleRecorder && movie is MovieFileRecorder)
+        plan.bakesLook = true
+        #expect(throws: RecordError.self) { _ = try factory(plan, .singleStream) }
+        plan.bakesLook = false
+        plan.mode.source = .ownLogOpenGate
+        #expect(throws: RecordError.self) { _ = try factory(plan, .rawDual) }
+    }
 }
