@@ -1,6 +1,14 @@
 import CamCore
 import Foundation
 
+/// The switches of the live picture as the person had them.
+struct BenchView: Codable, Equatable, Sendable {
+    var lookID: String?
+    var showsZebras: Bool
+    var showsHistogram: Bool
+    var showsFalseColour: Bool
+}
+
 /// Everything the test bench knows, saved after every step. A crash is one of the things it is meant to find.
 struct BenchFile: Codable, Equatable, Sendable {
     static let currentVersion = 1
@@ -16,6 +24,10 @@ struct BenchFile: Codable, Equatable, Sendable {
     var checks: [BenchCheckResult] = []
     var takes: [BenchTake] = []
     var trials: [LayoutTrial] = []
+    /// What a check has changed for a moment. Still set at launch: the app closed before it was put back.
+    var view: BenchView?
+    /// The files of the take that is being made, from the folder of all takes on. The same goes for them.
+    var unfinishedTake: [String]?
 
     func result(of id: Int) -> BenchCheckResult? { checks.first { $0.id == id } }
 

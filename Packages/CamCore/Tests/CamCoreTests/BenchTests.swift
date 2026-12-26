@@ -14,7 +14,7 @@ private func makeTake(mode: VideoMode = log2, seconds: Double = 20, layout: Stri
     var file = TakeReadBack(codec: BenchRules.codecs(for: mode.codec)[0], width: mode.width, height: mode.height,
                             frames: frames, gaps: FrameGaps(times: times, rate: mode.rate), logTransfer: "AppleLog2",
                             transfer: nil, matrix: "ITU_R_2020", primaries: nil, audio: "lpcm 48000 24",
-                            bytesPerSecond: 88e6, metadata: [])
+                            bytesPerSecond: 88e6, metadata: ["mdta/make"])
     change(&result, &file)
     var take = BenchTake(check: 6, layout: layout, wantedSeconds: seconds, result: result, readBack: file,
                          stopToClosedSeconds: 1)
@@ -38,6 +38,7 @@ private func makeTake(mode: VideoMode = log2, seconds: Double = 20, layout: Stri
     #expect(makeTake { _, file in file.logTransfer = nil }.problems == ["The color tags are none and ITU_R_2020."])
     #expect(makeTake { result, _ in result.endReason = "thermal" }.problems.count == 1)
     #expect(makeTake { result, file in (result.videoFrames, file.frames) = (100, 100) }.problems.count == 1)
+    #expect(makeTake(mode: FormatChoice.standardMode(.rawOpenGate)) { $1.metadata = [] }.problems.count == 1)
     var late = makeTake()
     late.stopToClosedSeconds = 11
     #expect(BenchRules.problems(of: late).count == 1)
@@ -53,6 +54,7 @@ private func makeTake(mode: VideoMode = log2, seconds: Double = 20, layout: Stri
     #expect(abs(gaps.shortest - 1000 * frame) < 1e-6)
     #expect(abs(gaps.longest - 2000 * frame) < 1e-6)
     #expect(gaps.worstError < 1e-6)
+    #expect(gaps.missingAt.count == 1 && abs(gaps.missingAt[0] - 2 * frame) < 1e-6)
     let late = FrameGaps(times: [0, frame + 0.003, 2 * frame], rate: .fps24)
     #expect(abs(late.worstError - 3) < 1e-6)
     #expect(FrameGaps(times: [1], rate: .fps24).longest == 0)

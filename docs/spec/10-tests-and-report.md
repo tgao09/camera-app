@@ -44,10 +44,10 @@ The report also has an entry with ID 0, *Before the test*: battery, Low Power Mo
 
 ### What counts as a pass
 
-- **Takes (6 to 9):** 0 failed appends, no more than 1 dropped frame in 20 seconds, frame gaps within 1 ms of 1/24 s, color tags right, file closed within 10 seconds of stop.
+- **Takes (6 to 9):** RAW files carry metadata, 0 failed appends, no more than 1 dropped frame in 20 seconds, frame gaps within 1 ms of 1/24 s, color tags right, file closed within 10 seconds of stop.
 - **Preview (10):** at least 23 of 24 frames drawn each second, GPU under 12 ms.
 - **Own Log (12):** 95th percentile GPU time under 30 ms, no missed frames after 3 minutes, thermal level below serious.
-- **Photos (13):** size as asked, and for 12MP Bayer both shutter and ISO within 5%.
+- **Photos (13):** size as asked at 13, 24 and 100 mm, and for 12MP Bayer both shutter and ISO within 5%.
 
 ## The report file
 
@@ -69,7 +69,7 @@ The report also has an entry with ID 0, *Before the test*: battery, Low Power Mo
                 "errors": [], "answer": null } ],
   "takes": [ { "check": 6, "layout": "singleStream", "wantedSeconds": 20, "stopToClosedSeconds": 1.4, "problems": [],
                "result": { "...": "a TakeResult" }, "readBack": { "codec": "apch", "width": 3840, "height": 2160,
-               "frames": 480, "gapMinMs": 41.6, "gapAverageMs": 41.67, "gapMaxMs": 41.7, "gapWorstErrorMs": 0.07,
+               "frames": 480, "gapMinMs": 41.6, "gapAverageMs": 41.67, "gapMaxMs": 41.7, "gapWorstErrorMs": 0.07, "missingAtSeconds": [],
                "logTransfer": "AppleLog2", "matrix": "ITU_R_2020", "audio": "lpcm 48000 24", "bytesPerSecond": 88300000,
                "metadata": ["mdta/com.apple.quicktime.make"] } } ],
   "calibration": [ { "...": "a LensCalibration, plus iosBuild, points, variants and rawCheck" } ],
@@ -81,6 +81,8 @@ Three more sections help with bugs outside the bench: `drive` is what iOS says a
 
 The numbers above are made up to show the shape. `status` is `passed`, `failed`, `skipped` or `unsure`. `values` is a flat object of numbers and strings, so a new measurement never breaks the reader. Yes and no are the words `yes` and `no`.
 
-`readBackError` takes the place of `readBack` when the file couldn’t be read. `gapWorstErrorMs` is the largest distance of a gap from a whole number of frames, so a dropped frame counts as a drop and not as a wrong gap as well.
+`readBackError` takes the place of `readBack` when the file couldn’t be read. `gapWorstErrorMs` is the largest distance of a gap from a whole number of frames, so a dropped frame counts as a drop and not as a wrong gap as well. `missingAtSeconds` says where frames are missing: right at the start means a slow start, anywhere else a phone that can’t keep up.
+
+A part of a check that couldn’t run, such as ProRes without Pro Video Storage, leaves a value `<part>.skipped` with the reason. That is no failure. Check 14 gives no `isGoodForLive` when the phone was still hot and the engine was too slow.
 
 `scripts/read_report.py` (written by WP-13) runs on Linux, prints the verdict for every check against the pass rules above, and lists what each failure changes: which layout becomes the default, and which package has to act.

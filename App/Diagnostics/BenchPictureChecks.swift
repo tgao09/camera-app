@@ -14,14 +14,9 @@ struct PreviewCheck: BenchCheck {
     func measure(_ bench: BenchContext) async throws {
         try await bench.setUp(.video(FormatChoice.standardMode(.log2)), layout: .singleStream)
         let looks = bench.model.looks, scopes = bench.model.scopes
-        let before = (look: looks.videoLook, zebras: scopes.showsZebras, histogram: scopes.showsHistogram,
-                      falseColour: scopes.showsFalseColour)
-        defer {
-            looks.videoLook = before.look
-            scopes.showsZebras = before.zebras
-            scopes.showsHistogram = before.histogram
-            scopes.showsFalseColour = before.falseColour
-        }
+        // The app remembers all of these, so a crash must not leave them changed.
+        await bench.rememberView()
+        defer { bench.putBackView() }
         looks.videoLook = nil
         scopes.showsFalseColour = false
         scopes.showsZebras = true
@@ -37,7 +32,8 @@ struct PreviewCheck: BenchCheck {
             return
         }
         looks.videoLook = look
-        try await Task.sleep(for: .seconds(1 * bench.tools.pace))
+        // The first use of a look prepares it, and the plain picture stays on until then.
+        try await Task.sleep(for: .seconds(4 * bench.tools.pace))
         try await measure(10, "Measuring a film look.", "look", bench)
     }
 
@@ -50,6 +46,7 @@ struct PreviewCheck: BenchCheck {
             if let time = bench.model.scopes.histogram?.gpuMilliseconds { histogram.append(time) }
         })
         meter.note(in: bench, prefix)
+        if meter.milliseconds.isEmpty { bench.isUnsure = true }
         let name = prefix.isEmpty ? "" : "With a look: "
         if let slowest = histogram.max() { bench.note(prefix.isEmpty ? "histogramWorstMs" : "\(prefix).histogramWorstMs", slowest) }
         if let slowest = meter.milliseconds.max(), slowest >= BenchRules.mostPreviewMs {
@@ -127,7 +124,8 @@ struct PhotosCheck: BenchCheck {
         var cards: [PhotoMode: (card: DevelopRAW.Card, light: Double)] = [:]
         for stop in [FocalStop.mm24, .mm13, .mm100] {
             for mode in PhotoMode.allCases {
-                try await part("mm\(stop.rawValue).\(mode.rawValue)", bench) { name in
+                let name = "mm\(stop.rawValue).\(mode.rawValue)"
+                try await bench.part(name) {
                     let photo = try await take(mode, stop, Self.exposure, name, bench)
                     if stop == .mm24, mode != .heif48 { cards[mode] = try await card(of: photo, name, bench) }
                 }
@@ -139,22 +137,17 @@ struct PhotosCheck: BenchCheck {
             bench.note("bayerOffsetEV", offset)
         }
         for stop in [FocalStop.mm48, .mm200] {
-            try await part("mm\(stop.rawValue).\(PhotoMode.proRAW48.rawValue)", bench) { name in
+            let name = "mm\(stop.rawValue).\(PhotoMode.proRAW48.rawValue)"
+            try await bench.part(name) {
                 _ = try await take(.proRAW48, stop, Self.exposure, name, bench)
             }
         }
         // A shutter longer than a frame of the live picture is set up in another way.
-        try await part("longShutter", bench) { name in
+        let name = "longShutter"
+        try await bench.part(name) {
             var exposure = Self.exposure
             exposure.shutterSeconds = .manual(1.0 / 15)
             _ = try await take(.bayer12, .mm24, exposure, name, bench)
-        }
-    }
-
-    private func part(_ name: String, _ bench: BenchContext, _ body: (String) async throws -> Void) async throws {
-        do { try await body(name) } catch let error where !(error is CancellationError) {
-            bench.note("\(name).error", "\(error)")
-            bench.problem("\(name): \(error.localizedDescription)")
         }
     }
 
@@ -184,8 +177,10 @@ struct PhotosCheck: BenchCheck {
             bench.note("\(name).size", "\(file.width)x\(file.height)")
             bench.note("\(name).orientation", file.orientation)
             // The file of a RAW photo may count a few rows of the sensor's edge.
-            if !BenchRules.isClose(Double(file.width), to: Double(wanted.width))
-                || !BenchRules.isClose(Double(file.height), to: Double(wanted.height)) {
+            // With a crop, iOS may deliver a smaller picture. Its size is noted, and nothing was promised about it.
+            let isRight = BenchRules.isClose(Double(file.width), to: Double(wanted.width))
+                && BenchRules.isClose(Double(file.height), to: Double(wanted.height))
+            if stop.zoomFactor == 1, !isRight {
                 bench.problem("\(name) is \(file.width)x\(file.height).")
             }
         } else {
@@ -238,13 +233,12 @@ struct FilmEngineCheck: BenchCheck {
         #if canImport(FilmEngineC)
         // A phone still hot from the speed test would give the engine a bad name.
         bench.say("Letting the phone cool down.")
-        if try await !bench.eventually(60 * bench.tools.pace, { [.nominal, .fair].contains(bench.snapshot.thermal) }) {
-            bench.isUnsure = true
-        }
+        let isCool = try await bench.eventually(120 * bench.tools.pace) { [.nominal, .fair].contains(bench.snapshot.thermal) }
         bench.say("Measuring. This takes about a minute.")
         let isShort = bench.tools.pace < 1
         let result = try await FilmEngineProbe.run(looks: bench.model.looks.looks, frames: isShort ? 4 : 240,
                                                    stillWidth: isShort ? 1024 : 4032, stillHeight: isShort ? 768 : 3024)
+        try Task.checkCancellation()        // the measuring itself can't be stopped
         for speed in result.speeds {
             bench.note("\(speed.look).\(speed.height).medianMs", speed.medianMilliseconds)
             bench.note("\(speed.look).\(speed.height).slowMs", speed.slowMilliseconds)
@@ -254,6 +248,12 @@ struct FilmEngineCheck: BenchCheck {
         bench.note("greyRamp", result.greyRamp.map { String(format: "%.3f", $0) }.joined(separator: " "))
         bench.note("middleGreySpread", result.middleGreySpread)
         bench.note("worstBarEdge", result.worstBarEdge)
+        guard isCool || result.isGoodForLive else {
+            // Without a verdict, the app keeps its setting.
+            bench.note("wasTooHot", true)
+            bench.isUnsure = true
+            return
+        }
         bench.note(Self.verdict, result.isGoodForLive)
         if !result.isGoodForLive { bench.problem("The film engine is too slow or draws wrong colors, so the simpler film looks are used.") }
         #else

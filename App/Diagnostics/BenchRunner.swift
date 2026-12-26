@@ -44,6 +44,8 @@ struct BenchTools: Sendable {
     private(set) var runBegan = Date.now
     /// True from Skip until the camera is ready for the next check.
     private(set) var isEnding = false
+    /// Skip was tapped long ago, and the check still hasn't ended.
+    private(set) var isStuck = false
     /// The result of the check before the one on the screen.
     private(set) var last: BenchCheckResult?
     private var isPutOff = false
@@ -55,7 +57,8 @@ struct BenchTools: Sendable {
     @ObservationIgnored private let store: BenchStore
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var answer: String?
-    @ObservationIgnored private var hasLeftApp = false
+    @ObservationIgnored private(set) var hasLeftApp = false
+    @ObservationIgnored private(set) var isInFront = true
     /// The camera as it was before the test.
     @ObservationIgnored private var before: CameraSnapshot?
 
@@ -70,10 +73,30 @@ struct BenchTools: Sendable {
             Log.error(.bench, "the app closed during a check", ["check": id])
             file.put(BenchCheckResult(id: id, name: check.name, status: .failed, errors: ["The app closed during this check."]))
             file.running = nil
+            deleteUnfinishedTake()
             let content = file
             Task { [store] in await store.save(content) }
         }
         publish()
+    }
+
+    /// Before the take list looks for takes that a crash has cut off, because nobody made this one on purpose.
+    private func deleteUnfinishedTake() {
+        guard let paths = file.unfinishedTake else { return }
+        file.unfinishedTake = nil
+        do {
+            let folder = try environment.folders.allTakes()
+            for path in paths {
+                let url = folder.appending(path: path, directoryHint: .notDirectory)
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            }
+        } catch { Log.error(.bench, "test take not deleted", ["error": "\(error)"]) }
+    }
+
+    /// Saved before the recorder starts. nil once the take is closed.
+    func noteUnfinishedTake(_ files: [URL]?) async {
+        file.unfinishedTake = files?.map { "\($0.deletingLastPathComponent().lastPathComponent)/\($0.lastPathComponent)" }
+        await store.save(file)
     }
 
     static func check(_ id: Int) -> (any BenchCheck)? { BenchChecks.all.first { $0.id == id } }
@@ -191,8 +214,20 @@ struct BenchTools: Sendable {
         case .running:
             isEnding = true
             task?.cancel()
+            watchEnding()
         case .closed, .intro, .finished:
             break
+        }
+    }
+
+    /// iOS sometimes never answers. The camera can't be used again then, and only a new start of the app helps.
+    private func watchEnding() {
+        let began = runBegan, step = line
+        Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard isEnding, runBegan == began else { return }
+            isStuck = true
+            Log.error(.bench, "check doesn't end", ["step": step])
         }
     }
 
@@ -206,11 +241,36 @@ struct BenchTools: Sendable {
         self.before = nil
         Task {
             let bench = BenchContext(check: 0, model: model, runner: self)
-            await bench.restore(before)
+            // The camera keeps the mode it has, so a layout that was switched off would stay until the next change.
+            await bench.restore(before, setsUpAgain: settings.layouts.contains { !$0.works })
         }
     }
 
-    func appWentToBackground() { hasLeftApp = true }
+    func appWentToBackground() {
+        hasLeftApp = true
+        isInFront = false
+    }
+    func appBecameActive() { isInFront = true }
+
+    // MARK: The live picture
+
+    func rememberView(of model: AppModel) async {
+        file.view = BenchView(lookID: model.looks.videoLook?.id, showsZebras: model.scopes.showsZebras,
+                              showsHistogram: model.scopes.showsHistogram, showsFalseColour: model.scopes.showsFalseColour)
+        await store.save(file)
+    }
+
+    /// After the check that changed it, or at launch when the app closed during that check.
+    func putBackView(on model: AppModel) {
+        guard let view = file.view else { return }
+        file.view = nil
+        model.looks.videoLook = model.looks.looks.first { $0.id == view.lookID }
+        settings.videoLookID = view.lookID      // at launch, the film looks come a moment later and look here
+        model.scopes.showsZebras = view.showsZebras
+        model.scopes.showsHistogram = view.showsHistogram
+        model.scopes.showsFalseColour = view.showsFalseColour
+        save()
+    }
 
     // MARK: One check
 
@@ -220,6 +280,7 @@ struct BenchTools: Sendable {
         last = nil
         runBegan = .now
         isEnding = false
+        isStuck = false
         hasLeftApp = false
         file.forget(check.id)
         file.running = check.id
@@ -236,6 +297,7 @@ struct BenchTools: Sendable {
             file.running = nil
             question = nil
             isEnding = false
+            isStuck = false
             finish(result)
         }
     }
@@ -269,6 +331,12 @@ struct BenchTools: Sendable {
     }
 
     func note(_ trial: LayoutTrial) { file.trials.append(trial) }
+
+    /// What the app will use for this mode, as far as the test knows by now.
+    func bestLayout(for mode: VideoMode) -> CaptureLayout {
+        let off = LayoutVerdict.list(file.trials).filter { $0.mode == mode && !$0.works }.map(\.layout)
+        return LayoutChoice.order(for: .video(mode)).first { !off.contains($0.rawValue) } ?? .singleStream
+    }
 
     /// Waits for a tap on one of `options`. Skip ends the wait.
     func ask(_ text: String, _ options: [String]) async throws -> String {

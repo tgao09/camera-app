@@ -102,6 +102,7 @@ import UIKit
         connectConsumers()
         followPreviewSettings()
         followLookConditions()
+        bench.putBackView(on: self)
     }
 
     // MARK: Start and stop
@@ -111,6 +112,7 @@ import UIKit
         switch phase {
         case .active:
             report.appBecameActive()
+            bench.appBecameActive()
             photoFinisher.sceneChanged(isInFront: true)
             setCamera(running: true)
             Task { await looks.findDroppedFiles() }

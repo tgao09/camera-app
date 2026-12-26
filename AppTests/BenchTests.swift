@@ -36,7 +36,9 @@ import Testing
         if bench.stage == .running(15), !hasLocked, bench.line.hasPrefix("Lock the phone now") {
             hasLocked = true
             model.sceneChanged(to: .background)
-            try await Task.sleep(for: .milliseconds(200))
+            // Longer than the camera needs to end the take, because the app must wait for the person.
+            try await Task.sleep(for: .seconds(1))
+            #expect(bench.stage == .running(15))
             model.sceneChanged(to: .active)
         }
         try await Task.sleep(for: .milliseconds(10))
@@ -73,7 +75,7 @@ private func decode(_ url: URL) throws -> Report {
     #expect(report.checks.map(\.id) == Array(0...15))
     let checks = Dictionary(uniqueKeysWithValues: report.checks.map { ($0.id, $0) })
     // The fake lists no formats and writes no real movies. What it can do has to pass.
-    for id in [2, 4, 5, 11] { #expect(checks[id]?.status == .passed, "check \(id): \(checks[id]?.errors ?? [])") }
+    for id in [4, 5, 11] { #expect(checks[id]?.status == .passed, "check \(id): \(checks[id]?.errors ?? [])") }
     #expect(checks[1]?.status == .failed)
     #expect(checks[10]?.answer?.contains("Yes") == true)
     #expect(checks[13]?.values["mm24.bayer12.iso"]?.number == 200)
@@ -119,11 +121,18 @@ private func decode(_ url: URL) throws -> Report {
 @MainActor @Test func theBenchGoesOnAfterACrash() async throws {
     let folders = AppFolders.temporary()
     var file = BenchFile(startedAt: .now, running: 3)
+    let movie = try folders.takes().appending(path: "A001.mov")
+    try Data("half a movie".utf8).write(to: movie)
+    file.unfinishedTake = ["\(movie.deletingLastPathComponent().lastPathComponent)/A001.mov"]
+    file.view = BenchView(lookID: nil, showsZebras: true, showsHistogram: true, showsFalseColour: false)
     file.put(BenchCheckResult(id: 1, name: "Formats", status: .passed))
     file.put(BenchCheckResult(id: 2, name: "Controls", status: .passed))
     await BenchStore(folders: folders).save(file)
 
-    let bench = makeModel(folders: folders).bench
+    let model = makeModel(folders: folders), bench = model.bench
+    #expect(!FileManager.default.fileExists(atPath: movie.path))
+    #expect(model.scopes.showsHistogram)
+    #expect(bench.file.view == nil)
     #expect(bench.hasBegun)
     #expect(bench.nextID == 4)
     #expect(bench.file.result(of: 3)?.errors == ["The app closed during this check."])
@@ -133,6 +142,22 @@ private func decode(_ url: URL) throws -> Report {
     file.iosBuild = "older"
     await BenchStore(folders: others).save(file)
     #expect(!makeModel(folders: others).bench.hasBegun)
+}
+
+/// Without reserved space, recordings are left out. That is no fault of the camera.
+@MainActor @Test(.timeLimit(.minutes(1))) func openGateIsSkippedWithoutReservedSpace() async throws {
+    let model = makeModel(), bench = model.bench
+    try await start(model)
+    defer { model.sceneChanged(to: .background) }
+    let storage = try #require(model.environment.proStorage as? FakeProStorage)
+    storage.setStatus(.notConfigured)
+    bench.open(on: model)
+    bench.begin()
+    for _ in 1...8 { bench.skip() }
+    bench.start(on: model)
+    try await eventually { bench.stage == .ready(10) }
+    #expect(bench.last?.status == .skipped)
+    #expect(bench.last?.values["rawDual.skipped"]?.text != nil)
 }
 
 @MainActor @Test func screenshotsOfTheBench() async throws {

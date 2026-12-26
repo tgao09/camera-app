@@ -54,23 +54,17 @@ struct OpenGateCheck: BenchCheck {
     let estimatedSeconds = 80.0
 
     func measure(_ bench: BenchContext) async throws {
-        try await part("log", bench) {
+        let first = try await bench.part("log") {
             try await take("log", FormatChoice.standardMode(.log2OpenGate), .singleStream, movesIris: false, keeps: false, bench)
         }
         // The two RAW takes don't depend on each other, and the second is the way out if the first fails.
-        try await part("rawDual", bench) {
+        let second = try await bench.part("rawDual") {
             try await take("rawDual", FormatChoice.standardMode(.rawOpenGate), .rawDual, movesIris: true, keeps: bench.keepsClips, bench)
         }
-        try await part("movieFile", bench) {
+        let third = try await bench.part("movieFile") {
             try await take("movieFile", FormatChoice.standardMode(.rawOpenGate), .movieFile, movesIris: true, keeps: false, bench)
         }
-    }
-
-    private func part(_ name: String, _ bench: BenchContext, _ body: () async throws -> Void) async throws {
-        do { try await body() } catch let error where !(error is CancellationError) {
-            bench.note("\(name).error", "\(error)")
-            bench.problem("\(name): \(error.localizedDescription)")
-        }
+        if let first, second != nil, third != nil { throw first }
     }
 
     private func take(_ name: String, _ mode: VideoMode, _ layout: CaptureLayout, movesIris: Bool, keeps: Bool,
@@ -119,13 +113,8 @@ struct OwnLogCheck: BenchCheck {
         if alone.heat.contains(where: { ![.nominal, .fair].contains($0.level) }) { bench.problem("The phone got too hot.") }
 
         for codec in [VideoCodec.hevc10, .proRes422HQ] {
-            do {
-                try await record(codec, developer, bench)
-            } catch let error where !(error is CancellationError) {
-                // How fast it develops is known by now, and that is the main question.
-                bench.note("\(codec.rawValue).error", "\(error)")
-                bench.problem("\(codec.rawValue): \(error.localizedDescription)")
-            }
+            // How fast it develops is known by now, and that is the main question.
+            try await bench.part(codec.rawValue) { try await record(codec, developer, bench) }
         }
     }
 
@@ -202,12 +191,16 @@ struct InterruptionCheck: BenchCheck {
         // Without reserved space, the small file has to do. It is closed in the same way.
         let isReady = bench.model.environment.proStorage.state.status == .ready
         let mode = FormatChoice.standardMode(.log2, codec: isReady ? .proRes422HQ : .hevc10)
-        let take = try await bench.record(mode, layout: .singleStream, seconds: 3, endReason: "interrupted") { take in
+        let take = try await bench.record(mode, layout: bench.bestLayout(for: mode), seconds: 3, endReason: "interrupted") { take in
             try await bench.wait(4, "Recording. Don’t lock the phone yet.", until: { bench.hasEnded(take) })
             bench.say("Lock the phone now with the side button. Wait five seconds, then unlock it.")
             guard try await bench.eventually(90, { bench.hasEnded(take) }) else {
                 throw BenchProblem("The phone wasn’t locked.")
             }
+            // The take can end a moment before the app hears of the lock, and long before the phone is unlocked. While it is
+            // locked the camera can't run and files may not be readable, so everything else waits.
+            guard try await bench.eventually(5, { bench.hasLeftApp }) else { throw BenchProblem("The take ended, but the app was never left.") }
+            _ = try await bench.eventually(3600) { bench.isInFront }
             bench.say("Welcome back.")
             if try await !bench.eventually(20, { bench.snapshot.phase == .running }) {
                 bench.problem("The camera didn’t come back after unlocking.")

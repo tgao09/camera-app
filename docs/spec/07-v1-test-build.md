@@ -215,6 +215,8 @@ static float3 logDecode(float3 p) {
 - The pass rules for takes are `BenchRules` in `CamCore/Bench`. `scripts/read_report.py` has the same numbers a second time, so change both.
 - Results are saved in `bench.json` after every step. A check during which the app closed counts as failed, and the bench goes on with the next one. Results of another iOS build are dropped.
 - When the bench ends, `LayoutVerdict.list` decides about the layouts: one that worked is remembered as proven, one that failed is only switched off if another one works for the same mode, and one with small flaws stays. The recorders save data rates and the calibration saves clip points by themselves.
+- `BenchFile` also remembers the running take’s files and the switches of the live picture that check 10 changes. After a crash the next launch deletes the files and puts the switches back.
+- Check 15 judges nothing before the app is in front again. The camera ends the take a moment after the lock, while the phone is still locked.
 - Leaving the app during any check but 15 makes its result `unsure`. *Try again* repeats the last check.
 - Tests set `model.bench.tools`: `pace` shortens every measuring time, `calibrate` replaces the lamp.
 

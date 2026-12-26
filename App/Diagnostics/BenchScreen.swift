@@ -112,6 +112,9 @@ struct BenchScreen: View {
                     ProgressView(timerInterval: bench.runBegan...bench.runBegan.addingTimeInterval(check.estimatedSeconds),
                                  countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                         .tint(.yellow)
+                    if bench.isStuck {
+                        text("This check doesn’t end. Swipe the app away and open it again. The test then goes on with the next check.")
+                    }
                     notice
                 }
                 skipButton

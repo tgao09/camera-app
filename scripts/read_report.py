@@ -59,7 +59,7 @@ def judge_take(take):
         found.append(f"{result['failedAppends']} failed appends")
     if result["droppedFrames"] > max(1, int(seconds / 20)):
         found.append(f"{result['droppedFrames']} dropped frames")
-    if frames < take["wantedSeconds"] * rate * 0.9:
+    if frames == 0 or frames < (take["wantedSeconds"] * 0.9 - 1) * rate:
         found.append(f"only {frames} frames")
     if number(take.get("stopToClosedSeconds")) > MOST_CLOSE_SECONDS:
         found.append(f"closed after {take['stopToClosedSeconds']:.1f} s")
@@ -76,6 +76,8 @@ def judge_take(take):
         found.append(f"frames up to {number(file['gapWorstErrorMs']):.2f} ms off")
     if mode["codec"] != "proResRAW" and (file.get("logTransfer"), file.get("matrix")) != ("AppleLog2", "ITU_R_2020"):
         found.append(f"color tags {file.get('logTransfer')}, {file.get('matrix')}")
+    if mode["codec"] == "proResRAW" and not file.get("metadata"):
+        found.append("no metadata, which developing RAW needs")
     return found
 
 
@@ -117,7 +119,8 @@ def judge_photos(values):
         elif what == "size":
             width, height = (number(side) for side in str(values[key]).split("x"))
             wanted = (4032, 3024) if is_bayer else (8064, 6048)
-            if not (close(width, wanted[0]) and close(height, wanted[1])):
+            # With a crop iOS may deliver a smaller picture, and nothing was promised about it.
+            if not name.startswith(("mm48", "mm200")) and not (close(width, wanted[0]) and close(height, wanted[1])):
                 found.append(f"{name} is {values[key]}")
         elif what == "announced" and f"{name}.size" not in values:
             found.append(f"{name} can't be read")
@@ -221,6 +224,13 @@ def main(path):
             verdict = "FAILED"
         note = " (the app says it passed)" if status == "passed" and found else ""
         print(f"{number_:3} {name:18} {verdict}{note}, {check['seconds']:.0f} s")
+        for take in takes:
+            missing = (take.get("readBack") or {}).get("missingAtSeconds")
+            if take["check"] == number_ and missing:
+                print(f"      {take['layout']}, frames missing at: {', '.join(f'{time:.1f} s' for time in missing)}")
+        for key, text in check["values"].items():
+            if key.endswith(".skipped"):
+                print(f"      Left out: {key.removesuffix('.skipped')}. {text}")
         # The app says the same things in its own words, so its errors come only where the numbers are silent.
         for line in found or check["errors"]:
             print(f"      - {line}")

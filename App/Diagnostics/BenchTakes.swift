@@ -38,6 +38,7 @@ extension BenchContext {
         try await checkSpace(for: plan.mode, seconds: seconds)
         let store = TakeStore(folders: model.environment.folders)
         let place = try await store.open(draft(plan))
+        await noteUnfinishedTake([place.movie, place.sidecar])
         do {
             try await start(place.record.plan, place.movie)
         } catch {
@@ -78,6 +79,7 @@ extension BenchContext {
 
         if plan.mode.isRAW, take.readBack != nil { await noteRAWFrame(of: place.movie, layout: layout) }
         if keeps {
+            await noteUnfinishedTake(nil)
             var record = place.record
             record.result = result
             do { try await store.save(record, to: place.sidecar) } catch {
@@ -134,6 +136,7 @@ extension BenchContext {
         do { try await store.delete([place.movie, place.sidecar]) } catch {
             Log.error(.bench, "test take not deleted", ["error": "\(error)"])
         }
+        await noteUnfinishedTake(nil)
     }
 
     /// What an own Log mode needs to know, from the decoded file. The live frames are asked separately.

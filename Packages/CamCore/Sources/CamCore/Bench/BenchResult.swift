@@ -59,6 +59,8 @@ public struct FrameGaps: Hashable, Sendable {
     public var shortest = 0.0, average = 0.0, longest = 0.0
     /// The largest distance from a whole number of frames. A missing frame alone doesn't count here, it is counted elsewhere.
     public var worstError = 0.0
+    /// Where frames are missing, in seconds from the first one. Only the first 20 places.
+    public var missingAt: [Double] = []
 
     /// `times` in any order, because a file may store its frames in another order than it shows them.
     public init(times: [Double], rate: FrameRate) {
@@ -69,6 +71,7 @@ public struct FrameGaps: Hashable, Sendable {
         longest = most
         average = gaps.reduce(0, +) / Double(gaps.count)
         let frame = 1000 / rate.value
+        missingAt = zip(sorted, gaps).filter { $1 > 1.5 * frame }.prefix(20).map { $0.0 - sorted[0] }
         worstError = gaps.map { abs($0 - max(1, ($0 / frame).rounded()) * frame) }.max() ?? 0
     }
 }
@@ -83,6 +86,8 @@ public struct TakeReadBack: Codable, Hashable, Sendable {
     public var gapAverageMs: Double
     public var gapMaxMs: Double
     public var gapWorstErrorMs: Double
+    /// Lost frames right at the start mean a slow start, and not a phone that is too slow.
+    public var missingAtSeconds: [Double]
     public var logTransfer: String?     // "AppleLog2"
     public var transfer: String?
     public var matrix: String?          // "ITU_R_2020"
@@ -102,6 +107,7 @@ public struct TakeReadBack: Codable, Hashable, Sendable {
         gapAverageMs = gaps.average
         gapMaxMs = gaps.longest
         gapWorstErrorMs = gaps.worstError
+        missingAtSeconds = gaps.missingAt
         self.logTransfer = logTransfer
         self.transfer = transfer
         self.matrix = matrix

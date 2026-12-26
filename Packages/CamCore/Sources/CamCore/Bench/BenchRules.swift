@@ -23,7 +23,8 @@ public enum BenchRules {
         if result.droppedFrames > allowedDrops(seconds: result.durationSeconds) {
             problems.append("\(result.droppedFrames) frames are missing.")
         }
-        if Double(result.videoFrames) < take.wantedSeconds * mode.rate.value * 0.9 {
+        // iOS may start its own recordings a moment late, and the time is counted from the request.
+        if result.videoFrames == 0 || Double(result.videoFrames) < (take.wantedSeconds * 0.9 - 1) * mode.rate.value {
             problems.append("The take has only \(result.videoFrames) frames.")
         }
         if let seconds = take.stopToClosedSeconds, seconds > mostCloseSeconds {
@@ -47,6 +48,7 @@ public enum BenchRules {
         if !mode.isRAW, file.logTransfer != "AppleLog2" || file.matrix != "ITU_R_2020" {
             problems.append("The color tags are \(file.logTransfer ?? "none") and \(file.matrix ?? "none").")
         }
+        if mode.isRAW, file.metadata.isEmpty { problems.append("The file has no metadata, which developing RAW needs.") }
         return problems
     }
 

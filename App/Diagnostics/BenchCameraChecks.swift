@@ -39,16 +39,18 @@ struct ControlsCheck: BenchCheck {
             guard try await bench.eventually(3, { frames.newest != nil }) else { throw BenchProblem("No frames arrived.") }
             let stops = lens.apertureStops
             if stops.count > 1 {
-                for value in [stops[0], stops[stops.count / 2], stops[stops.count - 1]] {
+                for value in [stops[stops.count / 2], stops[stops.count - 1], stops[0]] {
                     try await exposure("iris", value, bench, { $0.aperture = .manual(value) }) { frames.newest?.aperture }
                 }
             } else {
                 bench.note("iris", "fixed")
             }
-            for value in [1.0 / 48, 1.0 / 100, 1.0 / 400] {
+            // Never first the value that auto likes, or the change would look instant.
+            for value in [1.0 / 100, 1.0 / 48, 1.0 / 400] {
                 try await exposure("shutter", value, bench, { $0.shutterSeconds = .manual(value) }) { frames.newest?.shutterSeconds }
             }
-            for value in [100.0, 200, 800] {
+            let lowest = max(100, lens.isoRange.lowerBound)
+            for value in [4 * lowest, lowest, 8 * lowest].map({ min($0, lens.isoRange.upperBound) }) {
                 try await exposure("iso", value, bench, { $0.iso = .manual(value) }) { frames.newest?.iso }
             }
             try await allByHand(bench, frames)

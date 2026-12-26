@@ -25,6 +25,12 @@ import Synchronization
     var tools: BenchTools { runner.tools }
     var snapshot: CameraSnapshot { model.camera.snapshot }
     var keepsClips: Bool { runner.file.keepsClips }
+    var hasLeftApp: Bool { runner.hasLeftApp }
+    var isInFront: Bool { runner.isInFront }
+    func bestLayout(for mode: VideoMode) -> CaptureLayout { runner.bestLayout(for: mode) }
+    func noteUnfinishedTake(_ files: [URL]?) async { await runner.noteUnfinishedTake(files) }
+    func rememberView() async { await runner.rememberView(of: model) }
+    func putBackView() { runner.putBackView(on: model) }
 
     // MARK: Findings
 
@@ -35,6 +41,22 @@ import Synchronization
     func problem(_ text: String) { problems.append(text) }
     func keep(_ take: BenchTake, trial: LayoutTrial?) { runner.note(take, trial: trial) }
     func keep(_ trial: LayoutTrial) { runner.note(trial) }
+
+    /// A piece of a check that the others don't depend on. Its failure is noted, and the check goes on.
+    /// Returns the reason when it had to be left out, which is no failure.
+    @discardableResult
+    func part(_ name: String, _ body: () async throws -> Void) async throws -> BenchSkip? {
+        do {
+            try await body()
+        } catch let skip as BenchSkip {
+            note("\(name).skipped", skip.localizedDescription)
+            return skip
+        } catch let error where !(error is CancellationError) {
+            note("\(name).error", "\(error)")
+            problem("\(name): \(error.localizedDescription)")
+        }
+        return nil
+    }
 
     // MARK: The person
 
@@ -145,7 +167,8 @@ import Synchronization
     }
 
     /// After the test. A white balance held "as it is" is long gone, so it goes back as a number.
-    func restore(_ before: CameraSnapshot) async {
+    func restore(_ before: CameraSnapshot, setsUpAgain: Bool) async {
+        if setsUpAgain { await attempt("new setup") { try await $0.apply(.photo(.proRAW48), layout: nil) } }
         if before.stop.lens != .wide24 { await attempt("lens") { try await $0.select(before.stop.lens.baseStop) } }
         if let mode = before.mode { await attempt("mode") { try await $0.apply(mode, layout: nil) } }
         await attempt("focal length") { try await $0.select(before.stop) }
