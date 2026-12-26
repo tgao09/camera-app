@@ -23,3 +23,4 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 26 Dec | App build 12 | both | 6 | 47 | Green: WP-15, 23, 24, 25, 26 and 40 compiled at the first try, 159 of 159 tests passed |
 | 26 Dec | App build 13 | both | 1 | 48 | Red: two static lists of CFString in `DevelopFile.swift` (WP-32), which Swift 6 doesn't allow. The only errors with WP-23, 31, 32, 41 and 52 merged |
 | 26 Dec | App build 14 | both | 7 | 55 | Green: WP-23, 31, 32, 41, 42 and 52 merged, 218 of 218 tests passed |
+| 26 Dec | App build 15 | both | 8 | 63 | Green: WP-13 and WP-53 merged as well, 226 of 226 tests passed. This run holds the install file for the phone test |
