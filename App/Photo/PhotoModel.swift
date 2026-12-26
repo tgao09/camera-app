@@ -183,12 +183,14 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
             if case .failure = result { await remakeThumbnail() }
             let saved = try result.get()
             insert(saved)
-            if thumbnail == nil { await remakeThumbnail() }
+            // A later shot may have put an older or a lost photo there.
+            if thumbnail == nil || thumbnailShot > shot { await remakeThumbnail() }
             if wantsFinished { finisher?.photoChanged(saved.id) }
         } catch { banner.show(error) }
     }
 
-    /// Before a change of the mode, which has to wait for them. The camera gives up on a photo sooner than this does.
+    /// Before a change of the mode, which has to wait for them. Shorter than the camera's own wait for a lost photo,
+    /// so that one can't hold up the switch for long.
     func finishShots(within patience: Duration = .seconds(10)) async {
         let end = ContinuousClock.now + patience
         while inProgress > 0, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }

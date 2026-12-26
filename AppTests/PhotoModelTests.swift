@@ -29,6 +29,11 @@ private actor Gate {
     func pass() async {
         if !isOpen { await withCheckedContinuation { waiting.append($0) } }
     }
+    /// Until this many wait. Gives up after 10 seconds, and then the test fails at its next check.
+    func fill(to count: Int) async throws {
+        let end = ContinuousClock.now + .seconds(10)
+        while waiting.count < count, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+    }
     /// Lets one through that waits already.
     func letOne() { if !waiting.isEmpty { waiting.removeFirst().resume() } }
     func open() {
@@ -180,6 +185,32 @@ private let look = Look(id: "test", name: "Test", kind: .cube(file: "bundle:neut
     await model.photo.capture()
     #expect(model.banner.message?.text == CameraError.photoLost.errorDescription)
     #expect(model.photo.inProgress == 0 && model.photo.photos.isEmpty)
+}
+
+@MainActor @Test func anOlderPictureDoesNotHideTheNextPhoto() async throws {
+    let (model, camera) = try await photoModel(), finisher = FakeFinisher()
+    defer { model.sceneChanged(to: .background) }
+    let photos = try await photos(of: model, finisher: finisher)
+    await photos.capture()
+    let first = try #require(photos.photos.first), taken = photos.thumbnail
+    let gate = Gate()
+    await camera.setPhotoStep { photo in
+        await gate.pass()
+        return photo
+    }
+    for count in 1...2 {
+        Task { await photos.capture() }
+        try await gate.fill(to: count)
+    }
+    // The first photo gets its finished picture while two more are in the camera.
+    finisher.send(.finished(first.id))
+    try await eventually { photos.thumbnail !== taken }
+    let older = photos.thumbnail
+    await gate.letOne()
+    try await eventually { photos.inProgress == 1 }
+    #expect(photos.photos.count == 2 && photos.thumbnail !== older)
+    await gate.open()
+    try await eventually { photos.inProgress == 0 }
 }
 
 @MainActor @Test func aChangedExposureOffers12RAW() async throws {
