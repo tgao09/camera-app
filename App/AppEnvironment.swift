@@ -30,13 +30,13 @@ struct AppEnvironment: Sendable {
         return AppEnvironment(
             folders: folders,
             settings: settings,
-            camera: FakeCamera(recorderFactory: recorderFactory),
+            camera: CaptureEngine(settings: settings, storage: storage, recorderFactory: recorderFactory),
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
             cubeLooks: nil,
             filmLooks: nil,
-            fakeParts: ["camera", "recorder", "Pro Video Storage"])
+            fakeParts: ["recorder", "Pro Video Storage"])
     }
 
     /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
