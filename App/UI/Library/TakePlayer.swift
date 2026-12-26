@@ -34,11 +34,13 @@ import QuartzCore
             item.add(output)
             self.output = output
             let renderer = PreviewRenderer()
-            // Its own look renderers, because the live picture goes on behind the library.
-            let film = FilmEngine.makeRenderer(.live)
-            renderer.setLookRenderers(cube: CubeRenderer(files: LUTFiles(folders: environment.folders)), film: film)
-            let look = film == nil ? plan.look.map { FilmEngine.bakedLUT(for: $0) ?? $0 } : plan.look
-            renderer.update(PreviewSettings(look: look, calibration: nil, showsZebras: false))
+            // Its own pipeline, because the live picture goes on behind the library.
+            let looks = LiveLookPipeline(cube: CubeRenderer(files: LUTFiles(folders: environment.folders)),
+                                         film: FilmEngine.makeRenderer(.live))
+            looks.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue),
+                                            usesEngine: environment.settings.value.usesFilmEngineLive))
+            renderer.setLookRenderers(cube: looks, film: looks)
+            renderer.update(PreviewSettings(look: plan.look, calibration: nil, showsZebras: false))
             self.renderer = renderer
         } else {
             output = nil
