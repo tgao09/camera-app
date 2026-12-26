@@ -209,12 +209,12 @@ static float3 logDecode(float3 p) {
 
 **Needs** WP-01. **Read** *Our own Log from sensor data* in Colour and clipping. **Owns** `App/Render/Bayer*`, `Shaders/Bayer*`.
 
-1. `BayerDeveloper.encode(commandBuffer:, raw: CVPixelBuffer, parameters:, into: CVPixelBuffer)`. `BayerParameters` holds pattern, black, white, gains, camera to AWG matrix and exposure factor.
+1. `BayerDeveloper.encode(commandBuffer:, raw: CVPixelBuffer, parameters:, into: CVPixelBuffer)`. `BayerParameters`, in `CamCore`, holds pattern, packing, black, white, gains, camera to AWG matrix and exposure factor. The size and pixel format of the output buffer pick full or quarter size and 4:2:2 or 4:2:0.
 2. Metal has no texture format for `btp2`. Lock the buffer for reading and wrap its memory with `makeBuffer(bytesNoCopy:length:options:deallocator:)`, page-aligned. If Metal refuses, copy into a pooled shared buffer, and log which path runs. Unlock when the command buffer completes.
-3. One compute kernel works on blocks of 8 x 2 pixels: unpack, normalize, white balance, clip, demosaic, color, exposure, encode, write. Use `half` where it keeps the result within one 10-bit code.
+3. One compute kernel works on blocks of 8 x 2 pixels: unpack, normalize, white balance, clip, demosaic, color, exposure, encode, write. Use `float`: with the demosaic in `half`, a noise picture came out two codes off.
 4. Output pools: `x422` for ProRes and `x420` for HEVC, made with `kCVPixelBufferMetalCompatibilityKey` and an IOSurface, planes written as `.r16Unorm` and `.rg16Unorm` with codes in the high 10 bits. Filter chroma horizontally 1-2-1 around the even columns. For 4:2:0 also average the two rows.
-5. Quarter-size mode: average each 2 x 2 site group into one RGB pixel, with no demosaic. This is the fallback preview for RAW modes.
-6. `BayerBenchmark` runs frames from the live camera for a set time at 24 fps, optionally into `SampleRecorder`, and reports GPU time per frame (median, 95th percentile), frames that missed their slot, thermal level over time, and battery used.
+5. Quarter-size mode: average each 2 x 2 site group into one RGB pixel, with no demosaic. The output is Log 2 at half the width and half the height. This is the fallback preview for RAW modes.
+6. `BayerBenchmark` runs frames from the live camera for a set time at 24 fps, optionally into a recorder that the caller has started, and reports GPU time per frame (median, 95th percentile), frames that missed their slot, thermal level over time, and battery used.
 
 **Done when:** `AppTests` feed a synthetic `btp2` frame made in Swift and compare 1,000 random pixels with `malvar` and `AppleLog.encode` in `CamCore`: within 1 code. All four patterns are covered. *Phone:* check 12.
 
