@@ -31,7 +31,9 @@ import UIKit
     var consumer: any FrameConsumer { coordinator.exposures }
 
     private enum Phase { case idle, starting, running, stopping }
-    @ObservationIgnored private var phase = Phase.idle
+    @ObservationIgnored private var phase = Phase.idle { didSet { drive.isTakeRunning = phase != .idle } }
+    /// Where the running take goes. nil = none is running.
+    @ObservationIgnored private var runningPlace: RecordPlace?
     /// The camera as this model last heard of it.
     @ObservationIgnored private var seen = CameraSnapshot()
     @ObservationIgnored private var timeLeft = TimeLeftClock()
@@ -39,7 +41,11 @@ import UIKit
     @ObservationIgnored private var armedSince: ContinuousClock.Instant?
     @ObservationIgnored private var refillingSince: ContinuousClock.Instant?
     @ObservationIgnored private var backgroundTime: BackgroundTime?
+    /// The drive that was already searched for lost takes.
+    @ObservationIgnored private var knownDrive: String?
+    @ObservationIgnored private var isRecovering = false
 
+    @ObservationIgnored let drive: ExternalDriveModel
     @ObservationIgnored private let coordinator: TakeCoordinator
     @ObservationIgnored private let store: TakeStore
     @ObservationIgnored private let tools: TakeTools
@@ -56,18 +62,24 @@ import UIKit
     private static let armingPatience = Duration.seconds(8)
 
     init(environment: AppEnvironment, settings: SettingsModel, looks: LooksModel, calibration: CalibrationModel,
-         banner: BannerModel) {
+         drive: ExternalDriveModel, banner: BannerModel) {
         camera = environment.camera
         storage = environment.proStorage
         tools = environment.takeTools
         store = TakeStore(folders: environment.folders)
-        coordinator = TakeCoordinator(camera: camera, store: store, tools: tools)
+        coordinator = TakeCoordinator(camera: camera, store: store, tools: tools, drives: environment.drives)
+        self.drive = drive
         self.settings = settings
         self.looks = looks
         self.calibration = calibration
         self.banner = banner
         follow()
-        Task { await self.openLibrary() }
+        drive.onChange = { [weak self] in self?.driveChanged() }
+        Task {
+            await self.openLibrary()
+            // A drive that was there before this model. A later one comes through `driveChanged`.
+            if self.drive.state.isUsable { await self.recoverFromDrive() }
+        }
     }
 
     // MARK: Watching
@@ -114,6 +126,10 @@ import UIKit
         // Before the free space is asked for, which can take a moment and says nothing about the reserved space.
         if isFull { await stop(reason: "storageLow") }
         await readFreeBytes()
+        drive.refresh()
+        drive.leaveDriveMode()
+        await checkDrive()
+        if phase == .running, runningPlace == .drive { await coordinator.bookmarkDriveFile() }
         if phase == .running {
             if isFull {
                 await stop(reason: "storageLow")
@@ -126,6 +142,24 @@ import UIKit
             }
         }
         refresh()
+    }
+
+    private func driveChanged() {
+        refresh()
+        Task {
+            await checkDrive()
+            if isFull { await stop(reason: "storageLow") }
+        }
+        // Not after every change of its free space.
+        let id = drive.state.isUsable ? drive.state.drive?.id : nil
+        defer { knownDrive = id }
+        if let id, id != knownDrive { Task { await recoverFromDrive() } }
+    }
+
+    /// Ends the take whose drive was unplugged.
+    private func checkDrive() async {
+        guard phase == .running, let file = coordinator.running?.record.drive, drive.state.drive?.id != file.driveID else { return }
+        await stop(reason: TakeResult.driveLost)
     }
 
     /// The running take has to end now.
@@ -147,10 +181,17 @@ import UIKit
 
     private func gate(for mode: VideoMode?, isRecording: Bool) -> RecordGate? {
         mode.map {
-            RecordGate.check(mode: $0, usesProStorage: $0.codec.usesProStorage, storage: storage.state,
-                             freeDiskBytes: freeBytes ?? .max, measuredBytesPerSecond: settings.bytesPerSecond[$0.settingsKey],
-                             isRecording: isRecording)
+            let place = place(for: $0)
+            return RecordGate.check(mode: $0, usesProStorage: place == .fast, storage: storage.state,
+                                    freeDiskBytes: freeBytes(at: place) ?? .max, isDrive: place == .drive,
+                                    measuredBytesPerSecond: settings.bytesPerSecond[$0.settingsKey], isRecording: isRecording)
         }
+    }
+
+    private func place(for mode: VideoMode) -> RecordPlace { runningPlace ?? drive.place(for: mode) }
+
+    private func freeBytes(at place: RecordPlace) -> Int64? {
+        place == .drive ? drive.state.drive?.freeBytes : freeBytes
     }
 
     /// Brings the time left and the reason beside the button up to date.
@@ -164,7 +205,7 @@ import UIKit
             break
         case .ready(let seconds):
             // Without a number for the free space there is nothing honest to show.
-            let isKnown = mode?.codec.usesProStorage == true || freeBytes != nil
+            let isKnown = mode.map(place).map { $0 == .fast || freeBytes(at: $0) != nil } ?? false
             left = timeLeft.secondsLeft(isKnown ? seconds : nil, now: Self.seconds(now))
         case .stopNow:
             left = 0
@@ -216,13 +257,22 @@ import UIKit
             if let blockedReason { banner.show(blockedReason) }
             return
         }
+        let place = drive.place(for: mode)
+        guard !mode.needsDrive || place == .drive else {
+            endPhase()
+            refresh()
+            banner.show("\(mode.rate.label) frames a second need the drive.")
+            return
+        }
         do {
-            let problem = try await coordinator.start(draft(mode))
+            runningPlace = place
+            let problem = try await coordinator.start(draft(mode, place), onDrive: place == .drive)
             phase = .running
             armedSince = .now
             if let problem { banner.show("The take runs, but its details couldn’t be saved. \(problem)") }
-            // The camera may have been quicker than this.
+            // The camera may have been quicker than this, and so may a hand at the cable.
             await checkIsStillRunning()
+            await checkDrive()
         } catch {
             endPhase()
             refresh()
@@ -232,7 +282,7 @@ import UIKit
 
     /// A refill starts after every take, and the next one can't start while iOS moves the space around.
     private func waitForStorage() async {
-        guard videoMode?.codec.usesProStorage == true else { return }
+        guard let mode = videoMode, drive.place(for: mode) == .fast else { return }
         let end = ContinuousClock.now + Self.busyPatience
         // iOS takes a moment to say that it is busy, so a refill that has only just begun counts as well.
         while ContinuousClock.now < end, storage.state.status == .busy || refillIsNew {
@@ -242,8 +292,8 @@ import UIKit
 
     private var refillIsNew: Bool { refillingSince.map { $0.duration(to: .now) < .milliseconds(500) } ?? false }
 
-    private func draft(_ mode: VideoMode) -> TakeSidecar {
-        let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: mode.codec.usesProStorage,
+    private func draft(_ mode: VideoMode, _ place: RecordPlace) -> TakeSidecar {
+        let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: place == .fast,
                             recordsAudio: settings.recordsSound, look: looks.videoLook, framing: settings.framingGuides.main)
         return TakeSidecar(plan: plan, startedAt: .now, appBuild: "\(AppInfo.version) (\(AppInfo.build))",
                            phoneModel: DeviceInfo.model, iosVersion: UIDevice.current.systemVersion,
@@ -292,20 +342,25 @@ import UIKit
         let result = finished.result
         if let take = finished.take {
             library.insert(take, at: 0)
-            if result.hasPicture { onFinished(take) }
+            // The finishing queue only reads files on the phone.
+            if result.hasPicture, take.drive == nil { onFinished(take) }
         }
         if let problem = finished.problem {
             banner.show(problem)
-        } else if let note = result.note, saysErrors || !result.isError || banner.message == nil {
+        } else if let note = result.note, saysErrors || !result.isError || banner.message == nil
+                    || result.endReason == TakeResult.driveLost {
             banner.show(note)
         }
         if result.plan.usesProStorage {
             refillingSince = .now       // already here, so that a quick next press waits for it
             Task { await self.refill() }
         }
+        // It may be plugged in again already.
+        if result.endReason == TakeResult.driveLost, drive.state.isUsable { Task { await recoverFromDrive() } }
     }
 
     private func endPhase() {
+        runningPlace = nil
         phase = .idle
         status = .idle
         armedSince = nil
@@ -354,7 +409,8 @@ import UIKit
     /// At launch: completes takes of a run that crashed, and says so.
     private func openLibrary() async {
         await store.excludeFromBackup()
-        guard let unfinished = await reload(), !unfinished.isEmpty else { return }
+        // Takes on a drive wait for it, see `recoverFromDrive`.
+        guard let unfinished = await reload()?.filter({ $0.record.drive == nil }), !unfinished.isEmpty else { return }
         let results = await coordinator.recoverAll(unfinished)
         guard !results.isEmpty else { return }
         await reload()
@@ -362,6 +418,25 @@ import UIKit
         let recovered = Set(results.filter(\.hasPicture).map(\.plan.id))
         for take in library where take.isCleanTake && take.plan.map({ recovered.contains($0.id) }) == true { onFinished(take) }
         banner.show(Self.report(on: results), staysUntilTapped: true)
+    }
+
+    /// Looks on a drive that has just come for takes it was pulled from, or that a crash left on it.
+    private func recoverFromDrive() async {
+        guard !isRecovering else { return }
+        isRecovering = true
+        defer { isRecovering = false }
+        // Nothing reads the folders during a take.
+        while isLoading || phase != .idle { try? await Task.sleep(for: .milliseconds(200)) }
+        guard let unfinished = await reload()?.filter({ $0.record.drive != nil }), !unfinished.isEmpty else { return }
+        let results = await coordinator.recoverAll(unfinished)
+        guard !results.isEmpty else { return }
+        await reload()
+        let saved = results.filter(\.hasPicture).count, lost = results.count - saved
+        func takes(_ count: Int) -> String { count == 1 ? "One take" : "\(count) takes" }
+        var text: [String] = []
+        if saved > 0 { text.append("\(takes(saved)) on the drive recovered.") }
+        if lost > 0 { text.append("\(takes(lost)) couldn’t be opened. Look in the drive’s DCIM folder.") }
+        banner.show(text.joined(separator: " "), staysUntilTapped: true)
     }
 
     private static func report(on results: [TakeResult]) -> String {
@@ -392,7 +467,8 @@ import UIKit
         }
     }
 
-    var totalBytes: Int64 { library.reduce(0) { $0 + $1.bytes } }
+    /// On the phone.
+    var totalBytes: Int64 { library.filter { $0.drive == nil }.reduce(0) { $0 + $1.bytes } }
 
     func rename(_ take: LibraryTake, to title: String) async throws {
         _ = try await store.rename(take, to: title)

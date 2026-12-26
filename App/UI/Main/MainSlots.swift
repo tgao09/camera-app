@@ -34,6 +34,7 @@ import SwiftUI
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
         DrawerRow(model: model, title: "Video mode", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
+        RecordPlaceRow(model: model)
         FramingRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)
@@ -41,5 +42,5 @@ import SwiftUI
         LibraryRow(model: model)
     }
     /// Rows of a Form, in the section Tools.
-    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { ExternalDriveInfo(model: model) }
 }

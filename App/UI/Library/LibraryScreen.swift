@@ -15,6 +15,8 @@ struct LibraryScreen: View {
     /// Empty = no question is open.
     @State private var doomed: [LibraryTake] = []
     @State private var problem: String?
+    /// A take on a drive that was tapped.
+    @State private var located: LibraryTake?
 
     private struct Day: Identifiable {
         var id: String
@@ -44,7 +46,7 @@ struct LibraryScreen: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { takes in
-                Text("This frees \(size(takes.reduce(0) { $0 + $1.bytes })) and can’t be undone.")
+                Text(consequence(of: takes))
             }
             // The banner is under the sheet, so problems get an alert here.
             .alert("That didn’t work", isPresented: isPresented($problem)) {
@@ -81,24 +83,33 @@ struct LibraryScreen: View {
                 }
             }
         }
+        .alert(located?.drive?.driveName ?? "", isPresented: isPresented($located), presenting: located) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { take in
+            Text("This take isn’t on the phone. In the Files app or on a computer it is \(take.drive?.path ?? "").")
+        }
     }
 
     private func row(_ take: LibraryTake) -> some View {
         TakeRow(take: take)
             .contentShape(Rectangle())
             // While selecting, the list handles the tap itself.
-            .gesture(TapGesture().onEnded { played = take }, isEnabled: !editMode.isEditing)
+            .gesture(TapGesture().onEnded { open(take) }, isEnabled: !editMode.isEditing)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if !editMode.isEditing { played = take } }
+            .accessibilityAction { if !editMode.isEditing { open(take) } }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button("Delete") { doomed = [take] }.tint(.red)
-                Button("Rename") { askForName(take) }.tint(.gray)
-                Button("Share") { share([take]) }.tint(.blue)
+                Button(take.drive == nil ? "Delete" : "Remove") { doomed = [take] }.tint(.red)
+                if take.drive == nil {
+                    Button("Rename") { askForName(take) }.tint(.gray)
+                    Button("Share") { share([take]) }.tint(.blue)
+                }
             }
             .contextMenu {
-                Button("Share", systemImage: "square.and.arrow.up") { share([take]) }
-                Button("Rename", systemImage: "pencil") { askForName(take) }
-                Button("Delete", systemImage: "trash", role: .destructive) { doomed = [take] }
+                if take.drive == nil {
+                    Button("Share", systemImage: "square.and.arrow.up") { share([take]) }
+                    Button("Rename", systemImage: "pencil") { askForName(take) }
+                }
+                Button(take.drive == nil ? "Delete" : "Remove", systemImage: "trash", role: .destructive) { doomed = [take] }
             }
     }
 
@@ -139,7 +150,8 @@ struct LibraryScreen: View {
         }
         if editMode.isEditing {
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Share", systemImage: "square.and.arrow.up") { share(selected) }.disabled(selected.isEmpty)
+                Button("Share", systemImage: "square.and.arrow.up") { share(selected) }
+                    .disabled(selected.isEmpty || selected.contains { $0.drive != nil })
                 Spacer()
                 Text(selected.isEmpty ? "Select takes" : "\(selected.count) selected").monospacedDigit()
                 Spacer()
@@ -154,6 +166,19 @@ struct LibraryScreen: View {
 
     private func isPresented<Value: Sendable>(_ item: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+    }
+
+    /// The app has no lasting right to read a drive, so a take there is only located.
+    private func open(_ take: LibraryTake) {
+        if take.drive == nil { played = take } else { located = take }
+    }
+
+    private func consequence(of takes: [LibraryTake]) -> String {
+        let onPhone = takes.filter { $0.drive == nil }
+        let frees = "This frees \(size(onPhone.reduce(0) { $0 + $1.bytes })) and can’t be undone."
+        let stays = "Movies on a drive stay there. Only their entries and details are removed."
+        if onPhone.isEmpty { return stays }
+        return onPhone.count == takes.count ? frees : "\(frees) \(stays)"
     }
 
     private func share(_ takes: [LibraryTake]) { shared = SharedFiles(urls: takes.map(\.movie)) }

@@ -122,7 +122,7 @@ import Observation
             let photoMode = offered.contains(settings.defaultPhotoMode) ? settings.defaultPhotoMode : offered.first
             next = photoMode.map(CaptureMode.photo)
         } else {
-            next = videoMode(from: capabilities?.videoModes ?? []).map(CaptureMode.video)
+            next = videoMode(from: takes.drive.modes(of: capabilities)).map(CaptureMode.video)
         }
         guard let next else {
             banner.show(wantsPhoto ? "This lens offers no photo mode." : "This lens offers no video mode.")

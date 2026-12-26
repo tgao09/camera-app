@@ -54,7 +54,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             guard !setup.videoSettings.isEmpty else { throw RecordError.noSettings }
             try TakeRules.check(plan, url: url, storage: storage)
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-            writer.movieFragmentInterval = TakeRules.fragmentInterval
+            writer.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
             if !setup.metadata.isEmpty { writer.metadata = setup.metadata }     // ProRes RAW can't be developed without it
             // Asked again once the inputs are there, in case iOS only knows by then.
             if plan.usesProStorage, writer.isProVideoStorageSupported {

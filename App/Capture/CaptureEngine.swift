@@ -84,8 +84,10 @@ actor CaptureEngine: CameraControlling {
         previewSource = SessionPreview(session: session)
         controlPanel = CameraControlPanel(queue: queue)
         var snapshot = CameraSnapshot()
-        snapshot.mode = .video(FormatChoice.standardMode(settings.value.defaultVideoSource,
-                                                         rate: settings.value.defaultFrameRate))
+        let source = settings.value.defaultVideoSource
+        // Only 4K comes as HEVC, which is what fits outside the fast space.
+        let codec: VideoCodec? = settings.value.recordPlace == .phone && source == .log2 ? .hevc10 : nil
+        snapshot.mode = .video(FormatChoice.standardMode(source, rate: settings.value.defaultFrameRate, codec: codec))
         state = Broadcaster(snapshot)
         (eventStream, events) = AsyncStream.makeStream(of: CameraEvent.self)
     }

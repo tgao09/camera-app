@@ -15,7 +15,7 @@ struct TakeRow: View {
                 if let picture {
                     Image(uiImage: picture).resizable().scaledToFit()
                 } else {
-                    Image(systemName: "film").foregroundStyle(.white.opacity(0.4))
+                    Image(systemName: take.drive == nil ? "film" : "externaldrive").foregroundStyle(.white.opacity(0.4))
                 }
             }
             .frame(width: 112, height: 63)
@@ -39,13 +39,17 @@ struct TakeRow: View {
         if let seconds = take.result?.durationSeconds, seconds > 0 { parts.append(TakeRow.length(seconds)) }
         if take.isCleanTake, let plan = take.plan { parts.append(plan.mode.shortText) }
         if !take.isCleanTake { parts.append("Finished copy") }
-        parts.append(take.bytes.formatted(.byteCount(style: .file)))
+        if take.bytes > 0 { parts.append(take.bytes.formatted(.byteCount(style: .file))) }
+        if let drive = take.drive { parts.append("On \(drive.driveName)") }
         if let look = take.plan?.look { parts.append(look.name) }
         if take.isCleanTake, !take.copies.isEmpty { parts.append(take.copies.count == 1 ? "1 copy" : "\(take.copies.count) copies") }
         return parts.joined(separator: " · ")
     }
 
     private var note: String? {
+        if take.drive != nil, take.result == nil || take.result?.endReason == TakeResult.driveLost {
+            return "Plug the drive in to save it"
+        }
         guard let result = take.result, take.isCleanTake else { return nil }
         if result.endReason == TakeResult.recovered { return "Recovered" }
         if !result.hasPicture { return "Damaged" }

@@ -73,7 +73,7 @@ A check for a part that isn’t built yet reports `skipped` with the package ID.
 }
 ```
 
-Two more sections help with bugs outside the bench: `camera` is the `CameraDiagnostics` of the running layout without its formats, and `settings` is the `AppSettings`. `camera` is missing and `formats` is empty when the camera doesn’t answer within 5 seconds. Fields without a value are left out. A number that JSON can’t hold becomes `"nan"`, `"inf"` or `"-inf"`. A second report in the same minute gets `-2` at the end of its name.
+Three more sections help with bugs outside the bench: `drive` is what iOS says about a connected drive, without its name, `camera` is the `CameraDiagnostics` of the running layout without its formats, and `settings` is the `AppSettings`. `camera` is missing and `formats` is empty when the camera doesn’t answer within 5 seconds. Fields without a value are left out. A number that JSON can’t hold becomes `"nan"`, `"inf"` or `"-inf"`. A second report in the same minute gets `-2` at the end of its name.
 
 The numbers above are made up to show the shape. `status` is `passed`, `failed`, `skipped` or `unsure`. `values` is a flat object of numbers and strings, so a new measurement never breaks the reader.
 

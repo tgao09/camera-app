@@ -19,7 +19,10 @@ extension VideoCodec {
 
 /// What both recorders check before a take and do after it.
 enum TakeRules {
-    static let fragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)   // a crash keeps every full fragment
+    /// A crash or a pulled cable keeps every full fragment. Apple asks for at least 10 seconds on a drive.
+    static func fragmentInterval(for url: URL) -> CMTime {
+        CMTime(seconds: isInsidePhone(url) ? 2 : 10, preferredTimescale: 600)
+    }
 
     static func check(_ plan: TakePlan, url: URL, storage: ProStorage) throws {
         guard !FileManager.default.fileExists(atPath: url.path) else { throw RecordError.fileExists }
@@ -34,7 +37,7 @@ enum TakeRules {
     }
 
     /// True when the file goes to the volume that also holds the app's own folder.
-    private static func isInsidePhone(_ url: URL) -> Bool {
+    static func isInsidePhone(_ url: URL) -> Bool {
         func volume(_ folder: URL) -> (any NSObjectProtocol)? {
             (try? folder.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
         }

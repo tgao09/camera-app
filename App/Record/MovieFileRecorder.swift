@@ -44,7 +44,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
                 throw RecordError.wrongFrameSize(wanted: "\(plan.mode.width)x\(plan.mode.height)", got: "\(size.width)x\(size.height)")
             }
         }
-        try configure(output, connection, plan: plan, metadata: setup.metadata)
+        try configure(output, connection, plan: plan, url: url, metadata: setup.metadata)
         try lock.withLock {
             guard phase == .idle else { throw RecordError.alreadyUsed }
             phase = .recording
@@ -64,7 +64,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         followProgress()
     }
 
-    private func configure(_ output: AVCaptureMovieFileOutput, _ connection: AVCaptureConnection, plan: TakePlan,
+    private func configure(_ output: AVCaptureMovieFileOutput, _ connection: AVCaptureConnection, plan: TakePlan, url: URL,
                            metadata: [AVMetadataItem]) throws {
         let codec = plan.mode.codec.avCodec
         guard output.availableVideoCodecTypes.contains(codec) else {
@@ -73,7 +73,7 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         try ObjC.catching("setOutputSettings") {
             output.setOutputSettings([AVVideoCodecKey: codec.rawValue], for: connection)
         }
-        output.movieFragmentInterval = TakeRules.fragmentInterval
+        output.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
         output.metadata = metadata.isEmpty ? nil : metadata
         // After the codec, because support depends on the current settings.
         if plan.usesProStorage, !output.isProVideoStorageSupported { throw RecordError.storageRefused }
