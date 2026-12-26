@@ -23,13 +23,13 @@ import SwiftUI
     }
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { ModeSheet(model: model) }
-    @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func library(_ model: AppModel) -> some View { LibraryScreen(model: model) }
     /// The mode strip above the shutter, 44 points high. It may be wider than the 104 points and then grows to the left.
     @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }
     /// The last photo, 104 x 44 under the looks button.
     @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { EmptyView() }
     /// What to do about `takes.blockedReason`, under its text beside the record button. 220 points wide.
-    @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { BlockedActions(model: model) }
     /// `DrawerRow` and `DrawerToggle`.
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
         DrawerRow(model: model, title: "Video mode", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
@@ -37,6 +37,7 @@ import SwiftUI
         FramingRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ScopesRows(model: model)
+        LibraryRow(model: model)
     }
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }

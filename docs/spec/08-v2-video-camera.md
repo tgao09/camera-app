@@ -150,6 +150,20 @@ As built:
 8. Exclude `Documents/Takes` from device backups with `isExcludedFromBackup`, because the files are huge. Photos and LUTs stay included.
 9. Never delete or overwrite a file on the app’s own decision.
 
+As built:
+
+- `TakesModel` decides when, `TakeCoordinator` starts and stops, and `TakeStore` does everything on the disk. `CamCore/Files` holds how a folder is sorted into takes, the renaming, and the text after a take.
+- The space is checked when the camera or the storage changes and once a second. *Preparing storage* appears after 5 seconds of being busy. Before that, a press on record waits.
+- Two buttons fit under the reason, so the third fix is left out. *Record HEVC* takes the same shape and frame rate if the lens has it, otherwise the nearest, which is 4K for open gate.
+- A take that gets no picture within 8 seconds is stopped.
+- If a camera error costs the result of a take, the file is opened and measured, as after a crash.
+- After a crash, a take whose movie is shorter than a second or can’t be opened is marked as an error, and its file stays. If there is no file, the app says that too. Each is said once. A file that turns up later, or couldn’t be opened, gets another try at every launch.
+- A take that couldn’t start leaves its small details file, because the app deletes nothing by itself. The library doesn’t show it.
+- *Rename* adds words after the fixed part: `A003_1530_24mm_LOG2 beach.mov`. The details and the finished copies are found by the number, so they keep their names.
+- *Delete* removes the clean take, its details and its finished copies. *Delete, but keep finished copies* frees the large file only.
+- The library opens only between takes, and *Play* shows Log takes through a second `PreviewRenderer` with the take’s look. Finished copies and RAW takes play in Apple’s player. The small pictures in the list are Apple’s own frames, without the look, so Log looks flat there.
+- *Verify on phone:* that iOS hands out the Log frames of a take unconverted for playback, that RAW takes play at all, and that sound comes from the speaker while the camera runs.
+
 **Done when:** `AppTests` run a take on fakes, simulate storage running low and a crash in the middle, and end with the right files and sidecars. *Phone:* check 15, and a folder that shows up in Apple Devices on Windows.
 
 ## WP-26 Camera Control button
