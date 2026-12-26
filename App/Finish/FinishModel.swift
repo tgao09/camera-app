@@ -1,10 +1,288 @@
 import CamCore
+import Foundation
 import Observation
 
-/// The queue of finished copies and its progress. WP-41 fills it.
+/// The queue of finished copies and its progress. It makes one copy at a time while the app is open, and steps back for
+/// takes, photos and heat.
 @MainActor @Observable final class FinishModel {
-    init() {}
+    /// Why the queue waits although the app is open.
+    enum Hold: Equatable {
+        case take, photos, heat
 
-    /// Called after every take that has a picture. WP-41 adds a job here.
-    func takeFinished(_ take: LibraryTake) {}
+        var text: String {
+            switch self {
+            case .take: "Waits for the take"
+            case .photos: "Waits for your photos"
+            case .heat: "Waits until the phone is cooler"
+            }
+        }
+    }
+
+    private(set) var queue: FinishQueue
+    /// The copy that is being made, also while it waits.
+    private(set) var runningID: UUID?
+    private(set) var progress: FinishProgress?
+    /// Photo developing goes first. Whoever develops photos keeps this up to date.
+    var photosAreWaiting = false
+
+    private var phoneIsHot: Bool
+    private var isInFront = false
+
+    @ObservationIgnored private var gate: FinishGate?
+    @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var hasRemovedPartials = false
+    @ObservationIgnored private var backgroundTime: BackgroundTime?
+    @ObservationIgnored private var heatObserver: (any NSObjectProtocol)?
+
+    @ObservationIgnored private let store: FinishStore
+    @ObservationIgnored private let luts: LUTFiles
+    @ObservationIgnored private let freeBytes: @Sendable () -> Int64?
+    @ObservationIgnored private let settings: SettingsModel
+    @ObservationIgnored private let camera: CameraModel
+    @ObservationIgnored private let takes: TakesModel
+    @ObservationIgnored private let banner: BannerModel
+
+    init(environment: AppEnvironment, settings: SettingsModel, camera: CameraModel, takes: TakesModel, banner: BannerModel) {
+        store = FinishStore(folders: environment.folders)
+        luts = LUTFiles(folders: environment.folders)
+        freeBytes = environment.takeTools.freeBytes
+        self.settings = settings
+        self.camera = camera
+        self.takes = takes
+        self.banner = banner
+        queue = store.load()
+        phoneIsHot = Self.isHot(ProcessInfo.processInfo.thermalState)
+        followHeat()
+        followConditions()
+    }
+
+    isolated deinit {
+        heatObserver.map(NotificationCenter.default.removeObserver)
+        gate?.cancel()
+    }
+
+    // MARK: Adding
+
+    /// Called after every take that has a picture, and at launch for takes recovered after a crash.
+    func takeFinished(_ take: LibraryTake) {
+        guard settings.makesFinishedCopies, let look = take.plan?.look, reasonAgainst(take) == nil else { return }
+        add(take, look: look, preset: settings.finishPreset, crops: settings.cropsFinishedCopies)
+    }
+
+    /// Why this take can't have a finished copy, in plain words. nil = it can.
+    func reasonAgainst(_ take: LibraryTake) -> String? {
+        guard take.isCleanTake else { return "The clean take was deleted, and a copy can only be made from it." }
+        guard let plan = take.plan else { return "The details of this take are missing, so its colors are unknown." }
+        if plan.bakesLook { return "This take was recorded with its look, so it is finished already." }
+        if plan.mode.isRAW, settings.rawUnreadableIOSBuild == DeviceInfo.iosBuild { return FinishError.rawNotReadable.localizedDescription }
+        return nil
+    }
+
+    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, crops: Bool) {
+        guard let plan = take.plan else { return }
+        // Small enough that counting frames up from it never overflows.
+        let seed = UInt32.random(in: 0..<1_000_000_000)
+        change {
+            $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: crops ? plan.framing : .none, seed: seed))
+        }
+        work()
+    }
+
+    // MARK: The queue
+
+    func remove(_ job: FinishJob) {
+        change { $0.remove(job.id) }
+        if runningID == job.id { gate?.cancel() }
+    }
+
+    func tryAgain(_ job: FinishJob) {
+        change { $0.tryAgain(job.id) }
+        work()
+    }
+
+    /// The take a job belongs to. nil = it was deleted, or the library isn't read yet.
+    func take(of job: FinishJob) -> LibraryTake? {
+        takes.library.first { $0.isCleanTake && $0.plan?.id == job.takeID }
+    }
+
+    /// One short line about a job.
+    func text(for job: FinishJob) -> String {
+        if let problem = job.problem { return problem }
+        if job.id == runningID, let progress { return hold?.text ?? progress.text }
+        return job.id == queue.next?.id ? hold?.text ?? "Starting" : "Next in line"
+    }
+
+    /// For the drawer: "42%" or "2". nil = there is nothing to do.
+    var shortText: String? {
+        guard !queue.jobs.isEmpty else { return nil }
+        if let progress, runningID != nil, queue.jobs.count == 1 { return "\(Int(progress.fraction * 100))%" }
+        return "\(queue.jobs.count)"
+    }
+
+    private func change(_ change: (inout FinishQueue) -> Void) {
+        change(&queue)
+        store.save(queue)
+    }
+
+    // MARK: When it may work
+
+    var hold: Hold? {
+        switch takes.status {
+        case .arming, .recording, .finishing: return .take
+        case .idle, .failed: break
+        }
+        if photosAreWaiting { return .photos }
+        switch camera.snapshot.thermal {
+        case .serious, .critical, .shutdown: return .heat
+        case .nominal, .fair: return phoneIsHot ? .heat : nil
+        }
+    }
+
+    func appBecameActive() {
+        isInFront = true
+        work()
+    }
+
+    /// iOS allows no GPU work in the background, so the copy stops and starts again later.
+    func appWentToBackground() {
+        isInFront = false
+        guard let gate else { return }
+        gate.cancel()
+        if backgroundTime == nil { backgroundTime = BackgroundTime.begin("Stop finished copy") }
+    }
+
+    private func followHeat() {
+        heatObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            // It arrives on any thread.
+            Task { @MainActor [weak self] in self?.phoneIsHot = Self.isHot(ProcessInfo.processInfo.thermalState) }
+        }
+    }
+
+    private static func isHot(_ state: ProcessInfo.ThermalState) -> Bool { state == .serious || state == .critical }
+
+    /// Holds or frees the running copy after every change of what `hold` is made from.
+    private func followConditions() {
+        let (hold, _) = withObservationTracking { (hold, takes.hasLoaded) } onChange: { [weak self] in
+            // Called just before the change, so the new value is read one step later.
+            Task { @MainActor [weak self] in self?.followConditions() }
+        }
+        gate?.set(paused: hold != nil)
+        work()
+    }
+
+    // MARK: Working
+
+    /// Starts the next copy, if nothing speaks against it and none is running.
+    private func work() {
+        guard worker == nil, canStart else { return }
+        worker = Task { [weak self] in
+            // Asked anew each time without a wait in between, so that no change is missed.
+            while let job = self?.nextJob() { await self?.make(job) }
+        }
+    }
+
+    private var canStart: Bool { isInFront && hold == nil && takes.hasLoaded && queue.next != nil }
+
+    private func nextJob() -> FinishJob? {
+        guard canStart, let job = queue.next else {
+            worker = nil
+            return nil
+        }
+        return job
+    }
+
+    private func make(_ job: FinishJob) async {
+        let gate = FinishGate(isPaused: hold != nil)
+        self.gate = gate
+        runningID = job.id
+        defer {
+            self.gate = nil
+            runningID = nil
+            progress = nil
+            backgroundTime?.end()
+            backgroundTime = nil
+        }
+        if !hasRemovedPartials {
+            await store.removePartials()
+            hasRemovedPartials = true
+        }
+        guard let take = await findTake(of: job) else { return }
+        guard !gate.isCancelled, queue.contains(job.id), let plan = take.plan else { return }
+        change { $0.started(job.id) }
+        await store.flush()
+
+        let partial = FinishStore.partial(of: job, beside: take.movie)
+        do {
+            // The name on the disk counts. iOS names files on a drive by itself, and then the plan knows better.
+            guard let name = TakeName(fileName: take.movie.lastPathComponent) ?? TakeName(fileName: plan.fileName) else {
+                throw FinishError.noName
+            }
+            let order = FinishOrder(job: job, movie: take.movie, plan: plan, partial: partial, luts: luts,
+                                    usualPixelsPerSecond: queue.pixelsPerSecond, freeBytes: freeBytes)
+            let done = try await FinishWork.make(order, gate: gate) { [weak self] progress in
+                Task { @MainActor [weak self] in self?.show(progress, of: job.id) }
+            }
+            // Removed or deleted in the last moment.
+            guard queue.contains(job.id), takes.library.contains(where: { $0.plan?.id == job.takeID }) else {
+                await store.remove(partial)
+                change { $0.remove(job.id) }
+                return
+            }
+            let file = try await store.publish(partial, look: job.look, take: name)
+            change { $0.finished(job.id, pixelsPerSecond: done.ownPixelsPerSecond) }
+            Log.info(.finish, "copy finished", ["frames": done.frames, "seconds": done.workedSeconds,
+                                                "bytes": TakeRules.fileBytes(file), "preset": job.preset.rawValue])
+            await takes.reload()        // does nothing during a take, and the library reads the folder again when it opens
+        } catch {
+            await store.remove(partial)
+            failed(job, plan: plan, error: error)
+        }
+        // While there still is background time.
+        await store.flush()
+    }
+
+    private func failed(_ job: FinishJob, plan: TakePlan, error: any Error) {
+        guard let now = queue.jobs.first(where: { $0.id == job.id }) else { return }       // removed by hand
+        switch error as? FinishError {
+        case .cancelled:
+            change { $0.interrupted(job.id) }
+            Log.info(.finish, "copy stopped, it starts again later")
+            return
+        // `starts` keeps counting, so this comes to an end.
+        case .interrupted where now.starts < FinishQueue.startLimit:
+            Log.warning(.finish, "copy interrupted by iOS")
+            return
+        case .rawNotReadable:
+            // Asked once for each version of iOS.
+            settings.rawUnreadableIOSBuild = DeviceInfo.iosBuild
+            change { $0.remove(job.id) }
+        default:
+            change { $0.failed(job.id, problem: error.localizedDescription) }
+        }
+        Log.error(.finish, "copy failed", ["look": job.look.id, "mode": plan.mode.settingsKey, "error": "\(error)"])
+        banner.show("No finished copy of \(TakeName(fileName: plan.fileName)?.stem ?? plan.fileName). \(error.localizedDescription)")
+    }
+
+    /// nil: the job is gone from the queue, because its take is.
+    private func findTake(of job: FinishJob) async -> LibraryTake? {
+        if let take = take(of: job) { return take }
+        // It may have come back through the Files app.
+        while takes.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
+        await takes.reload()
+        if let take = take(of: job) { return take }
+        if let problem = takes.loadProblem {
+            change { $0.failed(job.id, problem: problem) }
+        } else if hold == nil {     // during a take nothing was read
+            Log.info(.finish, "job dropped, its take is gone", ["look": job.look.id])
+            change { $0.remove(job.id) }
+        }
+        return nil
+    }
+
+    /// Reports come through tasks, which may overtake each other.
+    private func show(_ progress: FinishProgress, of id: UUID) {
+        guard runningID == id, progress.frames >= self.progress?.frames ?? 0 else { return }
+        self.progress = progress
+    }
 }

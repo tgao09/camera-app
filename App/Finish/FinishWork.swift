@@ -1,0 +1,355 @@
+import AVFoundation
+import CamCore
+import Foundation
+import VideoToolbox
+
+/// Everything one copy needs to know.
+struct FinishOrder: Sendable {
+    var job: FinishJob
+    var movie: URL
+    var plan: TakePlan
+    /// The copy has this hidden name until it is complete.
+    var partial: URL
+    var luts: LUTFiles
+    var usualPixelsPerSecond: Double?
+    var freeBytes: @Sendable () -> Int64?
+}
+
+/// What a take's file says about itself.
+/// `@unchecked Sendable`: never changes, and after loading only the queue of `FinishWork` uses the tracks.
+struct FinishSource: @unchecked Sendable {
+    let asset: AVURLAsset
+    let video: AVAssetTrack
+    let sound: [(track: AVAssetTrack, format: CMFormatDescription?)]
+    let range: CMTimeRange
+    let fps: Double
+    let timeScale: CMTimeScale
+    let transform: CGAffineTransform
+
+    static func open(_ movie: URL) async throws -> FinishSource {
+        let asset = AVURLAsset(url: movie)
+        do {
+            guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw FinishError.noPicture }
+            var sound: [(track: AVAssetTrack, format: CMFormatDescription?)] = []
+            for track in try await asset.loadTracks(withMediaType: .audio) {
+                sound.append((track, try await track.load(.formatDescriptions).first))
+            }
+            let (range, fps, timeScale, transform) = try await video.load(
+                .timeRange, .nominalFrameRate, .naturalTimeScale, .preferredTransform)
+            guard range.duration.isNumeric, range.duration > .zero else { throw FinishError.noPicture }
+            return FinishSource(asset: asset, video: video, sound: sound, range: range, fps: Double(fps),
+                                timeScale: timeScale, transform: transform)
+        } catch let error as FinishError {
+            throw error
+        } catch {
+            throw FinishError.reading(error)
+        }
+    }
+}
+
+/// Makes one finished copy from start to end: read, look, Rec.709, write. The take itself is only read.
+enum FinishWork {
+    /// Its own queue, because the work waits for the GPU and the encoder all the time.
+    private static let queue = DispatchQueue(label: "procam.finish", qos: .utility)
+
+    /// Leaves a complete file at `order.partial`, or none and throws. `report` comes about four times a second, on any queue.
+    static func make(_ order: FinishOrder, gate: FinishGate,
+                     report: @escaping @Sendable (FinishProgress) -> Void) async throws -> FinishProgress {
+        let source = try await FinishSource.open(order.movie)
+        return try await withCheckedThrowingContinuation { done in
+            queue.async {
+                done.resume(with: Result {
+                    let copy = FinishCopy(order, source, gate, report)
+                    do { return try copy.run() } catch {
+                        copy.cleanUp()
+                        // Whatever broke while the app was being left broke because of that.
+                        if gate.isCancelled { throw FinishError.cancelled }
+                        if (error as? AVError)?.code == .operationInterrupted { throw FinishError.interrupted }
+                        throw error
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// The work of one copy. It stays on the queue of `FinishWork`.
+private final class FinishCopy {
+    private let order: FinishOrder
+    private let source: FinishSource
+    private let gate: FinishGate
+    private let report: @Sendable (FinishProgress) -> Void
+    private let codec: VideoCodec
+
+    private var readers: [AVAssetReader] = []
+    private var writer: AVAssetWriter?
+    private var sound: [FinishSound] = []
+    private var inFlight: [(frame: FinishRenderer.Frame, time: CMTime)] = []
+    private var progress = FinishProgress(totalFrames: 0, pixelsPerFrame: 0)
+    private var paused = Duration.zero
+
+    /// Two frames keep the GPU busy while the encoder takes the one before.
+    private static let framesInFlight = 2
+    private static let patience = Duration.seconds(30)
+
+    init(_ order: FinishOrder, _ source: FinishSource, _ gate: FinishGate, _ report: @escaping @Sendable (FinishProgress) -> Void) {
+        self.order = order
+        self.source = source
+        self.gate = gate
+        self.report = report
+        codec = order.job.preset == .share ? .hevc10 : .proRes422HQ
+    }
+
+    func run() throws -> FinishProgress {
+        try? FileManager.default.removeItem(at: order.partial)      // from a run that ended with the app
+        _ = try gate.pass()
+        let frames = try readPicture()
+        let began = ContinuousClock.now
+        var lastReport = began
+        var renderer: FinishRenderer?
+        var input: AVAssetWriterInputPixelBufferAdaptor?
+
+        // Every round has its own pool, or thousands of frames would pile up until the end.
+        while try autoreleasepool(invoking: { () throws -> Bool in
+            paused += try gate.pass()
+            guard let sample = frames.copyNextSampleBuffer() else { return false }
+            guard let buffer = sample.imageBuffer else { return true }
+            let frame = self.frame(sample, buffer)
+            if renderer == nil {
+                (renderer, input) = try open(with: frame)
+            }
+            guard let renderer, let input else { return false }
+            inFlight.append((try renderer.start(frame), sample.presentationTimeStamp))
+            if inFlight.count >= Self.framesInFlight { try writeOldest(from: renderer, to: input) }
+
+            let now = ContinuousClock.now
+            progress.workedSeconds = (now - began - paused) / .seconds(1)
+            if now - lastReport > .milliseconds(250) {
+                lastReport = now
+                report(progress)
+            }
+            return true
+        }) {}
+
+        guard let reader = readers.first, reader.status == .completed else { throw unreadable(readers.first?.error) }
+        guard let renderer, let input else { throw FinishError.noPicture }
+        while !inFlight.isEmpty { try writeOldest(from: renderer, to: input) }
+        try close(input.assetWriterInput)
+        progress.workedSeconds = (ContinuousClock.now - began - paused) / .seconds(1)
+        return progress
+    }
+
+    /// After an error. The GPU may still be writing into frames, so it goes first.
+    func cleanUp() {
+        for (frame, _) in inFlight { frame.wait() }
+        inFlight = []
+        for reader in readers where reader.status == .reading { reader.cancelReading() }
+        if let writer, writer.status == .writing { writer.cancelWriting() }
+        try? FileManager.default.removeItem(at: order.partial)
+    }
+
+    // MARK: Reading
+
+    /// In the format of the take, so that nothing is converted on the way.
+    private func readPicture() throws -> AVAssetReaderTrackOutput {
+        let format = order.plan.mode.codec == .hevc10 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            : kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+        var settings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: format,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
+            // Or iOS may turn the Log picture into an ordinary one before we get it.
+            AVVideoAllowWideColorKey: true,
+        ]
+        do {
+            return try read(source.video, settings: settings)
+        } catch is ObjCError {
+            settings[AVVideoAllowWideColorKey] = nil
+            do { return try read(source.video, settings: settings) } catch { throw unreadable(error) }
+        } catch {
+            throw unreadable(error)
+        }
+    }
+
+    /// One reader per track. Outputs of the same reader wait for each other.
+    private func read(_ track: AVAssetTrack, settings: [String: Any]?) throws -> AVAssetReaderTrackOutput {
+        let reader = try AVAssetReader(asset: source.asset)
+        let output = try ObjC.catching("reader output") { AVAssetReaderTrackOutput(track: track, outputSettings: settings) }
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw FinishError.reading(reader.error) }
+        try ObjC.catching("add reader output") { reader.add(output) }
+        guard try ObjC.catching("startReading", { reader.startReading() }) else {
+            throw reader.error ?? FinishError.reading(nil)
+        }
+        readers.append(reader)
+        return output
+    }
+
+    /// iOS may not be able to develop ProRes RAW at all. That shows before the first frame.
+    private func unreadable(_ error: (any Error)?) -> any Error {
+        if (error as? AVError)?.code == .operationInterrupted { return FinishError.interrupted }
+        if order.plan.mode.isRAW, writer == nil { return FinishError.rawNotReadable }
+        return error as? FinishError ?? FinishError.reading(error)
+    }
+
+    private func frame(_ sample: CMSampleBuffer, _ buffer: CVPixelBuffer) -> CameraFrame {
+        let info = FrameInfo(ptsSeconds: sample.presentationTimeStamp.seconds, lens: order.plan.stop.lens, iso: 0,
+                             shutterSeconds: 0, aperture: 0, infoIsFromFrame: false)
+        // A Log file without tags is still a Log file: the app wrote it.
+        return CameraFrame(sampleBuffer: sample, pixelBuffer: buffer, kind: .log2YCbCr,
+                           colour: FrameColour(tagsOf: buffer, missing: .appleLog2), info: info)
+    }
+
+    // MARK: Writing
+
+    /// The first frame says how large the picture is and how to read its colors.
+    private func open(with frame: CameraFrame) throws -> (FinishRenderer, AVAssetWriterInputPixelBufferAdaptor) {
+        // A developed RAW frame that doesn't say what its numbers mean would only give wrong colors.
+        if order.plan.mode.isRAW, !FrameColour.hasTags(frame.pixelBuffer) { throw FinishError.rawNotReadable }
+        let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: CVPixelBufferGetWidth(frame.pixelBuffer),
+                                          height: CVPixelBufferGetHeight(frame.pixelBuffer), colour: frame.colour, luts: order.luts)
+        let width = renderer.crop.width, height = renderer.crop.height
+        let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
+        progress = FinishProgress(totalFrames: Int((source.range.duration.seconds * fps).rounded()),
+                                  pixelsPerFrame: width * height, usualPixelsPerSecond: order.usualPixelsPerSecond)
+        report(progress)
+
+        let bytes = order.job.preset.estimatedBytes(width: width, height: height, fps: fps, seconds: source.range.duration.seconds)
+        // Afterwards there must still be room for a take in the app's folder.
+        if let free = order.freeBytes(), free < bytes + RecordGate.diskStartBytes { throw FinishError.noSpace }
+
+        let writer = try AVAssetWriter(outputURL: order.partial, fileType: .mov)
+        let settings = Self.settings(order.job.preset, width: width, height: height, fps: fps)
+        let video = try ObjC.catching("finished picture") { AVAssetWriterInput(mediaType: .video, outputSettings: settings) }
+        video.expectsMediaDataInRealTime = false
+        if source.timeScale > 0 { try ObjC.catching("mediaTimeScale") { video.mediaTimeScale = source.timeScale } }
+        let turn = TrackRotation(degrees: atan2(source.transform.b, source.transform.a) * 180 / .pi, width: width, height: height)
+        video.transform = CGAffineTransform(a: turn.a, b: turn.b, c: turn.c, d: turn.d, tx: turn.tx, ty: turn.ty)
+        let input = try ObjC.catching("finished picture adaptor") {
+            AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: nil)
+        }
+        try add(video, to: writer)
+        for (track, format) in source.sound {
+            let input = try ObjC.catching("finished sound") {
+                AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+            }
+            input.expectsMediaDataInRealTime = false
+            try add(input, to: writer)
+            sound.append(FinishSound(output: try read(track, settings: nil), input: input))
+        }
+        guard try ObjC.catching("startWriting", { writer.startWriting() }) else { throw FinishError.writing(writer.error) }
+        self.writer = writer
+        try ObjC.catching("startSession") { writer.startSession(atSourceTime: source.range.start) }
+        Log.info(.finish, "copy started", ["preset": order.job.preset.rawValue, "size": "\(width)x\(height)",
+                                           "look": order.job.look.id, "colour": "\(frame.colour)",
+                                           "frames": progress.totalFrames, "soundTracks": sound.count])
+        return (renderer, input)
+    }
+
+    static func settings(_ preset: FinishPreset, width: Int, height: Int, fps: Double) -> [String: Any] {
+        var settings: [String: Any] = [
+            AVVideoCodecKey: preset == .share ? AVVideoCodecType.hevc.rawValue : AVVideoCodecType.proRes422HQ.rawValue,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+        ]
+        if preset == .share {
+            settings[AVVideoCompressionPropertiesKey] = [
+                AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
+                AVVideoAverageBitRateKey: FinishPreset.hevcBitsPerSecond(width: width, height: height, fps: fps),
+                AVVideoExpectedSourceFrameRateKey: Int(fps.rounded(.up)),
+            ] as [String: Any]
+        }
+        return settings
+    }
+
+    private func add(_ input: AVAssetWriterInput, to writer: AVAssetWriter) throws {
+        guard writer.canAdd(input) else { throw FinishError.writing(writer.error) }
+        try ObjC.catching("add input") { writer.add(input) }
+    }
+
+    private func writeOldest(from renderer: FinishRenderer, to input: AVAssetWriterInputPixelBufferAdaptor) throws {
+        let (frame, time) = inFlight[0]
+        let buffer = try renderer.finish(frame)
+        inFlight.removeFirst()
+        try waitUntilReady(input.assetWriterInput, soundUntil: time + CMTime(seconds: 1, preferredTimescale: 600))
+        guard try ObjC.catching("append finished frame", { input.append(buffer, withPresentationTime: time) }) else {
+            throw FinishError.writing(writer?.error)
+        }
+        progress.frames += 1
+    }
+
+    /// The writer wants picture and sound of the same moment, so the sound goes along. nil = all that is left of it.
+    private func waitUntilReady(_ input: AVAssetWriterInput, soundUntil limit: CMTime?) throws {
+        try feedSound(until: limit)
+        try wait {
+            if input.isReadyForMoreMediaData { return true }
+            try feedSound(until: limit.map { $0 + CMTime(seconds: 2, preferredTimescale: 600) })
+            return input.isReadyForMoreMediaData
+        }
+    }
+
+    private func wait(until isDone: () throws -> Bool) throws {
+        let end = ContinuousClock.now + Self.patience
+        while try !isDone() {
+            guard !gate.isCancelled else { throw FinishError.cancelled }
+            guard writer?.status == .writing else { throw FinishError.writing(writer?.error) }
+            guard ContinuousClock.now < end else { throw FinishError.stuck }
+            usleep(500)
+        }
+    }
+
+    private func feedSound(until limit: CMTime?) throws {
+        for track in sound where try !track.feed(until: limit) { throw FinishError.writing(writer?.error) }
+    }
+
+    private func close(_ video: AVAssetWriterInput) throws {
+        guard let writer else { throw FinishError.noPicture }
+        try ObjC.catching("markAsFinished") { video.markAsFinished() }
+        try wait {
+            try feedSound(until: nil)
+            return sound.allSatisfy(\.isComplete)
+        }
+        // Without its sound the copy would only look complete.
+        if let broken = readers.first(where: { $0.status != .completed }) { throw unreadable(broken.error) }
+        try ObjC.catching("endSession") { writer.endSession(atSourceTime: source.range.end) }
+        let done = DispatchSemaphore(value: 0)
+        try ObjC.catching("finishWriting") { writer.finishWriting { done.signal() } }
+        guard done.wait(timeout: .now() + 60) == .success else { throw FinishError.stuck }
+        guard writer.status == .completed else { throw FinishError.writing(writer.error) }
+    }
+}
+
+/// One sound track on its way into the copy, as it is.
+private final class FinishSound {
+    private let output: AVAssetReaderTrackOutput
+    private let input: AVAssetWriterInput
+    private var waiting: CMSampleBuffer?
+    private(set) var isComplete = false
+
+    init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
+        self.output = output
+        self.input = input
+    }
+
+    /// Hands over what the writer takes right now, up to `limit`. False: an append failed.
+    func feed(until limit: CMTime?) throws -> Bool {
+        while !isComplete, input.isReadyForMoreMediaData {
+            guard let next = waiting ?? output.copyNextSampleBuffer() else {
+                isComplete = true
+                try ObjC.catching("markAsFinished") { input.markAsFinished() }
+                return true
+            }
+            waiting = next
+            if let limit, next.presentationTimeStamp > limit { return true }
+            waiting = nil
+            guard next.numSamples > 0 else { continue }
+            guard try ObjC.catching("append finished sound", { input.append(next) }) else { return false }
+        }
+        return true
+    }
+}

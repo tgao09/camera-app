@@ -23,6 +23,11 @@ struct AppSettings: Codable, Hashable, Sendable {
     var defaultPhotoMode = PhotoMode.proRAW48
     var recordsSound = true
     var makesFinishedCopies = true
+    var finishPreset = FinishPreset.share
+    /// Crops finished copies to the framing guide of their take.
+    var cropsFinishedCopies = false
+    /// The iOS build that couldn't read a ProRes RAW take. Another one gets a new try.
+    var rawUnreadableIOSBuild: String?
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view
     var photoLookID: String?

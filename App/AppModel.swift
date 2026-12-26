@@ -61,7 +61,7 @@ import UIKit
         takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
         photo = PhotoModel()
         scopes = ScopesModel(settings: settings)
-        let finish = FinishModel()
+        let finish = FinishModel(environment: environment, settings: settings, camera: camera, takes: takes, banner: banner)
         self.finish = finish
         takes.onFinished = { finish.takeFinished($0) }
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
@@ -87,9 +87,11 @@ import UIKit
         case .active:
             report.appBecameActive()
             setCamera(running: true)
+            finish.appBecameActive()
             Task { await looks.findDroppedFiles() }
         case .background:
             takes.appWentToBackground()     // before the camera ends the take
+            finish.appWentToBackground()
             setCamera(running: false)
             report.appWentToBackground()
         default: break

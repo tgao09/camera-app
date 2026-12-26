@@ -17,6 +17,8 @@ import UIKit
     /// Every take on the phone, newest first.
     private(set) var library: [LibraryTake] = []
     private(set) var isLoading = false
+    /// The first look into the folders is over, and takes from a crash are recovered. The finishing queue waits for it.
+    private(set) var hasLoaded = false
     /// Why the last look into the folders failed. The library shows it, because the banner is under its sheet.
     var loadProblem: String?
     /// Free space for files outside Pro Video Storage.
@@ -353,6 +355,7 @@ import UIKit
 
     /// At launch: completes takes of a run that crashed, and says so.
     private func openLibrary() async {
+        defer { hasLoaded = true }
         await store.excludeFromBackup()
         guard let unfinished = await reload(), !unfinished.isEmpty else { return }
         let results = await coordinator.recoverAll(unfinished)
