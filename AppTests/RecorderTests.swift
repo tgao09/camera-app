@@ -145,7 +145,8 @@ private struct Bench {
         #expect(frames == 48)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let (descriptions, turn) = try await track.load(.formatDescriptions, .preferredTransform)
-        let extensions = try #require(CMFormatDescriptionGetExtensions(try #require(descriptions.first)) as? [String: Any])
+        let description = try #require(descriptions.first)
+        let extensions = try #require(CMFormatDescriptionGetExtensions(description) as? [String: Any])
         #expect(extensions[kCVImageBufferLogTransferFunctionKey as String] as? String
                 == kCVImageBufferLogTransferFunction_AppleLog2 as String, "\(extensions)")
         #expect(turn.a == -1 && turn.tx == 640 && turn.ty == 360)
