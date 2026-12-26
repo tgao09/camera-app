@@ -7,7 +7,7 @@ import SwiftUI
     /// Fills the whole screen behind everything. Reports where the picture is in `model.screen.pictureRect`.
     @ViewBuilder static func picture(_ model: AppModel) -> some View { EmptyView() }
     /// Bottom centre, up to 140 points high, aligned to the bottom.
-    @ViewBuilder static func dial(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func dial(_ model: AppModel) -> some View { DialPanel(dial: model.dial) }
     /// 104 x 44 under the record button.
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.

@@ -463,6 +463,7 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 - `LooksModel`: `looks`, `videoLook`, `photoLook`. `CalibrationModel`: `measured`, `calibration(for:)`.
 - `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
 - `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
+- `DialModel`: `owner`, `tap(_:)`, `toggleAuto(_:)`, `note`, and `isCoveredBySystem`, which WP-26 sets while the Camera Control overlay is on screen.
 - `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
 
 Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for modes) or `DrawerToggle` (with `usesLiveFrames` for zebras, false color and the histogram, which dims it in the basic preview). Any other button that needs live frames gets `.needsLiveFrames(model)`.

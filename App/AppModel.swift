@@ -51,7 +51,7 @@ import UIKit
         self.banner = banner
         settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
-        dial = DialModel()
+        dial = DialModel(camera: camera)
         takes = TakesModel()
         looks = LooksModel()
         let calibration = CalibrationModel()

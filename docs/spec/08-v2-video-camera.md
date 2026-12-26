@@ -19,6 +19,16 @@ Version 2 is the camera tony shoots with: every manual control, live LUTs, hones
 9. Every control has an accessibility label, value and adjustable action.
 10. The tick drawing in Jackdaw’s `ManualControls.swift` may be adapted, with credit.
 
+As built:
+
+- A tap acts at once and doesn’t wait for a second one. The second tap within 0.3 seconds turns the pair into a double-tap. A value that a double-tap made manual keeps the dial.
+- On auto, focus reads `A F 0.42`, by hand `MF 0.42`.
+- The dial shows the dialled value until the camera confirms it, for at most a second. After a refusal it goes back at once and the rest of that drag is ignored.
+- The line above the dial also explains controls that can’t move. It takes the place of the white balance stops for 4 seconds, because the whole panel is 140 points high.
+- Once two fingers were on the dial, it stays slow until both have left.
+- A white balance stop sets tint to 0 when coming from auto or *Lock*, and keeps a tint set by hand. *Lock* only works from auto, and a second tap goes back to auto.
+- Movement, the request limit, the label choice and the wording of the note are in `CamCore/Controls` (`DialMotion.swift`, `ExposureNote.swift`), with Linux tests. Labels of major ticks that would overlap are left out. The tick drawing is our own.
+
 **Done when:** `AppTests` cover tap, double-tap, drag to value, limits, and the 30-a-second cap on the fake camera. Screenshots show all five values in auto and in manual.
 
 ## WP-21 Main screen
