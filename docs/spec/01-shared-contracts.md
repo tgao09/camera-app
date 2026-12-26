@@ -546,6 +546,13 @@ WP-15 added photo mode. What its callers rely on:
 - `PhotoSidecar` in `CamCore/Files` is the JSON file beside each photo. It holds the requested and the real exposure, white balance, look, grain seed, and in `finished` the picture made from it. `needsFinishing` finds the photos still to be developed.
 - RAW files carry a small preview picture, so `CGImageSource` can make a thumbnail without developing.
 
+WP-24 added the modes and the framing guides:
+
+- `model.settings.framingGuides`: none, one or two guides. `framingGuides.main` is the one for `TakePlan.framing`, `.none` when all are off. `FramingGuide.frame(in:)` places a guide on the screen, and `rect(width:height:)` crops pixels.
+- `ModeOffer.list(_:)` groups the video modes of a lens, and `model.choose(_ mode:)` switches to one from a sheet. It closes the sheet, because the banner is under it.
+- `VideoCodec.usesProStorage` says where a take inside the phone goes: ProRes into the reserved space, HEVC into the app’s folder.
+- `ChoiceChip`: one of a few short choices in a line.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
