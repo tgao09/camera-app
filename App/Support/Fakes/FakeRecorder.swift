@@ -3,7 +3,7 @@ import CamCore
 import Foundation
 import Synchronization
 
-/// Counts frames and writes nothing.
+/// Counts frames. Writes nothing, or a few bytes in place of the movie for tests that look at the files.
 final class FakeRecorder: TakeRecording {
     private struct Take {
         var plan: TakePlan
@@ -14,13 +14,18 @@ final class FakeRecorder: TakeRecording {
     private let take = Mutex<Take?>(nil)
     private let status = Broadcaster(RecorderStatus.idle)
     private let storage: FakeProStorage?
+    private let writesFile: Bool
 
     /// `storage` loses the space a real take of this mode would use.
-    init(storage: FakeProStorage? = nil) { self.storage = storage }
+    init(storage: FakeProStorage? = nil, writesFile: Bool = false) {
+        self.storage = storage
+        self.writesFile = writesFile
+    }
 
     func statuses() -> AsyncStream<RecorderStatus> { status.stream() }
 
     func start(_ plan: TakePlan, to url: URL, setup: RecorderSetup) async throws {
+        if writesFile { try Data("not a movie".utf8).write(to: url, options: .withoutOverwriting) }
         take.withLock { $0 = Take(plan: plan, startedAt: Date()) }
         status.send(.arming)
     }
