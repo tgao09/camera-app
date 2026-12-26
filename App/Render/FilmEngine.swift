@@ -56,12 +56,14 @@ enum FilmEngine {
     }
     #endif
 
-    /// The same film look as a LUT that ships with the app, for `CubeRenderer`: much cheaper, but without grain,
-    /// halation and the look's sliders. Looks that aren't built in have none.
+    /// The same film look as a LUT that ships with the app, for `CubeRenderer`: much cheaper, but it ignores
+    /// print light and push and pull. `LiveLookPipeline` adds the other sliders. Looks that aren't built in have none.
     static func bakedLUT(for look: Look) -> Look? {
-        guard case .film = look.kind, Bundle.main.url(forResource: look.id, withExtension: "cube") != nil else { return nil }
+        guard case .film(let film) = look.kind, Bundle.main.url(forResource: look.id, withExtension: "cube") != nil else { return nil }
         var baked = look
         baked.kind = .cube(file: "bundle:\(look.id).cube", input: .appleLog2)
+        baked.effects = LookEffects(exposureEV: film.exposureEV, grain: film.grain, halation: film.halation,
+                                    mist: film.mist, vignette: film.vignette)
         return baked
     }
 }

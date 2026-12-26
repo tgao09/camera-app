@@ -104,6 +104,22 @@ public struct FilmSettings: Codable, Hashable, Sendable {
     }
 }
 
+/// What the app itself adds around a look. Film looks have their own sliders in `FilmSettings`.
+public struct LookEffects: Codable, Hashable, Sendable {
+    public var exposureEV: Double      // -2...2, light before the LUT
+    public var grain: Double           // 0...2
+    public var halation: Double        // 0...2
+    public var mist: Double            // 0...1
+    public var vignette: Double        // 0...1
+    public init(exposureEV: Double = 0, grain: Double = 0, halation: Double = 0, mist: Double = 0, vignette: Double = 0) {
+        self.exposureEV = exposureEV
+        self.grain = grain
+        self.halation = halation
+        self.mist = mist
+        self.vignette = vignette
+    }
+}
+
 public struct Look: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: Codable, Hashable, Sendable {
         case film(FilmSettings)
@@ -114,10 +130,12 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var name: String            // what the button shows
     public var kind: Kind
     public var strength: Double        // 0...1, cube looks only
-    public init(id: String, name: String, kind: Kind, strength: Double = 1) {
+    public var effects: LookEffects?   // cube looks only, nil = the plain LUT
+    public init(id: String, name: String, kind: Kind, strength: Double = 1, effects: LookEffects? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.strength = strength
+        self.effects = effects
     }
 }
