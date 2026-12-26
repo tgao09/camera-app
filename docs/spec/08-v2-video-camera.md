@@ -157,7 +157,7 @@ As built:
 - Two buttons fit under the reason, so the third fix is left out. *Record HEVC* takes the same shape and frame rate if the lens has it, otherwise the nearest, which is 4K for open gate.
 - A take that gets no picture within 8 seconds is stopped.
 - If a camera error costs the result of a take, the file is opened and measured, as after a crash.
-- After a crash, a take whose movie is shorter than a second or can’t be opened is marked as an error, and its file stays. If there is no file, the app says that too. Each is said once.
+- After a crash, a take whose movie is shorter than a second or can’t be opened is marked as an error, and its file stays. If there is no file, the app says that too. Each is said once. A file that turns up later, or couldn’t be opened, gets another try at every launch.
 - A take that couldn’t start leaves its small details file, because the app deletes nothing by itself. The library doesn’t show it.
 - *Rename* adds words after the fixed part: `A003_1530_24mm_LOG2 beach.mov`. The details and the finished copies are found by the number, so they keep their names.
 - *Delete* removes the clean take, its details and its finished copies. *Delete, but keep finished copies* frees the large file only.

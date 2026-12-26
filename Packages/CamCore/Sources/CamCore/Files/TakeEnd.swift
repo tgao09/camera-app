@@ -9,7 +9,10 @@ extension TakeResult {
 
     /// What to say after the take. nil = it went as planned.
     public var note: String? {
-        guard hasPicture else { return "Nothing was recorded, because no picture arrived." }
+        guard hasPicture else {
+            return bytes > 0 ? "The take couldn’t be read. Its file is in the library."
+                : "Nothing was recorded, because no picture arrived."
+        }
         switch endReason {
         case "storageLow": return "The storage is almost full, so the take was stopped. It’s saved."
         case "thermal": return "The phone is too hot, so the take was stopped. It’s saved."

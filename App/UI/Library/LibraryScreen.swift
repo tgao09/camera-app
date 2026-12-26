@@ -25,8 +25,8 @@ struct LibraryScreen: View {
         list
             .environment(\.editMode, $editMode)
             .toolbar { toolbar }
-            .task { await model.takes.reload() }
-            .refreshable { await model.takes.reload() }
+            .task { await reload() }
+            .refreshable { await reload() }
             .fullScreenCover(item: $played) { TakePlayerScreen(model: model, take: $0) }
             .sheet(item: $shared) { ShareFiles(urls: $0.urls).ignoresSafeArea() }
             .alert("Rename", isPresented: isPresented($renamed), presenting: renamed) { take in
@@ -52,6 +52,11 @@ struct LibraryScreen: View {
             } message: {
                 Text(problem ?? "")
             }
+    }
+
+    private func reload() async {
+        await model.takes.reload()
+        if let reason = model.takes.loadProblem { problem = reason }
     }
 
     // MARK: The list

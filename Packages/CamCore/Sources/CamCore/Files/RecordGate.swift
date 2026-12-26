@@ -68,6 +68,9 @@ public enum RecordGate: Hashable, Sendable {
         case .busy where storage.remainingBytes < 0, .ready where storage.remainingBytes < 0:
             // iOS reports -1 for a value it can't read.
             return isRecording ? .ready(seconds: nil) : .blocked(reason: .unreadable, fixes: [.recordHEVC])
+        // While iOS makes or resizes the space, its sizes mean nothing. A 0 must not end a good take.
+        case .busy where isRecording && storage.initialBytes <= 0:
+            return .ready(seconds: nil)
         case .busy, .ready:
             let start = max(reservedStartBytes, Int64(reservedStartSeconds * rate))
             return decide(remaining: storage.remainingBytes,

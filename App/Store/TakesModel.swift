@@ -17,6 +17,8 @@ import UIKit
     /// Every take on the phone, newest first.
     private(set) var library: [LibraryTake] = []
     private(set) var isLoading = false
+    /// Why the last look into the folders failed. The library shows it, because the banner is under its sheet.
+    var loadProblem: String?
     /// Free space for files outside Pro Video Storage.
     private(set) var freeBytes: Int64?
 
@@ -81,6 +83,7 @@ import UIKit
             for await _ in storage.states() {
                 guard let self else { return }
                 self.refresh()
+                if self.isFull { Task { await self.stop(reason: "storageLow") } }
             }
         }
         Task { [weak self] in
@@ -95,8 +98,8 @@ import UIKit
             timeLeft.reset()
             refresh()
         }
-        guard phase == .running, let running = coordinator.running else { return }
-        if let ended = snapshot.endedTake, ended.plan.id == running.record.plan.id {
+        guard phase == .running, let runningID else { return }
+        if let ended = snapshot.endedTake, ended.plan.id == runningID {
             Task { await self.cameraEnded(ended) }
             return
         }
@@ -108,9 +111,11 @@ import UIKit
     }
 
     private func tick() async {
+        // Before the free space is asked for, which can take a moment and says nothing about the reserved space.
+        if isFull { await stop(reason: "storageLow") }
         await readFreeBytes()
         if phase == .running {
-            if case .stopNow = gate(for: runningMode, isRecording: true) {
+            if isFull {
                 await stop(reason: "storageLow")
             } else if status == .arming, let armedSince, armedSince.duration(to: .now) > Self.armingPatience {
                 Log.error(.record, "no picture arrived for the take")
@@ -123,6 +128,12 @@ import UIKit
         refresh()
     }
 
+    /// The running take has to end now.
+    private var isFull: Bool {
+        guard phase == .running, case .stopNow = gate(for: runningMode, isRecording: true) else { return false }
+        return true
+    }
+
     /// Asks the phone away from the main thread, because the answer can take a moment.
     private func readFreeBytes() async {
         let ask = tools.freeBytes
@@ -130,6 +141,7 @@ import UIKit
         if new != freeBytes { freeBytes = new }
     }
 
+    private var runningID: UUID? { coordinator.running?.record.plan.id }
     private var videoMode: VideoMode? { if case .video(let mode) = seen.mode { mode } else { nil } }
     private var runningMode: VideoMode? { coordinator.running?.record.plan.mode ?? videoMode }
 
@@ -249,7 +261,7 @@ import UIKit
 
     /// The camera ended the take by itself, because of heat, a call or an error.
     private func cameraEnded(_ result: TakeResult) async {
-        guard phase == .running else { return }
+        guard phase == .running, result.plan.id == runningID else { return }
         phase = .stopping
         status = .finishing
         // The camera has already said what broke.
@@ -258,13 +270,15 @@ import UIKit
 
     /// Asks the camera itself, because the snapshot at hand can be older than the take.
     private func checkIsStillRunning() async {
+        let id = runningID
         var newest: CameraSnapshot?
         for await snapshot in await camera.snapshots() {
             newest = snapshot
             break
         }
-        guard phase == .running, let newest, newest.recording == .idle else { return }
-        if let ended = newest.endedTake, ended.plan.id == coordinator.running?.record.plan.id {
+        // Another take may have begun meanwhile.
+        guard phase == .running, runningID == id, let newest, newest.recording == .idle else { return }
+        if let ended = newest.endedTake, ended.plan.id == id {
             await cameraEnded(ended)
         } else {
             await stop(reason: "interrupted")
@@ -344,6 +358,9 @@ import UIKit
         let results = await coordinator.recoverAll(unfinished)
         guard !results.isEmpty else { return }
         await reload()
+        // The finishing queue gets these as well.
+        let recovered = Set(results.filter(\.hasPicture).map(\.plan.id))
+        for take in library where take.isCleanTake && take.plan.map({ recovered.contains($0.id) }) == true { onFinished(take) }
         banner.show(Self.report(on: results), staysUntilTapped: true)
     }
 
@@ -366,9 +383,11 @@ import UIKit
         do {
             let found = try await store.scan()
             library = found.takes
+            loadProblem = found.problem
             return found.unfinished
         } catch {
-            banner.show(error)
+            Log.error(.files, "takes not listed", ["error": "\(error)"])
+            loadProblem = error.localizedDescription
             return nil
         }
     }

@@ -532,7 +532,7 @@ WP-24 added the modes and the framing guides:
 WP-25 added the take flow. What later packages rely on:
 
 - `TakeCoordinator` is the only code that calls `startRecording` and `stopRecording` on the camera for takes of the person. The test bench may call them itself while `takes.status` is `.idle`.
-- `FinishModel.takeFinished(_:)` gets a `LibraryTake` after each take that has a picture and a file. `LibraryTake` has the movie, the finished copies, `plan` and `result`. The whole record, with exposures and calibration, is in the file `sidecar`.
+- `FinishModel.takeFinished(_:)` gets a `LibraryTake` after each take that has a picture and a file, and at launch for takes that were recovered after a crash. `LibraryTake` has the movie, the finished copies, `plan` and `result`. The whole record, with exposures and calibration, is in the file `sidecar`.
 - A finished copy that isn’t complete yet needs a name that starts with a dot. The library leaves hidden files out. Call `takes.reload()` when a copy is done, and not during a take.
 - `AppEnvironment.takeTools` holds what tests replace: the free space and the length of a movie.
 - `FakeCamera.endTake(reason:)` ends a take the way heat or a call do, and `loseTake()` leaves it without a result.

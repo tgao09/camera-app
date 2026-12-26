@@ -77,14 +77,22 @@ import Testing
 
 @Test func theNoteSaysHowATakeEnded() {
     let mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422HQ)
-    func note(_ reason: String, frames: Int = 24, dropped: Int = 0) -> String? {
+    func note(_ reason: String, frames: Int = 24, dropped: Int = 0, bytes: Int64 = 1) -> String? {
         TakeResult(plan: TakePlan(mode: mode, stop: .mm24, fileName: "", usesProStorage: true, recordsAudio: true),
                    startedAt: .distantPast, durationSeconds: 1, videoFrames: frames, droppedFrames: dropped,
-                   failedAppends: 0, bytes: 1, firstFrame: nil, endReason: reason).note
+                   failedAppends: 0, bytes: bytes, firstFrame: nil, endReason: reason).note
     }
     #expect(note("user") == nil && note("recovered") == nil)
     #expect(note("user", dropped: 2) == "2 frames are missing in this take.")
     #expect(note("storageLow")?.contains("almost full") == true)
     #expect(note("error: writer too slow")?.contains("broke off") == true)
-    #expect(note("error: no frames", frames: 0)?.contains("Nothing") == true)
+    #expect(note("error: no frames", frames: 0, bytes: 0)?.contains("Nothing") == true)
+    #expect(note("error: unreadable", frames: 0)?.contains("in the library") == true)
+}
+
+@Test func aZeroWhileTheSpaceIsBusyEndsNoTake() {
+    let mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422HQ)
+    #expect(RecordGate.check(mode: mode, usesProStorage: true,
+                             storage: ProStorageState(status: .busy, initialBytes: 0, remainingBytes: 0),
+                             freeDiskBytes: 0, isRecording: true) == .ready(seconds: nil))
 }

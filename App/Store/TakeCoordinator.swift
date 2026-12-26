@@ -97,11 +97,13 @@ import Foundation
 
     // MARK: After a crash
 
-    /// Completes the takes of earlier runs. Returns their results.
+    /// Completes the takes of earlier runs. Returns the results that are news.
     func recoverAll(_ unfinished: [UnfinishedTake]) async -> [TakeResult] {
         var results: [TakeResult] = []
         for take in unfinished where !ownIDs.contains(take.record.plan.id) {
-            results.append(await recover(take, exposures: []))
+            let result = await recover(take, exposures: take.record.exposures)
+            // Nothing new about a take that was looked at before.
+            if result.endReason != take.record.result?.endReason { results.append(result) }
         }
         return results
     }
@@ -110,7 +112,7 @@ import Foundation
     private func recover(_ take: UnfinishedTake, exposures: [ExposureEntry]) async -> TakeResult {
         var record = take.record
         record.exposures = exposures
-        var result = Self.nothing(record, reason: "error: no file")
+        var result = Self.nothing(record, reason: TakeEnds.noFile)
         if let movie = take.movie {
             result.bytes = TakeRules.fileBytes(movie)
             do {
@@ -120,12 +122,14 @@ import Foundation
                     result.videoFrames = max(1, facts.frames)
                     result.endReason = TakeResult.recovered
                 } else {
-                    result.endReason = "error: shorter than a second"
+                    result.endReason = TakeEnds.tooShort
                 }
             } catch {
-                result.endReason = "error: unreadable: \(error.localizedDescription)"
+                result.endReason = "\(TakeEnds.unreadable): \(error.localizedDescription)"
             }
         }
+        // Renamed or deleted in the library meanwhile. Writing now would undo that.
+        if let movie = take.movie, await !store.exists(movie) { return result }
         record.result = result
         Log.warning(.files, "take without an ending", ["file": record.plan.fileName, "reason": result.endReason,
                                                        "seconds": result.durationSeconds, "bytes": result.bytes])

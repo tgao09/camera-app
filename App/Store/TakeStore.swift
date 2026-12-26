@@ -30,6 +30,13 @@ struct UnfinishedTake: Sendable {
     var movie: URL?                 // nil = there is no file
 }
 
+/// How a take without an ending may be marked.
+enum TakeEnds {
+    static let noFile = "error: no file"
+    static let unreadable = "error: unreadable"
+    static let tooShort = "error: shorter than a second"
+}
+
 /// The place of a new take.
 struct TakePlace: Sendable {
     var record: TakeSidecar
@@ -98,18 +105,24 @@ actor TakeStore {
     // MARK: The library
 
     /// Every take, newest first, and those whose details have no ending.
-    func scan() throws -> (takes: [LibraryTake], unfinished: [UnfinishedTake]) {
+    /// A folder that can't be read is left out, and `problem` says so.
+    func scan() throws -> (takes: [LibraryTake], unfinished: [UnfinishedTake], problem: String?) {
         let all = try folders.allTakes()
-        var takes: [LibraryTake] = [], unfinished: [UnfinishedTake] = []
+        var takes: [LibraryTake] = [], unfinished: [UnfinishedTake] = [], problem: String?
         for folder in try contents(of: all).filter(\.hasDirectoryPath)
             .sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
-            let names = try contents(of: folder).map(\.lastPathComponent)
+            let names: [String]
+            do { names = try contents(of: folder).map(\.lastPathComponent) } catch {
+                Log.error(.files, "folder not listed", ["folder": folder.lastPathComponent, "error": "\(error)"])
+                problem = error.localizedDescription
+                continue
+            }
             let found = TakeFiles.sorted(names)
             for files in found {
                 let sidecar = files.sidecar.map { Self.file($0, in: folder) }
                 let record = sidecar.flatMap(read)
                 takes.append(item(files, record: record, sidecar: sidecar, in: folder))
-                if files.isCleanTake, let sidecar, let record, !record.isFinished {
+                if files.isCleanTake, let sidecar, let record, Self.isWorthATry(record) {
                     unfinished.append(UnfinishedTake(record: record, sidecar: sidecar, movie: Self.file(files.movie, in: folder)))
                 }
             }
@@ -122,7 +135,7 @@ actor TakeStore {
                 }
             }
         }
-        return (takes, unfinished)
+        return (takes, unfinished, problem)
     }
 
     /// One take, read again from the disk. nil = it isn't there any more.
@@ -159,6 +172,12 @@ actor TakeStore {
     }
 
     // MARK: Pieces
+
+    /// Also a take that had no file at an earlier launch and has one now, or whose file couldn't be opened then.
+    private static func isWorthATry(_ record: TakeSidecar) -> Bool {
+        guard let result = record.result else { return true }
+        return result.endReason == TakeEnds.noFile || result.endReason.hasPrefix(TakeEnds.unreadable)
+    }
 
     private func item(_ files: TakeFiles, record: TakeSidecar?, sidecar: URL?, in folder: URL) -> LibraryTake {
         let movie = Self.file(files.movie, in: folder)

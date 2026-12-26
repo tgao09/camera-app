@@ -88,8 +88,12 @@ import QuartzCore
     func togglePlay() { if isPlaying { player.pause() } else { play() } }
 
     private func play() {
-        if duration > 0, seconds >= duration - 0.05 { seek(to: 0) }
-        player.play()
+        guard duration > 0, seconds >= duration - 0.05 else { return player.play() }
+        // At its end the player would pause again before it has gone back.
+        Task {
+            _ = await player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            if clock != nil { player.play() }
+        }
     }
 
     /// While a finger moves, only the newest place counts.

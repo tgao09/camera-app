@@ -35,6 +35,8 @@ import Testing
         try await eventually { if case .recording = model.takes.status { true } else { false } }
     }
 
+    var recordedSeconds: Double { if case .recording(let seconds, _) = model.takes.status { seconds } else { 0 } }
+
     func files() throws -> [String] {
         let all = try folders.allTakes()
         return try FileManager.default.subpathsOfDirectory(atPath: all.path).filter { $0.contains(".") }.sorted()
@@ -67,7 +69,9 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         #expect(!started.isFinished)
         model.camera.setISO(.manual(800))
         try await eventually { model.camera.snapshot.readout?.iso == 800 }
-        try await Task.sleep(for: .milliseconds(300))
+        // More than half a second of frames with the new value.
+        let before = bench.recordedSeconds
+        try await eventually { bench.recordedSeconds > before + 0.5 }
         await model.takes.toggleRecording()
 
         #expect(model.takes.status == .idle)
@@ -151,6 +155,17 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         #expect(next.model.banner.message == nil)
     }
 
+    @Test(.timeLimit(.minutes(1))) func aFileThatComesLateIsStillRecovered() async throws {
+        let folders = AppFolders.temporary()
+        let place = try await TakeStore(folders: folders).open(draft())
+        let first = Bench(folders: folders)
+        try await eventually { first.model.banner.message != nil }
+        try Data("movie".utf8).write(to: place.movie)
+        let next = Bench(folders: folders)
+        try await eventually { next.model.banner.message != nil }
+        #expect(next.model.takes.takes.first?.endReason == TakeResult.recovered)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aShortRestIsKeptButNoTake() async throws {
         let folders = AppFolders.temporary(), store = TakeStore(folders: folders)
         let place = try await store.open(draft())
@@ -182,9 +197,8 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
 
     @Test(.timeLimit(.minutes(1))) func aFullPhoneBlocksHEVC() async throws {
         let bench = Bench(freeBytes: 3_000_000_000)
-        bench.model.sceneChanged(to: .active)
+        try await bench.run()
         defer { bench.model.sceneChanged(to: .background) }
-        try await eventually { bench.model.screen.recordState == .ready }
         await bench.model.takes.recordHEVC()
         try await eventually { bench.model.takes.fixes == [.freeUpSpace] }
         #expect(bench.model.takes.blockedReason == RecordGate.Reason.diskLow.text)
