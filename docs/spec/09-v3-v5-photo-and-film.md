@@ -1,0 +1,192 @@
+# v3 to v5: photo, film, extras
+
+Version 3 adds film photos, version 4 brings film effects to video, and version 5 holds the bets that need a fast phone or an SSD. Any of it may be built before tony’s phone checks. A feature whose bench check hasn’t passed stays switched off, with one line in the app that says why.
+
+# Version 3: photo camera
+
+## WP-30 Film engine
+
+**Goal:** the Vogel engine built once, wrapped in Swift, and proven or rejected.
+
+**Needs** WP-00, WP-01. **Read** Film engine. **Owns** `Vendor/FilmEngine/`, `.github/workflows/film-engine.yml`, `scripts/build-film-engine.sh`, `scripts/fetch-film-engine.sh`, `scripts/bake_looks.py`, `App/Render/FilmEngine*`, App/Resources/looks.json.
+
+1. Run `film-engine.yml` once. Put the release tag and SHA-256 in `Vendor/FilmEngine/version.txt`. If it fails, you get two more runs. After that, go to step 7 and report.
+2. `FilmEngineContext`: two instances, `live` and `work`, made off the main thread with `GPU.device` and `GPU.previewQueue` or `GPU.workQueue`. Each owns the lock that **Film engine** describes, and no engine call runs outside it. `work` is made on first use. Use the `shaders-iphoneos` folder on a phone and `shaders-iphonesimulator` in the Simulator.
+3. `FilmEngineRenderer: LookRendering`, made with `quality: .live` or `.finish`. `.live` sets `realtime = 1` and uses the `live` context. `.finish` sets it to 0 and uses `work`, and so does `renderStill`. Each instance owns its own stream session. One extra method, encodeLive(\_:linear:output:frameIndex:), takes linear Rec.2020 in RGBA16F for frames we decoded ourselves.
+4. Map `FilmSettings` to the engine, and write App/Resources/looks.json by encoding the eight first looks as \[Look\], as the tables in **Film engine** say. `prepareLive` compares the new look with the prepared one. A different size, stock, print, medium, or push and pull prepares the stream again, and until that is done `encodeLive` throws `LookBusy`. Anything else changes only the descriptor and returns at once.
+5. Every call checks its status. `LookBusy` isn’t an error. After 3 errors in a row the renderer reports itself broken, and the preview goes back to the normal view with a banner.
+6. **FilmEngineProbe** is what bench check 14 calls. For three looks it renders 240 frames at 1280 x 720 and 1920 x 1080 from a synthetic Log 2 color-bar and grey-ramp frame in the real 4:2:2 format, then one 12 MP still. It reports GPU milliseconds, the grey ramp, and whether the bars’ colors change sharply at the right column. The limit for live use is 12 ms at 1280 x 720.
+7. **Fallback:** if the engine is out, `scripts/bake_looks.py` makes the same eight looks as `.cube` files on a Linux runner, and `looks.json` points at those. Bake them anyway if the generator installs cleanly, because they are the safety net for a hot phone.
+8. Credits: add Vogel, the profiles’ CC BY-SA notice, and the files from `THIRD_PARTY_NOTICES.md` to `App/Resources/licences.json`.
+
+**Done when:** the app builds with and without the framework. In the Simulator, or on the phone if the Simulator’s GPU can’t run it, a grey ramp comes out in rising order and middle grey stays neutral within 0.03. Two more tests: a still in strips equals the same still in one piece within one 10-bit code, seams included, and moving the push and pull slider for 5 seconds during live drawing gives no errors.
+
+## WP-31 Photo mode
+
+**Goal:** the same screen with a shutter button, showing the film look while you frame.
+
+**Needs** WP-15, WP-21. **Owns** `App/Photo/PhotoModel.swift`, `App/UI/Photo/`.
+
+1. The Video and Photo switch applies `.photo(mode)` on the camera, keeps lens, exposure and white balance, and cross-fades the last frame so the change doesn’t flash.
+2. The mode strip above the shutter offers *48 RAW* (`proRAW48`, the default), *48 HEIF* and *12 RAW* (`bayer12`), limited to what the lens offers. 48 and 200 mm keep their crop in ProRAW and HEIF. Plain RAW works only at zoom 1, so choosing it there switches to 24 or 100 and says so.
+3. Tap the shutter to capture. It accepts the next tap as soon as `isCaptureReady` says so, up to 3 photos in progress. After that it dims until one finishes.
+4. When `wasExposureChanged` is true, show for 6 seconds: “iOS changed your shutter to 1/30 and ISO to 1600. Use 12 RAW to keep your values.” with a *Switch* button. The saved sidecar records both sets of values.
+5. In the dark, meaning auto exposure at the top of the ISO range or a manual exposure reading more than 1.5 stops under, show the 12 RAW hint before the shot, once per session.
+6. The preview shows the active film look on the 8-bit photo stream through WP-40, or the normal view until that is merged. Histogram and false color work. The Log zebras don’t apply here, so photo mode shows stripes where a preview channel is at 253 or above, labelled *preview clip*.
+7. A thumbnail of the last photo sits under the shutter. It shows the untouched preview at once and swaps to the finished photo when WP-32 delivers it. Tap to open the viewer: zoom, look strip, *RAW only*, share, delete.
+8. *48 HEIF* is Apple’s finished picture. It is saved as it is and gets no film look. The look button is dimmed there and says why.
+
+**Done when:** `AppTests` cover switching modes, the 3-photo limit and the exposure warning on the fake camera. *Phone:* check 13 with real scenes.
+
+## WP-32 Develop the photo
+
+**Goal:** a RAW file becomes a finished film photo in the background, and the RAW is never touched.
+
+**Needs** WP-15, WP-22, WP-30. **Read** Film engine. **Owns** `App/Photo/Develop*`, `App/Photo/Finisher*`.
+
+1. **Save first.** The DNG and its sidecar are on disk before any developing starts.
+2. **Neutral RAW:** `CIRAWFilter(imageURL:)`. Turn off everything that makes it look finished:
+
+   | Property | Value |
+   | --- | --- |
+   | `boostAmount`, `boostShadowAmount` | 0 |
+   | `localToneMapAmount`, `contrastAmount`, `sharpnessAmount`, `detailAmount` | 0, each only if supported |
+   | `isGamutMappingEnabled` | false |
+   | `extendedDynamicRangeAmount` | 0 |
+   | `isHighlightRecoveryEnabled` | true if supported |
+   | `luminanceNoiseReductionAmount` | 0.1 for plain RAW, 0 for ProRAW |
+   | `colorNoiseReductionAmount` | 0.5 for plain RAW, 0 for ProRAW |
+   | `baselineExposure` | leave as it is |
+   | `neutralTemperature`, `neutralTint` | only when the photo was shot with manual white balance |
+
+   `CIContext` with working space `extendedLinearITUR_2020` and working format `RGBAh`. Render straight into an `.rgba16Float`, `.private` texture in `extendedLinearITUR_2020`.
+3. **Level:** ProRAW and plain RAW may land at different brightness. `developOffsetEV` is one constant per photo mode, 0 to begin with. Bench check 13 photographs the same grey card in both modes and prints the difference.
+4. **Film:** `LookRendering.renderStill` in strips of 2,048 rows, with the photo’s stored seed. The strip texture is as wide as the photo and exactly as high as the strip, and the last strip is shorter. After each strip, a compute shader applies the Display P3 curve and writes it into its rows of one 10-bit pixel buffer, `kCVPixelFormatType_ARGB2101010LEPacked`, bound as a `.bgr10a2Unorm` texture. Grain at twice the slider value. With a cube look: linear Rec.2020 to the LUT’s input space, then the same shader as live.
+5. **Memory:** 48 megapixels needs about 390 MB for the input, 132 MB for the strip and 195 MB for the 10-bit picture, together 720 MB plus what the engine uses itself. Develop one photo at a time. Before starting, check `os_proc_available_memory()`. With less than 1.2 GB free, develop at half size and mark it in the sidecar for a full-size pass later. Free the input texture before encoding.
+6. **Finish:** the 10-bit picture, rotated by the DNG’s orientation, written with `CIContext.writeHEIF10Representation` as 10-bit HEIC at quality 0.92, or with `CGImageDestination` as JPEG if tony picks it in settings. Copy date, lens, shutter, ISO, aperture and focal length from the DNG, and put the look’s name in the description. Don’t write a location.
+7. **Queue:** an actor that takes photos in order, survives a restart by looking for photos without a finished file, and waits while a take is recording or the phone is `serious` or hotter.
+8. **Change the look later:** the viewer’s look strip re-renders from the RAW with the same seed, first at screen size, then at full size, and replaces only the finished file.
+9. Aim for under 3 seconds for 48 megapixels. Record the real time in the sidecar.
+10. *Share* offers the finished photo or the RAW. The app never copies anything to the camera roll by itself. A picture gets there only when tony picks Save Image in the share sheet, which needs the add-only permission text in project.yml.
+
+**Done when:** `AppTests` develop a small synthetic DNG or, without one, a linear test texture: the file has the right size, profile, orientation and EXIF, and the same seed gives identical pixels. *Phone:* a 48 MP ProRAW and a 12 MP RAW of one scene match in brightness within 0.3 stops, and developing 10 photos in a row doesn’t kill the app.
+
+# Version 4: film effects on video
+
+## WP-40 Live film look on video
+
+**Goal:** see a film look at full frame rate while the clean Log file records.
+
+**Needs** WP-22, WP-30. **Owns** `App/Render/LiveLook*`, `Shaders/LiveLook*`.
+
+1. `LiveLookPipeline` sits between the preview renderer and `LookRendering`, implements that protocol itself, and is what AppModel hands to setLookRenderers for both kinds. It picks the engine for film looks and `CubeRenderer` for LUTs.
+2. Mist and vignette aren’t in the engine’s live path, so do them here, in linear light, before the film:
+   - **Mist:** half-size copy, three more halvings, a 9-tap blur on each, added back as `mix(image, blur, mist * 0.35)`. The threshold is soft and starts at 1.0 linear, so only highlights glow.
+   - **Vignette:** multiply by `mix(1, cos4(angle), vignette)`, with the angle from the lens’s 35 mm focal length.
+   - With either one on, or for frames that aren’t Log 2, decode the frame ourselves by its `FrameColour` to linear Rec.2020 RGBA16F and use the engine’s RGBA input.
+3. LUT looks get their own light grain and halation, so a user LUT can have both. Grain: a tiled 512 x 512 blue-noise texture, a new offset each frame, strongest in the mid-tones, amplitude 0.02 x slider. Halation: the mist blur in red only, threshold 2.0 linear, strength 0.12 x slider.
+4. **Heat and time:** at `serious`, or when the rolling GPU time passes 14 ms, step down in this order: mist, engine grain and halation, then the baked LUT of the same look. Step back up after 60 calm seconds. Recording always wins over the look.
+5. Photo and RAW preview frames aren’t Apple Log. `prepareLive` gets their `FrameColour`. Decode them with it to linear Rec.2020, matching `FrameColour.linearRec2020`, and use the engine’s RGBA input. For a LUT, encode that to the LUT’s input space. The look never touches the recorded buffer.
+
+**Done when:** `AppTests` compare a grey ramp and one highlight with stored results. *Phone:* 10 minutes of 4K Log 2 with *Day 250* on and no dropped frames in the file.
+
+## WP-41 Finished copies
+
+**Goal:** a graded, film-look file next to every clean take, made on the phone.
+
+**Needs** WP-25, WP-30, WP-40. **Owns** `App/Finish/`.
+
+1. After a take, if *finished copy* is on and a look is active, add a job to `Application Support/queue.json`. A job holds the take ID, the look from the take’s `TakePlan.look` with its settings, the preset and the seed. The library can also add one by hand, with any look.
+2. Read with `AVAssetReader` in `x422` or `x420` 10-bit, unchanged. Render with a second `LiveLookPipeline` in `.finish` quality on `GPU.workQueue`, so it uses the engine’s `work` context and never waits for the preview. Write with `AVAssetWriter`. Audio passes through without re-encoding.
+3. Presets: *Share*, HEVC 10-bit at 60 Mbit/s for 4K, the default. *Master*, ProRes 422 HQ. Same size and frame rate as the take. The framing guide can crop it, off by default.
+4. Color: convert linear P3 to Rec.709 primaries, clip softly, encode with a power of 1/2.2, and tag Rec.709 primaries, transfer and matrix. 2.2 is a compromise between how Windows and the iPhone show Rec.709. Check C compares both screens, and one constant changes it.
+5. ProRes RAW takes can’t be read this way unless iOS decodes them. Try once per iOS build, and otherwise hide the option for RAW takes and say why.
+6. Run only while the app is open, one job at a time, and pause when recording starts, photo developing is waiting, or the phone is `serious` or hotter. iOS stops GPU work in the background, so on leaving the app, cancel the job, delete its partial file and put it back in the queue.
+7. Keep the screen on while a job runs with the app in front. Show progress per job and an estimate from the last job’s speed.
+8. WP-02’s TakeName gives the file name, for example `A003_1530_24mm_LOOK-day250-print83.mov`, and written under a temporary name until it is complete.
+
+**Done when:** `AppTests` finish a 48-frame synthetic clip: same frame count, same duration, right tags, audio untouched, and a cancelled job starts again. *Phone:* a 1-minute take, compared with the preview.
+
+## WP-42 Look library and sliders
+
+**Goal:** all the looks and seven sliders, for photos and video.
+
+**Needs** WP-22, WP-32. **Owns** `App/UI/LookEditor/`, `App/Resources/looks.json`. It takes over `LooksModel.swift` and `App/UI/Looks/` from WP-22.
+
+1. `looks.json` comes from WP-30 and holds the table from **Film engine** with default settings per look. `CamCore` has a test that parses it.
+2. Sliders: exposure -2 to 2 stops, print light -2 to 2, push or pull -2 to 2, grain 0 to 2, halation 0 to 2, mist 0 to 1, vignette 0 to 1. Double-tap a slider to reset it. Changes show in the live picture at once. Push and pull needs a new prepare, so while a finger drags it send a value at most every 250 ms, and the last one when it lifts.
+3. A changed look shows a dot and offers *Save as new*. Saved looks go to `Application Support/Looks/<id>.json`, with a name tony types. Built-in looks can’t be changed or deleted.
+4. User LUTs work on photos as well as video, with grain and halation sliders of their own.
+5. *Compare*: press and hold on the picture shows the normal view.
+
+**Done when:** screenshots show the strip and the editor. `AppTests` cover saving, resetting and reloading.
+
+## WP-43 Scopes and grid
+
+**Goal:** exposure tools a colorist would trust.
+
+**Needs** WP-12, WP-21. **Read** Colour and clipping. **Owns** `App/Render/Scopes*`, `Shaders/Scopes*`, `App/UI/Scopes/`, `ScopesModel.swift`.
+
+1. **Histogram:** a compute shader counts 256 bins of R’, G’ and B’ from the Log codes on every fourth pixel, at 12 updates a second. The horizontal axis is stops, from -8 to +7 around middle grey, with a mark at 0 and one at the clip point from the calibration.
+2. **False color:** is already drawn by WP-12, with the bands that **Colour and clipping** defines. Add the switch and a legend at the edge of the picture.
+3. **Grid:** thirds, plus a level line from Core Motion that turns green within 0.5 degrees. Core Motion’s device motion needs no permission text.
+4. In photo mode the histogram uses the preview stream and says *preview*.
+5. All three are hidden until switched on in the drawer, and stay as they were at the next launch.
+6. Total GPU time under 1.5 ms.
+
+**Done when:** `AppTests` feed a ramp with known values: every patch gets the right false color, and the histogram peaks land in the right bins.
+
+# Version 5: maybe
+
+## WP-50 Our own open gate Log
+
+**Goal:** 4224 x 3024 Log 2 without Apple’s processing, in a file a quarter the size of RAW.
+
+**Needs** WP-13, WP-14, WP-25. **Owns** `App/Record/OwnLog*`.
+
+1. Hide the mode unless bench check 12 passed on this phone and bench check 9 found the RAW frame’s color matrix and levels.
+2. `OwnLogRecorder: TakeRecording`, which `RecorderFactory` returns for the mode `ownLogOpenGate`, needs the `rawDual` layout because no other one delivers Bayer frames. It develops each frame with `BayerDeveloper` into a 10-bit 4:2:0 buffer from the writer’s pool, and appends it. Never more than 3 frames in flight. A late frame is dropped and counted.
+3. HEVC Main 10 at 250 Mbit/s, about 1.9 GB a minute, tagged as Apple Log 2 the way **iOS camera rules** describes. Write to the app folder. If check 6 shows that Pro Video Storage takes ProRes written by `AVAssetWriter`, offer ProRes 422 HQ there too.
+4. No stabilization, no lens correction, no noise reduction. Say that in the mode’s description, and call it *experimental*.
+5. Stop cleanly at `serious` heat or at 1% dropped frames, keeping the file.
+
+**Done when:** `AppTests` push 48 synthetic Bayer frames through to a playable file. *Phone:* a 60-second take with under 0.5% dropped frames, and colors close to Log 2 from the same lens.
+
+## WP-51 Baked-in look
+
+**Goal:** skip the finishing step when tony knows they want the look.
+
+**Needs** WP-40, WP-50. **Owns** `App/Record/BakedLook*`.
+
+1. A switch per mode, off at every launch: *Record the look into the file*. The red record button gets a film-strip ring while it is on, and the kind in the file name is `BAKED`.
+2. The switch sets `TakePlan.bakesLook`, and `RecorderFactory` then returns `BakedLookRecorder`. It reuses WP-50’s writing code with a `.live` quality pipeline in front of the encoder, takes the look from `TakePlan.look`, and works only on the Log 2 stream in the `singleStream` layout. Hide the switch in RAW modes. Rec.709 tags, as in WP-41.
+3. If the pipeline would have to step down, stop the take and say so. A take never changes look halfway.
+4. There is no clean copy, and the first use says that in one sentence with *OK*.
+
+**Done when:** *Phone:* 2 minutes at 24 fps without dropped frames.
+
+## WP-52 External SSD and high frame rates
+
+**Goal:** record to a USB-C drive, and at up to 120 fps when one is connected.
+
+**Needs** WP-25. **Owns** `App/Store/External*`.
+
+1. If `AVExternalStorageDeviceDiscoverySession.isSupported`, watch `externalStorageDevices`. Ask once with `requestAccess`. Show the drive’s name and space, and show any `reasonsNotRecommendedForCaptureUse` as a warning.
+2. The place to record is a choice: *Phone, fast space*, *Phone*, *SSD*. Remember it and fall back to the phone, with a banner, when the drive is gone.
+3. Get the file location from `nextAvailableURLs(withPathExtensions: ["mov"])`, and bracket every access with `startAccessingSecurityScopedResource`. iOS names these files itself, so put our name in the sidecar.
+4. Ask for writer settings with the version that takes an `outputFileURL`, because iOS allows more on a drive.
+5. Offer 60, 100 and 120 fps ProRes only while a drive is connected and only if the format list has them. The shutter angle follows the frame rate.
+6. **Unplugged during a take:** stop, keep what was written, tell tony, and try to recover the file when the drive returns. On a drive, write 10-second fragments: Apple recommends at least that for external storage. At most the last 10 seconds are lost.
+
+**Done when:** `AppTests` cover choosing, losing and regaining a fake drive. *Phone:* only if tony owns a USB-C SSD.
+
+## WP-53 Gate weave and anamorphic
+
+**Goal:** two finishing touches.
+
+**Needs** WP-41. **Owns** `App/Render/Weave*`.
+
+1. **Weave:** the finished copy moves by smooth noise, up to 0.12% of the width sideways and 0.08% up and down, slower than 2 Hz, with a 0.3% zoom so no edge shows. Off by default. It uses `FilmSettings.gateWeave` and the job’s seed.
+2. **Anamorphic:** 1.33x and 1.55x squeeze. The preview and the guides stretch the picture through `PreviewSettings.desqueeze`. The clean file stays as shot, with the factor in the sidecar. The finished copy is written stretched, at even sizes.
+
+**Done when:** `AppTests` check that weave stays inside its limits and that a circle filmed through a 1.33x squeeze is round in the finished copy.

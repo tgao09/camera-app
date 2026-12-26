@@ -1,0 +1,89 @@
+name: ProCam
+include:
+  - path: Vendor/FilmEngine/project.include.yml
+    relativePaths: false
+    enable: ${FILM_ENGINE_ENABLED}
+options:
+  minimumXcodeGenVersion: 2.49.1
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GIT_COMMIT: local
+    TARGETED_DEVICE_FAMILY: "1"
+    DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+packages:
+  CamCore:
+    path: Packages/CamCore
+targets:
+  ProCam:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: CamCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.procam.camera
+        SWIFT_OBJC_BRIDGING_HEADER: App/Support/ProCam-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: App/Support/Info.plist
+      properties:
+        CFBundleDisplayName: ProCam
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ProCamCommit: $(GIT_COMMIT)
+        NSCameraUsageDescription: ProCam records video and takes photos with the camera.
+        NSMicrophoneUsageDescription: ProCam records sound with your video.
+        NSPhotoLibraryAddUsageDescription: ProCam can add finished photos and videos to your library.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: LUT
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [app.procam.cube]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: app.procam.cube
+            UTTypeDescription: LUT
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [cube]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIUserInterfaceStyle: Dark
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: ProCam
+      - package: CamCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ProCam:
+    build:
+      targets:
+        ProCam: all
+        AppTests: [test]
+    test:
+      targets: [AppTests]

@@ -1,0 +1,78 @@
+# Tests and report file
+
+Four layers of testing, cheapest first. Only the last one needs tony.
+
+| Layer | Where | Covers |
+| --- | --- | --- |
+| `CamCore` tests | Linux, seconds, free in Claude’s container | All maths and logic |
+| Syntax and rules check | Linux | Every Swift file parses, no banned calls |
+| `AppTests` | iPhone Simulator on a cloud Mac | Shaders on synthetic frames, writers, state, the bench on fakes, screenshots |
+| Phone bench | tony’s iPhone | Everything about the real camera |
+
+## AppTests
+
+- Test shaders by rendering offscreen and reading pixels back. Compare with the `CamCore` function that defines the result, never with a saved picture.
+- Give every asynchronous test a 10-second limit.
+- **Screenshots:** one test launches each main screen in landscape with the fake camera and adds a PNG of each to the test result as an attachment. `scripts/publish-screenshots.sh` puts them on the `ci/screenshots` branch, where agents can fetch them. A window snapshot leaves out Metal layers, so in tests `CameraView` draws the last frame offscreen and shows it as an image. An agent looks at them before calling a screen done. Compare them with the plan’s sketch of the screen, described in WP-21.
+- The Simulator has no camera, no Pro Video Storage and no ProRes encoder. Tests that need those are skipped with a reason, not faked.
+
+## The phone bench
+
+IDs are fixed, because packages refer to them.
+
+| ID | Check | What it records | Settles |
+| --- | --- | --- | --- |
+| 1 | Formats | From `diagnostics()`: every format of every rear camera with all its properties, codec and pixel format lists per layout | Which modes exist |
+| 2 | Controls | Sets three values each for iris, shutter, ISO, focus and white balance, reads them back, times the change. For the format of every mode, asks `supportsExposureModeCustom` about every auto and manual mix, all three by hand included, once with plain numbers and once with the `.current…` constants | Which mixes work, how fast |
+| 3 | Layouts | Runs each layout for 5 seconds: `hardwareCost` from `diagnostics()`, size of the first frame, frames, drops, whether frames carry Exif | Default layout |
+| 4 | Lenses | Switches 13, 24, 100, 48, 200 and times each. Reads `lensAperture` | Lens rail |
+| 5 | Pro Video Storage | Supported, size, left, busy reasons, one refill with its time | Works with this signing |
+| 6 | ProRes Log 2 | 20 seconds, 3840 x 2160 at 24, `singleStream`, live preview on | Main path |
+| 7 | ProRes, fallback | The same with `movieFile` | Fallback path |
+| 8 | HEVC Log 2 | 20 seconds into the app’s folder, without Pro Video Storage | Recording without reserved space |
+| 9 | Open gate | 10 seconds small Log, 10 seconds ProRes RAW in both layouts, iris moved from f/2.8 to f/4 halfway. Decodes one RAW frame and lists its attachments | RAW path, own-Log inputs, iris during a take |
+| 10 | Preview | GPU time and skipped frames over 20 seconds. tony answers: does the color look right, are the stripes on the lamp? | Preview |
+| 11 | Clip point | The calibration from WP-23 on the 24 mm lens. Offers the other two | Zebras |
+| 12 | Own Log speed | 3 minutes at 24 fps, full size, first to nowhere, then 30 seconds each to HEVC and ProRes | Whether WP-50 is worth showing |
+| 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared | Photo sizes, exposure promise |
+| 14 | Film engine | 10 seconds live for 3 looks, one 12MP still, GPU times, a color-bar frame through 4:2:2 chroma | Engine or fallback |
+| 15 | Interruption | tony locks the phone during a take, unlocks it, and the app checks the file | No lost takes |
+
+A check for a part that isn’t built yet reports `skipped` with the package ID.
+
+### What counts as a pass
+
+- **Takes (6 to 9):** 0 failed appends, no more than 1 dropped frame in 20 seconds, frame gaps within 1 ms of 1/24 s, color tags right, file closed within 10 seconds of stop.
+- **Preview (10):** at least 23 of 24 frames drawn each second, GPU under 12 ms.
+- **Own Log (12):** 95th percentile GPU time under 30 ms, no missed frames after 3 minutes, thermal level below serious.
+- **Photos (13):** size as asked, and for 12MP Bayer both shutter and ISO within 5%.
+
+## The report file
+
+`Documents/Reports/report-<yyyy-MM-dd-HHmm>.json`. Pretty-printed, sorted keys, dates in ISO 8601, no location, no names, no Apple ID.
+
+```json
+{
+  "schema": 1,
+  "app": { "version": "0.1.0", "build": "12", "commit": "abc1234", "filmEngine": "04abfa62", "fakeParts": [] },
+  "device": { "model": "iPhone19,2", "ios": "27.3", "iosBuild": "24D45", "freeBytes": 151000000000,
+              "battery": 0.82, "lowPower": false, "thermal": "nominal" },
+  "proStorage": { "status": "ready", "initialBytes": 40000000000, "remainingBytes": 37000000000 },
+  "formats": [ { "lens": "wide24", "width": 3840, "height": 2160, "pixelFormat": "x422", "minFPS": 1, "maxFPS": 120,
+                 "colorSpaces": ["appleLog2"], "isoMin": 55, "isoMax": 5280, "apertureMin": 1.48, "apertureMax": 4,
+                 "apertureStops": [1.48, 1.8, 2.8, 4], "shutterMin": 0.00002, "shutterMax": 0.04, "binned": false,
+                 "photoSizes": ["4032x3024"], "zoomBeforeUpscale": 2, "stabilization": ["off"] } ],
+  "checks": [ { "id": 6, "name": "ProRes Log 2", "status": "passed", "seconds": 31.2,
+                "values": { "hardwareCost": 0.61, "gpuMedianMs": 6.1, "stopToClosedSeconds": 1.4 },
+                "errors": [], "answer": null } ],
+  "takes": [ { "result": { "...": "a TakeResult" }, "readBack": { "codec": "apch", "width": 3840, "height": 2160,
+               "frames": 480, "gapMinMs": 41.6, "gapMaxMs": 41.7, "logTransfer": "AppleLog2", "matrix": "ITU_R_2020",
+               "primaries": null, "audio": "lpcm 48000 24", "bytesPerSecond": 88300000 } } ],
+  "calibration": [ { "...": "a LensCalibration, plus every measured point" } ],
+  "log": [ "the last 300 warnings and errors, one JSON line each" ]
+}
+```
+
+The numbers above are made up to show the shape. `status` is `passed`, `failed`, `skipped` or `unsure`. `values` is a flat object of numbers and strings, so a new measurement never breaks the reader.
+
+`scripts/read_report.py` (written by WP-13) runs on Linux, prints the verdict for every check against the pass rules above, and lists what each failure changes: which layout becomes the default, and which package has to act.

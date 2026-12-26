@@ -1,0 +1,24 @@
+name: Film engine
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac/film-engine*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/build-film-engine.sh
+      - run: |
+          if gh release view film-engine-04abfa62 >/dev/null 2>&1; then
+            gh release upload film-engine-04abfa62 build/film-engine/film-engine.zip --clobber
+            exit 0
+          fi
+          gh release create film-engine-04abfa62 build/film-engine/film-engine.zip \
+            --title "Film engine 04abfa62" --notes "Vogel from DhaliwalX/fotufilm-engine, Apache-2.0"

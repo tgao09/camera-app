@@ -1,0 +1,10 @@
+# Mac minutes
+
+About 190 minutes a month are free for the whole project. **Stop at 170 and tell the coordinator.**
+GitHub bills each job's time rounded up to whole minutes. Film engine runs go in this table too.
+
+## December 2026
+
+| Date (UTC) | Run | Job | Minutes | Total | Result |
+| --- | --- | --- | --- | --- | --- |
+| 26 Dec | Cloud build test, 2 runs | ipa | 2 | 2 | Green, before this repository's own build |

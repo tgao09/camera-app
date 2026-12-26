@@ -1,0 +1,496 @@
+# Shared contracts
+
+Every package codes against these types, so packages can be built in parallel. The `CamCore` types were compiled and tested with Swift 6.4.4, and the app-layer protocols type-check against stand-ins for Apple’s frameworks. The complete files, with the public initialisers left out below, are in the project’s Library under `spec/reference/`. WP-01 copies them in unchanged.
+
+A later package that must change a shared type edits this tab’s copy in `docs/spec/` in the same commit, and says so in its summary.
+
+## Rules for all shared types
+
+- `CamCore` is a pure Swift package. It imports Foundation only, builds on Linux, and holds no Apple camera types.
+- Everything crossing a queue is `Sendable`. Types that wrap Apple buffers are `@unchecked Sendable` and immutable after creation.
+- Units are in the name or fixed here: seconds, stops (EV), Kelvin, bytes, pixels. Log code values are 0 to 1, where 0 is 10-bit code 64 and 1 is code 940.
+- Linear light uses 1.0 = 100% reflectance, so 18% grey is 0.18 and Apple Log tops out at 12.0.
+
+## CamCore: lenses and modes
+
+File: `Packages/CamCore/Sources/CamCore/Contracts/Modes.swift`
+
+```swift
+import Foundation
+
+public enum Lens: String, Codable, CaseIterable, Sendable {
+    case ultraWide13, wide24, tele100
+}
+
+/// The five buttons on the lens rail. 48 and 200 are 2x crops of 24 and 100.
+public enum FocalStop: Int, Codable, CaseIterable, Sendable {
+    case mm13 = 13, mm24 = 24, mm48 = 48, mm100 = 100, mm200 = 200
+    public var lens: Lens {
+        switch self {
+        case .mm13: .ultraWide13
+        case .mm24, .mm48: .wide24
+        case .mm100, .mm200: .tele100
+        }
+    }
+    public var zoomFactor: Double { self == .mm48 || self == .mm200 ? 2 : 1 }
+}
+
+/// frames per `seconds`: 24/1, 24000/1001, 25/1, 30000/1001 ...
+public struct FrameRate: Codable, Hashable, Sendable {
+    public var frames: Int32
+    public var seconds: Int32
+    public var value: Double { Double(frames) / Double(seconds) }
+    /// Whole frames per timecode second: 24 for both 24 and 23.976.
+    public var timecodeBase: Int { Int(value.rounded()) }
+    public static let fps24 = FrameRate(frames: 24)
+}
+
+public enum VideoCodec: String, Codable, Sendable {
+    case proRes422HQ, proRes422, proResRAW, hevc10
+}
+
+public struct VideoMode: Codable, Hashable, Sendable {
+    public enum Source: String, Codable, Sendable {
+        case log2            // Apple's processed picture, Apple Log 2, 16:9
+        case log2OpenGate    // same, 4:3, 1920x1440
+        case rawOpenGate     // ProRes RAW, 4224x3024
+        case ownLogOpenGate  // our own develop of the Bayer frame, 4224x3024 (v5)
+    }
+    public var source: Source
+    public var width: Int
+    public var height: Int
+    public var rate: FrameRate
+    public var codec: VideoCodec
+    public var isRAW: Bool { source == .rawOpenGate }
+    public var isOpenGate: Bool { source != .log2 }
+    /// Open gate frames stay at zoom 1.0, so 48 and 200 mm are disabled.
+    public var allowsCropStops: Bool { source == .log2 }
+}
+
+public enum PhotoMode: String, Codable, CaseIterable, Sendable {
+    case proRAW48   // 8064x6048 Apple ProRAW DNG
+    case heif48     // 8064x6048 processed HEIF
+    case bayer12    // 4032x3024 plain Bayer RAW DNG
+}
+
+public enum CaptureMode: Codable, Hashable, Sendable {
+    case video(VideoMode)
+    case photo(PhotoMode)
+}
+```
+
+## CamCore: controls and readouts
+
+File: `Contracts/Controls.swift`
+
+```swift
+public enum Setting<Value: Codable & Hashable & Sendable>: Codable, Hashable, Sendable {
+    case auto
+    case manual(Value)
+    public var manualValue: Value? { if case .manual(let v) = self { v } else { nil } }
+}
+
+public struct ExposureRequest: Codable, Hashable, Sendable {
+    public var aperture: Setting<Double> = .auto        // f-number
+    public var shutterSeconds: Setting<Double> = .auto
+    public var iso: Setting<Double> = .auto
+    public var biasEV: Double = 0                       // ignored when nothing is auto
+    public var isFullyManual: Bool {
+        aperture.manualValue != nil && shutterSeconds.manualValue != nil && iso.manualValue != nil
+    }
+}
+
+public struct UnitPoint2: Codable, Hashable, Sendable { public var x: Double; public var y: Double }
+
+public enum FocusRequest: Codable, Hashable, Sendable {
+    case continuous
+    case point(UnitPoint2)      // 0...1 in sensor space, (0,0) top left in landscape right
+    case manual(Double)         // lens position, 0 near ... 1 far
+}
+
+public enum WhiteBalanceRequest: Codable, Hashable, Sendable {
+    case auto
+    case lockCurrent
+    case manual(kelvin: Double, tint: Double)
+}
+
+public struct CameraReadout: Codable, Hashable, Sendable {
+    public var aperture: Double
+    public var shutterSeconds: Double
+    public var iso: Double
+    public var lensPosition: Double
+    public var kelvin: Double
+    public var tint: Double
+    public var meterOffsetEV: Double
+    public var isFocusing: Bool
+}
+
+public struct LensCapabilities: Codable, Hashable, Sendable {
+    public var lens: Lens
+    public var apertureStops: [Double]           // one item = fixed iris
+    public var apertureRange: ClosedRange<Double>
+    public var isoRange: ClosedRange<Double>
+    public var shutterRange: ClosedRange<Double> // seconds
+    public var maxZoomBeforeUpscale: Double
+    public var supportsManualFocus: Bool
+    public var videoModes: [VideoMode]
+    public var photoModes: [PhotoMode]
+}
+
+public enum ThermalLevel: String, Codable, Sendable { case nominal, fair, serious, critical, shutdown }
+```
+
+File: `Controls/ExposureResolution.swift`, finished and tested. It decides what to do when the camera refuses a mix of auto and manual.
+
+```swift
+public enum ExposureControl: String, Codable, CaseIterable, Sendable { case iris, shutter, iso }
+
+public struct ExposureResolution: Codable, Hashable, Sendable {
+    public var request: ExposureRequest
+    public var madeManual: [ExposureControl]
+    public var madeAuto: [ExposureControl]
+    public var wasRefused: Bool        // nothing was accepted, `request` is the last one that worked
+}
+
+/// Tries the wanted mix, then makes ISO, shutter and iris manual one after the other at their current values,
+/// and as the last step gives the iris back to the camera. Asks `supports` at most 5 times.
+public func resolveExposure(_ wanted: ExposureRequest, readout: CameraReadout, lastAccepted: ExposureRequest,
+                            supports: (ExposureRequest) -> Bool) -> ExposureResolution
+```
+
+## CamCore: frames, takes, storage, looks
+
+File: `Contracts/Takes.swift`
+
+```swift
+public struct FrameInfo: Codable, Hashable, Sendable {
+    public var ptsSeconds: Double
+    public var lens: Lens
+    public var iso: Double
+    public var shutterSeconds: Double
+    public var aperture: Double
+    public var infoIsFromFrame: Bool   // false = copied from the device, may lag a frame or two
+}
+
+public struct ProStorageState: Codable, Hashable, Sendable {
+    public enum Status: String, Codable, Sendable { case unsupported, notConfigured, error, busy, ready }
+    public var status: Status
+    public var initialBytes: Int64
+    public var remainingBytes: Int64
+}
+
+public enum FramingGuide: String, Codable, CaseIterable, Sendable {
+    case none, r16x9, r9x16, r239, r4x5, r1x1
+}
+
+public struct TakePlan: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var mode: VideoMode
+    public var stop: FocalStop
+    public var fileName: String        // "A003_1530_24mm_LOG2.mov"
+    public var usesProStorage: Bool
+    public var recordsAudio: Bool
+    public var look: Look?             // shown in the preview, and kept so a finished copy can repeat it
+    public var bakesLook: Bool         // v5: the look goes into the file and there is no clean take
+    public var framing: FramingGuide
+}
+
+public struct TakeResult: Codable, Hashable, Sendable {
+    public var plan: TakePlan
+    public var startedAt: Date
+    public var durationSeconds: Double
+    public var videoFrames: Int
+    public var droppedFrames: Int
+    public var failedAppends: Int
+    public var bytes: Int64
+    public var firstFrame: FrameInfo?
+    public var endReason: String       // "user", "storageLow", "thermal", "interrupted", "error: ..."
+}
+
+public enum CubeInput: String, Codable, Sendable { case appleLog2, appleLog, rec709 }
+
+public struct FilmSettings: Codable, Hashable, Sendable {
+    public var stockID: String
+    public var printID: String?        // nil = slide film viewed directly
+    public var exposureEV: Double = 0
+    public var printEV: Double = 0
+    public var pushPullStops: Double = 0
+    public var grain: Double = 1       // 0...2
+    public var halation: Double = 1    // 0...2
+    public var mist: Double = 0        // 0...1
+    public var vignette: Double = 0    // 0...1
+    public var gateWeave: Double = 0   // 0...1, v5
+    public var gateWidthMM: Double = 24.9
+}
+
+public struct Look: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: Codable, Hashable, Sendable {
+        case film(FilmSettings)
+        /// `file` is relative to Application Support/LUTs. "bundle:day250.cube" is one that ships with the app.
+        case cube(file: String, input: CubeInput)
+    }
+    public var id: String              // "film.day250.print83", "cube.<first 12 of sha256>"
+    public var name: String            // what the button shows
+    public var kind: Kind
+    public var strength: Double        // 0...1, cube looks only
+}
+```
+
+File: `Contracts/FrameColour.swift`, with the tested decode in `Colour/FrameDecode.swift`. Log frames use `.appleLog2`. Photo and RAW preview frames say here how to read them.
+
+```swift
+public struct FrameColour: Codable, Hashable, Sendable {
+    public enum Transfer: String, Codable, Sendable { case appleLog, rec709, sRGB, hlg }
+    public enum Primaries: String, Codable, Sendable { case appleWideGamut, rec2020, displayP3, rec709 }
+    public enum Matrix: String, Codable, Sendable { case bt2020, bt709, bt601 }
+    public var transfer: Transfer
+    public var primaries: Primaries
+    public var matrix: Matrix
+    public var isFullRange: Bool
+    public var bitDepth: Int            // 8 or 10
+    public static let appleLog2: FrameColour
+    public static let untagged: FrameColour   // sRGB curve, P3, BT.601, 8-bit full range
+    /// The reference for every shader that reads camera frames.
+    public func linearRec2020(y: Double, cb: Double, cr: Double) -> (Double, Double, Double)
+}
+```
+
+File: `Contracts/Diagnostics.swift`. `CameraDiagnostics` holds the layout, `hardwareCost`, codec and pixel format lists, dropped frames, whether frames carry Exif, and one `FormatRecord` per camera format, with the fields of `formats` in the report file.
+
+## CamCore: clip calibration
+
+File: `Colour/Calibration.swift`. `ClipCurve`, `ClipModel` and `ZebraThresholds` are described in **Colour and clipping**.
+
+```swift
+/// The measured clip point of one lens, saved in calibration.json.
+public struct LensCalibration: Codable, Hashable, Sendable {
+    public var lens: Lens
+    public var red: ClipCurve
+    public var green: ClipCurve
+    public var blue: ClipCurve
+    public var kelvin: Double          // white balance during the measurement
+    public var measuredAt: Date?       // nil = the built-in default, not a measurement
+    public var notes: [String]
+    public static func builtIn(_ lens: Lens) -> LensCalibration
+    public func thresholds(iso: Double) -> (red: ZebraThresholds, green: ZebraThresholds, blue: ZebraThresholds)
+}
+```
+
+## App layer: protocols between modules
+
+File: `App/Support/Protocols.swift`. These may import Apple frameworks.
+
+```swift
+import AVFoundation
+import CamCore
+import CoreVideo
+import Foundation
+import Metal
+
+enum FrameKind: Sendable { case log2YCbCr, bayer12, rawPreviewYCbCr, photoPreview }
+
+struct CameraFrame: @unchecked Sendable {
+    let sampleBuffer: CMSampleBuffer
+    let pixelBuffer: CVPixelBuffer
+    let kind: FrameKind
+    let colour: FrameColour          // from the frame's own tags
+    let info: FrameInfo
+}
+
+/// Which outputs the session carries. See the Architecture section of the spec.
+enum CaptureLayout: String, Codable, CaseIterable, Sendable { case singleStream, rawDual, movieFile, photo }
+
+/// Called on the media queue. Return within 2 ms; hand slow work to your own queue.
+protocol FrameConsumer: AnyObject, Sendable {
+    func consume(_ frame: CameraFrame)
+}
+
+struct CameraSnapshot: Sendable, Equatable {
+    enum Phase: Sendable, Equatable {
+        case idle, needsPermission, starting, running, interrupted(String), failed(String)
+    }
+    var phase: Phase = .idle
+    var mode: CaptureMode?
+    var layout: CaptureLayout?            // movieFile: no frames arrive, the screen shows the preview layer
+    var stop: FocalStop = .mm24
+    var capabilities: LensCapabilities?
+    var exposure = ExposureRequest()      // what the camera accepted
+    var exposureChange: ExposureResolution? // set when the last request had to be changed or was refused
+    var focus: FocusRequest = .continuous
+    var whiteBalance: WhiteBalanceRequest = .auto
+    var readout: CameraReadout?
+    var thermal: ThermalLevel = .nominal
+}
+
+/// Connects a preview layer to the session without handing the session out. Only the movieFile layout needs it.
+protocol CameraPreviewSource: Sendable {
+    @MainActor func attach(to layer: AVCaptureVideoPreviewLayer)
+    @MainActor func detach(from layer: AVCaptureVideoPreviewLayer)
+}
+
+protocol CameraControlling: Actor {
+    nonisolated var previewSource: any CameraPreviewSource { get }
+    /// The latest snapshot at once, then every change. Buffering policy: newest 1.
+    func snapshots() -> AsyncStream<CameraSnapshot>
+    func start() async
+    func stop() async
+    /// `layout` nil = the best layout known to work on this phone.
+    func apply(_ mode: CaptureMode, layout: CaptureLayout?) async throws
+    func select(_ stop: FocalStop) async throws
+    func set(exposure: ExposureRequest)
+    func set(focus: FocusRequest)
+    func set(whiteBalance: WhiteBalanceRequest)
+    func setConsumers(_ consumers: [any FrameConsumer])
+    /// `url` is the final place of the file. WP-25 picks it, or iOS does on an external drive (WP-52).
+    func startRecording(_ plan: TakePlan, to url: URL) async throws
+    func stopRecording(reason: String) async throws -> TakeResult
+    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto
+    /// For the test bench and the report.
+    func diagnostics() async -> CameraDiagnostics
+}
+
+struct CapturedPhoto: Sendable {
+    let fileData: Data           // DNG or HEIF exactly as the system wrote it
+    let mode: PhotoMode
+    let info: FrameInfo
+    let requested: ExposureRequest
+    let wasExposureChanged: Bool // the system used other values than requested
+}
+
+enum RecorderStatus: Sendable, Equatable {
+    case idle, arming, recording(seconds: Double, dropped: Int), finishing, failed(String)
+}
+
+/// Values only the camera actor can read, collected right before a take starts.
+struct RecorderSetup: @unchecked Sendable {
+    var videoSettings: [String: Any]
+    var metadata: [AVMetadataItem]            // required for ProRes RAW
+    var timeScale: CMTimeScale
+    var rotationDegrees: Double               // written as the track transform, pixels never rotate
+    var movieOutput: AVCaptureMovieFileOutput? // movieFile layout only
+}
+
+/// Implemented by SampleRecorder (AVAssetWriter) and MovieFileRecorder (AVCaptureMovieFileOutput),
+/// later by OwnLogRecorder and BakedLookRecorder. RecorderFactory picks one for each take.
+/// The camera actor calls it, because the outputs belong to the session.
+protocol TakeRecording: FrameConsumer {
+    func statuses() -> AsyncStream<RecorderStatus>
+    /// Called on the media queue, like `consume`.
+    func consumeAudio(_ sampleBuffer: CMSampleBuffer)
+    func start(_ plan: TakePlan, to url: URL, setup: RecorderSetup) async throws
+    func stop(reason: String) async throws -> TakeResult
+}
+
+/// The camera actor calls this once per take.
+typealias RecorderFactory = @Sendable (TakePlan, CaptureLayout) throws -> any TakeRecording
+
+protocol ProStorageProviding: AnyObject, Sendable {
+    var state: ProStorageState { get }
+    func states() -> AsyncStream<ProStorageState>
+    func replenish() async
+    @MainActor func openSettings()
+}
+
+/// Everything the preview needs to draw. AppModel builds it, PreviewRenderer applies it to the next frame.
+struct PreviewSettings: Sendable, Equatable {
+    var look: Look?                       // nil = normal view
+    var calibration: LensCalibration?     // nil hides the zebras
+    var showsZebras = true
+    var showsFalseColour = false
+    var desqueeze: Double = 1             // anamorphic, 1 = off
+}
+
+struct PreviewStats: Sendable, Equatable {
+    var drawn = 0
+    var skipped = 0
+    var gpuMilliseconds: Double = 0       // rolling average of 60 frames
+}
+
+protocol PreviewRendering: FrameConsumer {
+    func update(_ settings: PreviewSettings)
+    func stats() -> PreviewStats
+    /// Used from the next frame on. nil = the normal view for looks of that kind.
+    func setLookRenderers(cube: (any LookRendering)?, film: (any LookRendering)?)
+}
+
+/// One device for the whole app, and two queues so that finishing never waits in the preview's line.
+enum GPU {
+    static let device = MTLCreateSystemDefaultDevice()!     // every supported iPhone and the Simulator have one
+    static let previewQueue = device.makeCommandQueue()!
+    static let workQueue = device.makeCommandQueue()!       // finished copies, photos, benchmarks
+}
+
+struct LookBusy: Error {}
+
+/// Implemented by CubeRenderer (v2) and FilmEngineRenderer (v3).
+protocol LookRendering: AnyObject, Sendable {
+    /// Call it again when the size, the look or the frames' color tags change. May take a while: never on the main thread.
+    func prepareLive(width: Int, height: Int, look: Look, colour: FrameColour) throws
+    /// Encodes one frame into `commandBuffer`. `output` is .rgba16Float, linear Display P3.
+    /// Throws `LookBusy` while a prepare is running, and the caller then keeps the last picture.
+    func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
+                    output: any MTLTexture, frameIndex: Int) throws
+    /// Renders the rows `rows` of the whole photo `input` (.rgba16Float, linear Rec.2020). `output` is .rgba16Float,
+    /// linear Display P3, as wide as the photo and exactly `rows.count` high. Returns when the GPU is done.
+    func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws
+}
+```
+
+## App state
+
+`AppModel` is the only object SwiftUI views read. It is `@MainActor @Observable final class`, owns the camera, recorder, storage and stores as protocol types, and copies their streams into plain properties. Views never touch AVFoundation. `AppModel.init(environment:)` takes a struct of protocol values, so tests and the Simulator pass fakes.
+
+To keep packages apart, `AppModel` holds one small `@MainActor @Observable` model per feature. WP-01 creates each one as an empty class in its owner’s folder, and the owner fills it.
+
+| Property | Class and file | Filled by | Holds |
+| --- | --- | --- | --- |
+| `camera` | `Capture/CameraModel.swift` | WP-10 | The latest `CameraSnapshot`, and one method per control request |
+| `dial` | `UI/Dial/DialModel.swift` | WP-20 | Which value has the dial, and its position |
+| `takes` | `Store/TakesModel.swift` | WP-25 | Record state, seconds left, the take list |
+| `looks` | `Store/LooksModel.swift` | WP-22, then WP-42 | All looks, the active one for video and for photo |
+| `calibration` | `Diagnostics/CalibrationModel.swift` | WP-23 | One `LensCalibration` per lens, progress of a run |
+| `photo` | `Photo/PhotoModel.swift` | WP-31 | Photo mode, pending develops, last picture |
+| `scopes` | `Render/ScopesModel.swift` | WP-43 | Histogram bins, which overlays are on |
+| `finish` | `Finish/FinishModel.swift` | WP-41 | The queue of finished copies and its progress |
+| `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
+
+`AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
+
+### Where parts are connected
+
+WP-01 writes both files. Who changes which line is in the *Plugging in* table of the Overview.
+
+```swift
+// App/AppEnvironment.swift
+struct AppEnvironment: Sendable {
+    var camera: any CameraControlling
+    var recorderFactory: RecorderFactory
+    var proStorage: any ProStorageProviding
+    var preview: any PreviewRendering
+    var cubeLooks: (any LookRendering)?   // nil until WP-22
+    var filmLooks: (any LookRendering)?   // nil until WP-30
+    var fakeParts: [String]               // names of parts that are still fake, empty in the finished app
+    @MainActor static func live() -> AppEnvironment
+    /// Fakes the camera, the recorder and Pro Video Storage. Everything else is the real part here too, once it exists.
+    @MainActor static func fake() -> AppEnvironment
+}
+
+// App/UI/Main/MainSlots.swift: every place on the main screen that another package fills.
+@MainActor enum MainSlots {
+    @ViewBuilder static func picture(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func dial(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func looksButton(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func lookEditor(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
+    @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func drawerRows(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
+}
+```
+
+## Fakes
+
+WP-01 also writes `FakeCamera`, `FakeRecorder` and `FakeProStorage` in `App/Support/Fakes/`. The launch argument `--fake-camera` selects them, and the Simulator always does because it has no camera. FakePreview only counts frames and is gone once WP-12 is merged. `FakeCamera` publishes 24 frames a second of a synthetic Apple Log 2 frame in `x420`: a ramp from code 0 to 1, a red patch above the clip level, a patch a sixth of a stop under clip, and a frame counter drawn as 24 black or white squares.

@@ -1,0 +1,159 @@
+# iOS camera rules
+
+These rules come from the iOS 27.3 headers and from bugs other camera apps already hit. The names were checked against the headers. The Swift snippets in this tab have not been compiled, because that needs a Mac.
+
+## Configure the session
+
+All of this runs inside the `CaptureEngine` actor. The actor’s executor is a `DispatchSerialQueue`, exposed as `nonisolated var unownedExecutor`, so session callbacks can be delivered on the same queue.
+
+1. Permission first: `AVCaptureDevice.requestAccess(for: .video)`, then `.audio`. The app still works without the microphone and records silent takes.
+2. Set `session.automaticallyConfiguresCaptureDeviceForWideColor = false` once, or the session overrides the color space.
+3. Find physical cameras only: `AVCaptureDevice.default(.builtInUltraWideCamera / .builtInWideAngleCamera / .builtInTelephotoCamera, for: .video, position: .back)`.
+4. If exposure is custom, go back to `.continuousAutoExposure` before touching the format. Changing `activeFormat`, `activeColorSpace` or frame durations under a custom exposure has crashed other apps.
+5. `beginConfiguration()`. Set `sessionPreset = .inputPriority`, so the session never swaps our format for a preset. Remove old outputs and input. Add the new input and outputs, checking `canAddInput` and `canAddOutput` each time.
+6. `lockForConfiguration()`. Set `activeFormat`, then `activeColorSpace`, then `activeVideoMinFrameDuration` and `activeVideoMaxFrameDuration` to the same value. Leave `isAutoVideoFrameRateEnabled` false, because setting durations throws while it is on.
+7. Set output pixel formats now. The lists of formats and codecs are only complete once the output is attached.
+8. `commitConfiguration()`, then set both frame durations again, because adding an input can reset them. If ProRes is missing from the codec list, run one empty `beginConfiguration` and `commitConfiguration` pair and look again.
+9. Check `session.hardwareCost <= 1`. Above that the session refuses to run. Log the value for every layout.
+10. `startRunning()`, then reapply the exposure, focus and white balance requests.
+
+For every output used for recording, set `isDeferredStartEnabled = false` before the commit when `isDeferredStartSupported`. Otherwise the first RAW take can stall.
+
+On every video data output that feeds a recorder, set `automaticallyConfiguresOutputBufferDimensions = false` first and `deliversPreviewSizedOutputBuffers = false` second. The first one is on by default, and then iOS may hand out smaller frames than the format. The recorder checks the size of the first frame as well.
+
+### Choosing a format
+
+Pick by property, never by index:
+
+| Mode | Dimensions | Pixel format of the device format | Color space | Rate |
+| --- | --- | --- | --- | --- |
+| `log2`, ProRes | 3840 x 2160 | `x422` (10-bit 4:2:2 video range) | `.appleLog2` | supports the wanted rate |
+| `log2`, HEVC | 3840 x 2160 | `x420` (10-bit 4:2:0 video range) | `.appleLog2` | same |
+| `log2OpenGate` | 1920 x 1440 | `x422` | `.appleLog2` | up to 60 |
+| `rawOpenGate`, `ownLogOpenGate` | 4224 x 3024 | `btp2` (packed 12-bit Bayer) | leave as the format’s default | up to 60 |
+| photo modes | 4:3, with the largest `supportedMaxPhotoDimensions` | `x420` or `420f` | `.P3_D65` | 30 |
+
+When several fit, prefer the one whose highest frame rate is lowest but still enough, then the unbinned one (`isVideoBinned == false`). Report every format with all of these properties. A format list from another iPhone 18 Pro on iOS 27.2 shows 259 formats, and no Log format at full 4:3 size.
+
+## Exposure, focus, white balance
+
+```swift
+// Swift name of the iOS 27 call; Float f-number, CMTime, Float ISO.
+device.setExposureModeCustom(lensAperture: aperture, duration: duration, iso: iso) { syncTime in }
+```
+
+- **Auto and hold:** pass `AVCaptureDevice.autoLensAperture`, `.autoExposureDuration` or `.autoISO` for a value the system should run, and `.currentLensAperture`, `.currentExposureDuration` or `.currentISO` to leave one where it is.
+- **Not every mix is allowed.** `resolveExposure` in `CamCore` decides what to do. It tries the wanted mix, then makes ISO, shutter and iris manual one after the other, and as the last step gives the iris back to the camera. Its `supports` closure asks `device.activeFormat.supportsExposureModeCustom(lensAperture:duration:iso:)` with plain numbers, and if that is refused, once more with the `.current…` constants for values that aren’t changing. Use the form that passed. If nothing passes, change nothing. Tell the person what changed.
+- **All three on auto** means `exposureMode = .continuousAutoExposure`, not a custom call with three autos.
+- **Ranges:** clamp the shutter to `minExposureDuration` and `maxExposureDuration` by comparing `CMTime` values, not seconds, so rounding can’t push it outside. Clamp ISO to `minISO` and `maxISO`, and the iris to `minLensAperture` and `maxLensAperture`. All five belong to the active format, so read them again after every format change.
+- **Fixed iris:** when the lens has a fixed iris, pass its one f-number, `device.lensAperture`, like any other value. `.currentLensAperture` is the second try.
+- **Shutter longer than the frame:** the system stretches the frame time to fit, which changes the frame rate. In video, clamp the shutter to the frame time.
+- **Bias:** `setExposureTargetBias` only does something while at least one value is auto.
+- **When it lands:** the completion handler’s time is on the device clock. Convert it with `session.synchronizationClock` before comparing with frame times. With all three values explicit, an iris change is immediate. Otherwise `autoExposureLensApertureRateLimit` smooths it.
+- **Focus:** `setFocusModeLocked(lensPosition:)` after checking `isLockingFocusWithCustomLensPositionSupported`. Tap to focus sets `focusPointOfInterest`, then `focusMode = .autoFocus`.
+- **White balance:** iOS 26 and later take temperature and tint directly with `setWhiteBalanceModeLocked(whiteBalanceTemperatureAndTintValues:handler:)`. Going through gains instead means clamping each gain to 1...`maxWhiteBalanceGain` first, or it throws.
+- **Dial moves:** keep only the newest request. While one call waits for its completion handler, store the next value and send it when the handler fires.
+
+**All three by hand isn’t certain either.** Apple’s documentation allows it, but one published app had to work around an iPhone 18 Pro that raised “Unsupported combination of auto/locked parameters (lensAperture locked, duration locked, ISO locked)” ([its fix](https://github.com/security-union/remote-shutter/pull/272)). It may depend on the format. So all-manual goes through the same question, and bench check 2 asks it for every mode. Never call the older `setExposureModeCustom(duration:iso:)`: on iOS 27 it means “lock the iris where it is”, which is the refused mix.
+
+**Reading values back.** Observe `lensAperture`, `exposureDuration`, `iso`, `lensPosition`, `deviceWhiteBalanceGains`, `exposureTargetOffset` and `isAdjustingFocus` with key-value observation, and publish at most 15 snapshots a second. For zebras, read ISO, shutter and iris from the frame itself: `CMGetAttachment(sampleBuffer, key: kCGImagePropertyExifDictionary, attachmentModeOut: nil)`. *Verify on phone* that Log 2 frames carry it. Fallback: the device’s values, with `infoIsFromFrame = false`.
+
+## Record through the sample writer
+
+This is the main recording path. The camera delivers a frame, the media queue appends it, and nothing in between changes the pixels.
+
+```swift
+// On the media queue, when the first video frame after "record" arrives.
+let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)   // a crash keeps every full fragment
+if plan.usesProStorage, writer.isProVideoStorageSupported {
+    writer.usesProVideoStorage = true                     // before startWriting, inside ObjC.catching
+}
+// Query these on the camera actor after startRunning, and hand them over with the plan.
+let settings = videoOutput.recommendedVideoSettings(forVideoCodecType: .proRes422HQ,
+                                                    assetWriterOutputFileType: .mov, outputFileURL: url)
+let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings,
+                               sourceFormatHint: firstFrame.formatDescription)
+video.expectsMediaDataInRealTime = true
+video.mediaTimeScale = videoOutput.recommendedMediaTimeScaleForAssetWriter
+writer.add(video)
+guard writer.startWriting() else { throw writer.error ?? RecordError.writerRefused }
+writer.startSession(atSourceTime: firstFrame.presentationTimeStamp)
+if video.isReadyForMoreMediaData { video.append(firstFrame) } else { dropped += 1 }
+```
+
+1. `videoOutput.alwaysDiscardsLateVideoFrames = false` while recording, `true` otherwise.
+2. If `isReadyForMoreMediaData` is false, wait up to 5 ms for ProRes, then drop the frame and count it. Never block longer, and never pretend a missing frame exists.
+3. Count three things separately: frames the system dropped (`didDrop`, with its reason from `kCMSampleBufferAttachmentKey_DroppedFrameReason`), frames the writer wasn’t ready for, and failed appends. More than zero failed appends ends the take as an error.
+4. **Audio:** linear PCM, 48 kHz, 24-bit, matching Apple’s own ProRes recordings. AAC for HEVC takes. Samples before the first video frame are dropped or trimmed. At stop, keep accepting audio for up to 0.3 seconds so the last words aren’t cut.
+5. **Stop:** mark inputs finished, `endSession(atSourceTime: lastVideoEnd)`, then `finishWriting`. Hold a `UIApplication` background task until it returns.
+6. **`AVAssetWriter` in iOS 27** also offers new receiver objects. Use the older append calls shown here: they still work, and other apps have proven them on a phone.
+
+### Log 2 color tags
+
+- Add no `AVVideoColorPropertiesKey` for Log. `recommendedVideoSettings` may already hold one for Log 2: log what it returns and pass it on unchanged. The writer then tags the file from the frames, which carry Apple Log 2 attachments. Setting ordinary color properties makes the encoder convert the picture and destroys the Log signal.
+- For frames we render ourselves, attach `kCVImageBufferLogTransferFunctionKey = kCVImageBufferLogTransferFunction_AppleLog2` and `kCVImageBufferYCbCrMatrixKey = kCVImageBufferYCbCrMatrix_ITU_R_2020`, and no primaries and no transfer function.
+- WP-13 reads each finished file back and reports its format description, so wrong tags show up in the first report.
+
+## Pro Video Storage
+
+Space the user reserves in Settings. It is shared by every app, holds only high-data-rate video, and needs no permission that we found.
+
+| State | Test | What the app does |
+| --- | --- | --- |
+| Not on this phone | `AVProVideoStorage.shared == nil` | Offers HEVC Log 2 only |
+| Not set up | `initialCapacity == 0` | Shows a button that calls `openSettings()` |
+| Unreadable | `initialCapacity == -1` | Logs it, records HEVC |
+| Busy | `!busyReasons.isEmpty` | Waits up to 5 seconds. Starting a take now would fail |
+| Nearly empty | under 2 GB, or under 20 seconds at this data rate, whichever is more | Refuses to start, offers refill or HEVC |
+| Ready | none of the above | Records |
+
+- During a take, read `remainingCapacity` once a second. At 1 GB or 8 seconds left, whichever is more, stop the take cleanly with the reason `storageLow`. A take that runs out can lose the whole file.
+- After each take, once the file is finished, call `replenishCapacity`. It is best effort, may return less than the initial size, and calls back on any queue. Error -11897 means there isn’t enough free space.
+- Observe `busyReasons` with key-value observation. It becomes `.replenishing`, `.capturing` or `.adjustingCapacity`.
+- Apple writes the take inside the reserved space and moves it to our URL when the writer finishes. *Verify on phone* how long that takes for a 5-minute take, because the screen must not allow a new take meanwhile.
+
+## ProRes RAW
+
+1. Device format `btp2`, 4224 x 3024. Codec `.proResRAW`, and `.proResRAWHQ` only if tony asks.
+2. Lock white balance before asking for `recommendedMovieMetadata(forVideoCodecType:assetWriterOutputFileType:)`, or it throws. Set the result as `writer.metadata` before `startWriting`. Without it, editing software can’t develop the file correctly.
+3. Every connection’s `videoRotationAngle` stays 0. RAW can’t be rotated. Write the angle into the track transform instead: `video.transform`.
+4. Zoom stays 1.0. Stabilization only adds metadata, so leave it off.
+5. **Preview:** add a second `AVCaptureVideoDataOutput`, set `automaticallyConfiguresOutputBufferDimensions = false`, then `deliversPreviewSizedOutputBuffers = true`. Its frames are 4:2:2 and screen-sized. The header calls them usable as proxy video. *Verify on phone* which color tags they carry, and use those tags to pick the decode.
+6. **Fallback preview:** the GPU develop from WP-14 at quarter size.
+
+## Photos
+
+1. Log switches the photo output off. Photo mode therefore uses its own format with `.P3_D65`.
+2. Before `startRunning`: `photoOutput.maxPhotoDimensions` = the largest entry of `activeFormat.supportedMaxPhotoDimensions`, `maxPhotoQualityPrioritization = .balanced`, `isAppleProRAWEnabled = true` when `isAppleProRAWSupported`.
+3. Per shot, make a new `AVCapturePhotoSettings`. One object can’t be used twice.
+
+| Photo mode | Settings |
+| --- | --- |
+| `bayer12` | `rawPixelFormatType` = the first entry of `availableRawPhotoPixelFormatTypes` that passes `AVCapturePhotoOutput.isBayerRAWPixelFormat`. `photoQualityPrioritization = .speed`. Zoom must be exactly 1.0 |
+| `proRAW48` | The first type that passes `isAppleProRAWPixelFormat`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
+| `heif48` | `AVVideoCodecType.hevc`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
+
+4. iOS only promises to keep a custom exposure with `.speed`. Compare the photo’s Exif values with the request: more than 5% off in shutter or ISO sets `wasExposureChanged`, and the screen says so.
+5. Skip 24MP. Apple only finishes those inside the photo library.
+6. Save `photo.fileDataRepresentation()` as it is. Keep the DNG’s own baseline exposure.
+
+## Heat, calls, background
+
+| Event | Response |
+| --- | --- |
+| `systemPressureState` serious | Preview at half size and 15 fps, look simplified, banner |
+| critical | Stop the take cleanly, reason `thermal` |
+| shutdown | The system stops the camera. Show why |
+| `sessionWasInterrupted` | Finish the take with reason `interrupted`. Resume when the interruption ends |
+| `runtimeError` with `.mediaServicesWereReset` | Rebuild the session from step 3 |
+| Scene goes to `.inactive` | Nothing. Control Center and notifications cause it |
+| Scene goes to `.background` | Finish the take, then stop the session |
+
+Set `UIApplication.shared.isIdleTimerDisabled = true` while the camera runs.
+
+## Calls that can raise an exception
+
+Wrap these in `ObjC.catching`, check the matching `isSupported` property first, and turn a caught exception into a logged Swift error: every setter on `AVCaptureDevice` for format, color space, frame duration, exposure, focus, white balance and zoom; `addInput`, `addOutput`, `addControl`; `videoSettings`; `recommendedVideoSettings` and `recommendedMovieMetadata`; `usesProVideoStorage`; `startWriting`, `startSession`, `append`; `startRecording`; `capturePhoto`; `maxPhotoDimensions`.
+
+An exception thrown across Swift frames can leak or corrupt state, so keep the wrapped block to the one call. Never wrap a whole function.

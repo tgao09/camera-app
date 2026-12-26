@@ -1,0 +1,9 @@
+build/
+.build/
+.swiftpm/
+*.xcodeproj
+App/Support/Info.plist
+Vendor/FilmEngine/*
+!Vendor/FilmEngine/version.txt
+__pycache__/
+.DS_Store

@@ -1,0 +1,58 @@
+name: App build
+# Mac time is scarce: this runs only when someone starts it, by hand or by pushing to a mac/ branch.
+on:
+  push:
+    branches: ["mac/ipa*", "mac/tests*", "mac/both*"]
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "ipa, tests or both"
+        default: ipa
+        type: choice
+        options: [ipa, tests, both]
+permissions:
+  contents: write # only to publish simulator screenshots on the ci/screenshots branch
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      JOB: ${{ inputs.job || (startsWith(github.ref_name, 'mac/tests') && 'tests') || (startsWith(github.ref_name, 'mac/both') && 'both') || 'ipa' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        run: |
+          curl -fsSLO https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Fetch the film engine
+        if: hashFiles('Vendor/FilmEngine/version.txt') != ''
+        run: scripts/fetch-film-engine.sh
+      - name: Build the install file
+        if: env.JOB != 'tests'
+        run: scripts/build-ipa.sh
+      - name: Test in the simulator
+        if: env.JOB != 'ipa'
+        run: scripts/test-simulator.sh
+      - name: Publish screenshots for agents
+        if: always() && env.JOB != 'ipa'
+        run: scripts/publish-screenshots.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.JOB != 'tests'
+        with:
+          name: ProCam-${{ github.run_number }}
+          path: build/release
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: logs-${{ github.run_number }}
+          path: |
+            build/logs
+            build/screenshots
+          retention-days: 7
