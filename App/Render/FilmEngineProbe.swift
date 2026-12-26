@@ -125,7 +125,7 @@ struct FilmEnginePattern {
     let height: Int
     let luma: any MTLTexture
     let chroma: any MTLTexture
-    private let owners: [CVMetalTexture]        // the textures are only valid while these live
+    private let owners: CachedTextures          // the textures are only valid while these live
 
     /// The R'G'B' Log codes of a pixel.
     static func codes(x: Int, y: Int, width: Int, height: Int) -> (Double, Double, Double) {
@@ -167,7 +167,7 @@ struct FilmEnginePattern {
         let first = try plane(0, .r16Unorm, width), second = try plane(1, .rg16Unorm, width / 2)
         luma = first.1
         chroma = second.1
-        owners = [first.0, second.0]
+        owners = CachedTextures([first.0, second.0], of: cache)
     }
 
     private static func paint(_ buffer: CVPixelBuffer, width: Int, height: Int) -> Bool {
