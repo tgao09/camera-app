@@ -38,6 +38,7 @@ import SwiftUI
                   locksDuringTake: true) { model.screen.sheet = .modes }
         RecordPlaceRow(model: model)
         FramingRow(model: model)
+        AnamorphicRow(model: model)
         PhotosRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)

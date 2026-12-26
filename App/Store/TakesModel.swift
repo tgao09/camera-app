@@ -298,7 +298,8 @@ import UIKit
 
     private func draft(_ mode: VideoMode, _ place: RecordPlace) -> TakeSidecar {
         let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: place == .fast,
-                            recordsAudio: settings.recordsSound, look: looks.videoLook, framing: settings.framingGuides.main)
+                            recordsAudio: settings.recordsSound, look: looks.videoLook, framing: settings.framingGuides.main,
+                            squeeze: Anamorphic.squeeze(settings.desqueeze))
         return TakeSidecar(plan: plan, startedAt: .now, appBuild: "\(AppInfo.version) (\(AppInfo.build))",
                            phoneModel: DeviceInfo.model, iosVersion: UIDevice.current.systemVersion,
                            calibration: calibration.calibration(for: seen.stop.lens),

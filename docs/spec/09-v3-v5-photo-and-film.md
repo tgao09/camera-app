@@ -267,7 +267,17 @@ As built:
 
 **Needs** WP-41. **Owns** `App/Render/Weave*`.
 
-1. **Weave:** the finished copy moves by smooth noise, up to 0.12% of the width sideways and 0.08% up and down, slower than 2 Hz, with a 0.3% zoom so no edge shows. Off by default. It uses `FilmSettings.gateWeave` and the job’s seed.
+1. **Weave:** the finished copy moves by smooth noise, up to 0.12% of its width sideways and 0.08% of its height up and down, slower than 2 Hz, with a 0.3% zoom so no edge shows. Off by default. It uses `FilmSettings.gateWeave` and the job’s seed.
 2. **Anamorphic:** 1.33x and 1.55x squeeze. The preview and the guides stretch the picture through `PreviewSettings.desqueeze`. The clean file stays as shot, with the factor in the sidecar. The finished copy is written stretched, at even sizes.
 
 **Done when:** `AppTests` check that weave stays inside its limits and that a circle filmed through a 1.33x squeeze is round in the finished copy.
+
+As built:
+
+- `GateWeave` in `CamCore/Finish` is a sum of four slow sine waves per direction, so it can’t break its limits. `Finish.metal` moves the picture with a cubic filter, because a linear one would make it softer and sharper again as it moves. Without weave every pixel is read as it is.
+- *Gate weave* is the eighth slider of a film look. LUTs have none. The live picture and photos don’t move, and a message says so when the slider is picked.
+- The drawer has a row *Anamorphic lens*, locked during a take and kept in `AppSettings.desqueeze`. It counts for video only: photos aren’t stretched, on the screen or in the file.
+- `TakePlan.squeeze` holds the factor, nil for an ordinary lens. Read `TakePlan.desqueeze`, which is always usable.
+- The copy’s look is drawn at the stretched size, as in the preview, so grain and glow stay round. The crop to a framing guide is worked out on the stretched picture. 4K at 1.33x becomes 5108 x 2160, RAW open gate at 1.55x 6548 x 3024.
+- The basic preview, the library’s small pictures and the player stretch a take too. A finished copy is never stretched twice.
+- *Verify on phone:* whether the encoders take the wide sizes in both presets, memory and speed for a stretched RAW take, and the basic preview with a lens on.

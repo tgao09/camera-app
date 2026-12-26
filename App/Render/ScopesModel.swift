@@ -1,10 +1,8 @@
 import CamCore
 import Observation
 
-/// Which overlays are on, and the histogram. The switches of zebras, false color, histogram and grid survive a relaunch.
+/// Which overlays are on, the anamorphic lens and the histogram. Every choice survives a relaunch.
 @MainActor @Observable final class ScopesModel {
-    var desqueeze: Double = 1             // anamorphic, 1 = off, set by WP-53
-
     /// The newest one, about 12 times a second. nil while it is off, and until the first frame.
     private(set) var histogram: HistogramReading?
     let level = LevelModel()
@@ -28,6 +26,12 @@ import Observation
                 if self.showsHistogram { self.histogram = reading }
             }
         }
+    }
+
+    /// How much an anamorphic lens squeezes video. 1 = there is none. `AppModel.desqueeze` is what counts right now.
+    var desqueeze: Double {
+        get { Anamorphic.factor(settings.desqueeze) }
+        set { settings.desqueeze = newValue }
     }
 
     var showsZebras: Bool {

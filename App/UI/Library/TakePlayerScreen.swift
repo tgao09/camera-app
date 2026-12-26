@@ -33,7 +33,7 @@ private struct PlayerControls: View {
                 if let renderer = player.renderer {
                     TakePicture(renderer: renderer, turn: player.turn, onProblem: { [player] in player.show($0) })
                 } else {
-                    PlainPicture(player: player.player)
+                    StretchedPicture(player: player)
                 }
             }
             .ignoresSafeArea()
@@ -104,7 +104,26 @@ private struct PlayerControls: View {
     }
 }
 
-/// Apple's own picture, without controls.
+/// Apple's own picture. Only a clean take still needs stretching: a finished copy of an anamorphic one already is.
+private struct StretchedPicture: View {
+    let player: TakePlayer
+
+    var body: some View {
+        let factor = player.take.isCleanTake ? player.take.plan?.desqueeze ?? 1 : 1
+        // The lens squeezes along the sensor's width, which stands upright when the phone did.
+        let isSideways = Int((player.turn / 90).rounded()) % 2 != 0
+        let x = isSideways ? 1 : factor, y = isSideways ? factor : 1
+        GeometryReader { space in
+            // Narrower first, so that the stretched picture just fits.
+            PlainPicture(player: player.player)
+                .frame(width: space.size.width / x, height: space.size.height / y)
+                .scaleEffect(x: x, y: y)
+                .position(x: space.size.width / 2, y: space.size.height / 2)
+        }
+    }
+}
+
+/// Without controls.
 private struct PlainPicture: UIViewRepresentable {
     let player: AVPlayer
 
