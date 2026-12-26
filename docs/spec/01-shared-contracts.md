@@ -488,6 +488,20 @@ WP-03 added what every later package uses for failures, files and settings:
 - `model.report.store.set(.checks, results)` puts a part into the report. `SendReportButton(report: model.report)` makes the file and opens the share sheet.
 - `DeviceInfo.iosBuild`, `.model` and `.freeBytes()`.
 
+WP-11 added the real recorders. What their callers rely on:
+
+- `Recorders.factory(settings:storage:)` in `App/Record/RecorderFactory.swift` is the real `RecorderFactory`. It returns a new recorder for every take.
+- `start` returns when the recorder is armed. Frames and sound that arrive before that are ignored.
+- When a take breaks, the status becomes `.failed(text)` and stays that way. The file is only closed by `stop(reason:)`, so call it then too. Its result has `endReason` `error: …`. Without an error, `endReason` is the reason that was passed in.
+- Keep sending sound until `stop` has returned. The recorder takes it for up to 0.3 seconds, and no more frames.
+- `SampleRecorder` writes `rotationDegrees` as the track transform. For `MovieFileRecorder` the engine sets the angle on the movie output’s video connection before `start`, except for RAW, which stays at 0.
+- A take without a single frame returns 0 frames, `error: no frames`, and leaves no file.
+- `droppedFrames` counts the holes between time stamps plus the frames the writer wasn’t ready for. `MovieFileRecorder` only knows it once the file is closed.
+- `ProStorage.state` is `.busy` with 0 bytes until its first reading, a moment after launch. A new kind of recorder calls `takeStarted()` and `takeEnded()` on it, which turns the reading once a second on and off.
+- ProRes without Pro Video Storage is refused inside the phone, and allowed on a drive (WP-52).
+- A writer that takes no frame for a whole second ends the take with `error: writer too slow`.
+- The recorder doesn’t refill Pro Video Storage. WP-25 calls `replenish()` after each take.
+
 `AppModel` itself does four things: starts and stops the camera with the scene phase, turns the models into one `PreviewSettings` value whenever something changes, hands frames to the preview and scopes, and shows one error banner.
 
 ### Where parts are connected
