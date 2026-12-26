@@ -19,7 +19,8 @@ extension CaptureEngine {
         guard take == nil else { throw CameraError.alreadyRecording }
         let now = state.value
         guard now.phase == .running, isConfigured, let layout = now.layout else { throw CameraError.notRunning }
-        guard now.mode == .video(plan.mode) else { throw CameraError.modeChanged }
+        // The mode or lens may have changed while this waited for its turn.
+        guard now.mode == .video(plan.mode), now.stop.lens == plan.stop.lens else { throw CameraError.modeChanged }
         guard now.thermal != .critical, now.thermal != .shutdown else { throw CameraError.tooHot }
         // A baked look is drawn from the frames, and the movie file layout has none.
         guard !plan.bakesLook || layout == .singleStream || plan.mode.source == .ownLogOpenGate else {
@@ -68,7 +69,7 @@ extension CaptureEngine {
         state.update { $0.recording = .finishing }
         // Sound keeps flowing until `stop` returns, so the last words aren't cut.
         let result = try await take.recorder.stop(reason: reason)
-        if result.durationSeconds >= 2, result.failedAppends == 0, !result.endReason.hasPrefix("error") {
+        if namedLayout == nil, result.durationSeconds >= 2, result.failedAppends == 0, !result.endReason.hasPrefix("error") {
             remember(take.layout, for: .video(take.plan.mode), works: true)
         }
         return result
@@ -124,10 +125,12 @@ extension CaptureEngine {
         let isEarly = failed.startedAt.duration(to: .now) < .seconds(2)
         let blamesLayout = isEarly && nothingElseIsWrong
         Log.error(.camera, "take failed", ["layout": failed.layout.rawValue, "early": isEarly, "error": message])
-        await endTake(reason: "error: \(message)")
+        // iOS closes a movie file by itself when a call comes in, and that may be heard of here first.
+        await endTake(reason: session.isInterrupted ? "interrupted" : "error: \(message)")
         say(message)
-        let isSlowStorage = state.value.endedTake?.endReason == "error: \(RecordError.tooSlow.reason)"
-        if blamesLayout, !isSlowStorage { await fallBack(from: failed.layout, plan: failed.plan) }
+        // The status is only a text, but the result names the cause.
+        let unrelated = [RecordError.tooSlow, .storageRefused, .badSound].map { "error: \($0.reason)" }
+        if blamesLayout, !unrelated.contains(state.value.endedTake?.endReason ?? "") { await fallBack(from: failed.layout, plan: failed.plan) }
     }
 
     /// Whether a failure can be the layout's fault. The recorder's own errors don't say, so the usual suspects are checked.
@@ -136,7 +139,8 @@ extension CaptureEngine {
     }
 
     private var nothingElseIsWrong: Bool {
-        guard session.isRunning, !session.isInterrupted, (DeviceInfo.freeBytes() ?? .max) > 1_000_000_000 else { return false }
+        guard session.isRunning, !session.isInterrupted, ![.critical, .shutdown].contains(state.value.thermal),
+              (DeviceInfo.freeBytes() ?? .max) > 1_000_000_000 else { return false }
         guard take?.plan.usesProStorage == true else { return true }
         // `.busy` is normal while a take is running.
         let state = storage.state

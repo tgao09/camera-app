@@ -234,6 +234,7 @@ actor CaptureEngine: CameraControlling {
                 wantedWhiteBalance = .manual(kelvin: readout.kelvin, tint: readout.tint)
             }
         }
+        let newExposure = wantedExposure, newFocus = wantedFocus, newWhiteBalance = wantedWhiteBalance
         guard wantsRunning, old.phase == .running else {
             isConfigured = false
             state.update {
@@ -249,6 +250,7 @@ actor CaptureEngine: CameraControlling {
         }
         do {
             try await bringUp(mode, stop: stop, layout: layout)
+            state.update { $0.phase = .running }
         } catch CameraError.interrupted {
             state.update {
                 $0.mode = mode
@@ -256,9 +258,10 @@ actor CaptureEngine: CameraControlling {
             }
             fail(CameraError.interrupted)
         } catch {
-            wantedExposure = oldExposure
-            wantedFocus = oldFocus
-            wantedWhiteBalance = oldWhiteBalance
+            // Unless somebody asked for something else meanwhile.
+            if wantedExposure == newExposure { wantedExposure = oldExposure }
+            if wantedFocus == newFocus { wantedFocus = oldFocus }
+            if wantedWhiteBalance == newWhiteBalance { wantedWhiteBalance = oldWhiteBalance }
             namedLayout = oldLayout
             state.update {
                 $0.mode = old.mode

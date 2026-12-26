@@ -63,7 +63,10 @@ enum CameraError: LocalizedError, Equatable {
         if error is CancellationError { return false }
         if let error = error as? AVError {
             let unrelated: Set<AVError.Code> = [.diskFull, .sessionWasInterrupted, .operationInterrupted,
-                                                .mediaServicesWereReset, .maximumFileSizeReached]
+                                                .mediaServicesWereReset, .maximumFileSizeReached,
+                                                .deviceInUseByAnotherApplication, .deviceNotConnected, .deviceWasDisconnected,
+                                                .deviceLockedForConfigurationByAnotherProcess,
+                                                .deviceAlreadyUsedByAnotherSession, .applicationIsNotAuthorizedToUseDevice]
             return !unrelated.contains(error.code)
         }
         return true

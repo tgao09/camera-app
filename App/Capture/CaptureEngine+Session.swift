@@ -8,26 +8,36 @@ extension CaptureEngine {
     func bringUp(_ mode: CaptureMode, stop: FocalStop, layout named: CaptureLayout?) async throws {
         let candidates = named.map { [$0] } ?? LayoutChoice.candidates(for: mode, failed: failedLayouts(of: mode))
         guard !candidates.isEmpty else { throw CameraError.hidden }
-        var last: any Error = CameraError.hidden
+        var last: (any Error)?
         for layout in candidates {
             // A stutter must not switch a layout off until the next iOS update, so it gets a second chance.
             for attempt in 1...2 {
+                var isConfiguredAnew = false
                 do {
+                    // From the second try on it takes long enough to say something, and what was in the way may be gone.
+                    if last != nil {
+                        state.update { $0.phase = .starting }
+                        try await Task.sleep(for: .milliseconds(400))
+                    }
                     try configure(mode, stop: stop, layout: layout)
+                    isConfiguredAnew = true
                     try await runSession()
                     return
                 } catch {
                     last = error
-                    acceptsControls = false
+                    // `configure` cleans up after itself, and refuses some things before it touches a session that works.
+                    if isConfiguredAnew {
+                        isConfigured = false
+                        acceptsControls = false
+                    }
                     Log.error(.camera, "layout didn't start", ["layout": layout.rawValue, "mode": "\(mode)",
                                                                "attempt": attempt, "error": "\(error)"])
                     guard CameraError.isLayoutFault(error) else { throw error }
-                    isConfigured = false
                 }
             }
             if named == nil { remember(layout, for: mode, works: false) }
         }
-        throw last
+        throw last ?? CameraError.hidden
     }
 
     func failedLayouts(of mode: CaptureMode) -> Set<CaptureLayout> {
@@ -118,6 +128,9 @@ extension CaptureEngine {
             $0.stop = stop
             $0.layout = layout
             $0.capabilities = capabilities
+            // The camera is back on auto until the requests are applied again.
+            $0.exposure = ExposureRequest(biasEV: $0.exposure.biasEV)
+            $0.exposureChange = nil
         }
         observeDevice(camera)
         isConfigured = true

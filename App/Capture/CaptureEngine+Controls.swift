@@ -59,6 +59,7 @@ extension CaptureEngine {
         focusGate.reset()
         whiteBalanceGate.reset()
         acceptsControls = true
+        state.update { $0.exposureSettledPTS = nil }
         publishReadout()
         submit(wantedExposure)
         submit(wantedFocus)
