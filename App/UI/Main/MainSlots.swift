@@ -44,5 +44,6 @@ import SwiftUI
     /// Rows of a Form, in the section Tools.
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
         FinishSettings(model: model)
+        FinishedPhotoRow(model: model)
     }
 }

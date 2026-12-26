@@ -22,8 +22,8 @@ import Observation
     /// The copy that is being made, also while it waits.
     private(set) var runningID: UUID?
     private(set) var progress: FinishProgress?
-    /// Photo developing goes first. Whoever develops photos keeps this up to date.
-    var photosAreWaiting = false
+    /// Photo developing goes first.
+    private var photosAreWaiting: Bool
 
     private var phoneIsHot: Bool
     private var isInFront = false
@@ -42,7 +42,8 @@ import Observation
     @ObservationIgnored private let takes: TakesModel
     @ObservationIgnored private let banner: BannerModel
 
-    init(environment: AppEnvironment, settings: SettingsModel, camera: CameraModel, takes: TakesModel, banner: BannerModel) {
+    init(environment: AppEnvironment, settings: SettingsModel, camera: CameraModel, takes: TakesModel,
+         photosAreBusy: Broadcaster<Bool>, banner: BannerModel) {
         store = FinishStore(folders: environment.folders)
         luts = LUTFiles(folders: environment.folders)
         freeBytes = environment.takeTools.freeBytes
@@ -51,8 +52,15 @@ import Observation
         self.takes = takes
         self.banner = banner
         queue = store.load()
-        phoneIsHot = Self.isHot(ProcessInfo.processInfo.thermalState)
+        photosAreWaiting = photosAreBusy.value
+        phoneIsHot = ThermalLevel(ProcessInfo.processInfo.thermalState).stopsDeveloping
         followHeat()
+        Task { [weak self] in
+            for await isBusy in photosAreBusy.stream() {
+                guard let self else { return }
+                if self.photosAreWaiting != isBusy { self.photosAreWaiting = isBusy }
+            }
+        }
         followConditions()
     }
 
@@ -132,10 +140,9 @@ import Observation
         case .idle, .failed: break
         }
         if photosAreWaiting { return .photos }
-        switch camera.snapshot.thermal {
-        case .serious, .critical, .shutdown: return .heat
-        case .nominal, .fair: return phoneIsHot ? .heat : nil
-        }
+        // Without a running camera its last value is old.
+        let cameraIsHot = camera.snapshot.phase == .running && camera.snapshot.thermal.stopsDeveloping
+        return cameraIsHot || phoneIsHot ? .heat : nil
     }
 
     func appBecameActive() {
@@ -155,11 +162,9 @@ import Observation
         heatObserver = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
             // It arrives on any thread.
-            Task { @MainActor [weak self] in self?.phoneIsHot = Self.isHot(ProcessInfo.processInfo.thermalState) }
+            Task { @MainActor [weak self] in self?.phoneIsHot = ThermalLevel(ProcessInfo.processInfo.thermalState).stopsDeveloping }
         }
     }
-
-    private static func isHot(_ state: ProcessInfo.ThermalState) -> Bool { state == .serious || state == .critical }
 
     /// Holds or frees the running copy after every change of what `hold` is made from.
     private func followConditions() {

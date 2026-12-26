@@ -135,6 +135,8 @@ private final class FinishCopy {
         guard let renderer, let input else { throw FinishError.noPicture }
         while !inFlight.isEmpty { try writeOldest(from: renderer, to: input) }
         try close(input.assetWriterInput)
+        // iOS may refuse the GPU in the background without an error, and then the file isn't to be trusted.
+        if gate.isCancelled { throw FinishError.cancelled }
         progress.workedSeconds = (ContinuousClock.now - began - paused) / .seconds(1)
         return progress
     }
