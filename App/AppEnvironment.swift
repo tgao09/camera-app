@@ -12,6 +12,8 @@ struct AppEnvironment: Sendable {
     var filmLooks: (any LookRendering)?   // nil until WP-30
     /// Names of parts that are still fake, shown in red on a real phone. Empty in the finished app.
     var fakeParts: [String]
+    /// Free space and movie lengths, which tests replace.
+    var takeTools = TakeTools()
 
     /// The Simulator has no camera, so it always gets the fake one.
     @MainActor static func current() -> AppEnvironment {

@@ -1,16 +1,390 @@
 import CamCore
+import Foundation
 import Observation
+import UIKit
 
-/// Record state, time left, the take list. WP-25 fills it.
+/// Record state, time left, the take list. Watches the storage once a second, and starts and stops takes through
+/// `TakeCoordinator`.
 @MainActor @Observable final class TakesModel {
     var status = RecorderStatus.idle
     var secondsLeft: Double?              // nil = not known yet
     /// Why the record button is off, in plain words. nil = ready.
     var blockedReason: String?
-    var takes: [TakeResult] = []          // newest first
+    /// What helps against `blockedReason`, the best first.
+    private(set) var fixes: [RecordGate.Fix] = []
+    private(set) var isRefilling = false
 
-    init() {}
+    /// Every take on the phone, newest first.
+    private(set) var library: [LibraryTake] = []
+    private(set) var isLoading = false
+    /// Free space for files outside Pro Video Storage.
+    private(set) var freeBytes: Int64?
+
+    /// The results of all takes that have one, newest first.
+    var takes: [TakeResult] { library.compactMap(\.result) }
+
+    /// Called with every take that has a picture and a file. The finishing queue listens here.
+    @ObservationIgnored var onFinished: @MainActor (LibraryTake) -> Void = { _ in }
+    /// Gets every frame and notes the exposure during a take.
+    var consumer: any FrameConsumer { coordinator.exposures }
+
+    private enum Phase { case idle, starting, running, stopping }
+    @ObservationIgnored private var phase = Phase.idle
+    /// The camera as this model last heard of it.
+    @ObservationIgnored private var seen = CameraSnapshot()
+    @ObservationIgnored private var timeLeft = TimeLeftClock()
+    @ObservationIgnored private var busySince: ContinuousClock.Instant?
+    @ObservationIgnored private var armedSince: ContinuousClock.Instant?
+    @ObservationIgnored private var refillingSince: ContinuousClock.Instant?
+    @ObservationIgnored private var backgroundTime: BackgroundTime?
+
+    @ObservationIgnored private let coordinator: TakeCoordinator
+    @ObservationIgnored private let store: TakeStore
+    @ObservationIgnored private let tools: TakeTools
+    @ObservationIgnored private let camera: any CameraControlling
+    @ObservationIgnored private let storage: any ProStorageProviding
+    @ObservationIgnored private let settings: SettingsModel
+    @ObservationIgnored private let looks: LooksModel
+    @ObservationIgnored private let calibration: CalibrationModel
+    @ObservationIgnored private let banner: BannerModel
+
+    /// How long the reserved space may be busy before the button says so. Longer than a normal refill's start.
+    private static let busyPatience = Duration.seconds(5)
+    /// A camera that sends no picture for this long after the start won't send one any more.
+    private static let armingPatience = Duration.seconds(8)
+
+    init(environment: AppEnvironment, settings: SettingsModel, looks: LooksModel, calibration: CalibrationModel,
+         banner: BannerModel) {
+        camera = environment.camera
+        storage = environment.proStorage
+        tools = environment.takeTools
+        store = TakeStore(folders: environment.folders)
+        coordinator = TakeCoordinator(camera: camera, store: store, tools: tools)
+        self.settings = settings
+        self.looks = looks
+        self.calibration = calibration
+        self.banner = banner
+        follow()
+        Task { await self.openLibrary() }
+    }
+
+    // MARK: Watching
+
+    private func follow() {
+        Task { [weak self, camera] in
+            for await snapshot in await camera.snapshots() {
+                guard let self else { return }
+                self.receive(snapshot)
+            }
+        }
+        Task { [weak self, storage] in
+            for await _ in storage.states() {
+                guard let self else { return }
+                self.refresh()
+            }
+        }
+        Task { [weak self] in
+            while await self?.tick() != nil { try? await Task.sleep(for: .seconds(1)) }
+        }
+    }
+
+    private func receive(_ snapshot: CameraSnapshot) {
+        let hasNewMode = snapshot.mode != seen.mode || snapshot.capabilities != seen.capabilities
+        seen = snapshot
+        if hasNewMode {
+            timeLeft.reset()
+            refresh()
+        }
+        guard phase == .running, let running = coordinator.running else { return }
+        if let ended = snapshot.endedTake, ended.plan.id == running.record.plan.id {
+            Task { await self.cameraEnded(ended) }
+            return
+        }
+        switch snapshot.recording {
+        case .arming, .recording, .finishing: if status != snapshot.recording { status = snapshot.recording }
+        // It may be an old snapshot from before the take, so ask again.
+        case .idle, .failed: Task { await self.checkIsStillRunning() }
+        }
+    }
+
+    private func tick() async {
+        await readFreeBytes()
+        if phase == .running {
+            if case .stopNow = gate(for: runningMode, isRecording: true) {
+                await stop(reason: "storageLow")
+            } else if status == .arming, let armedSince, armedSince.duration(to: .now) > Self.armingPatience {
+                Log.error(.record, "no picture arrived for the take")
+                await stop(reason: "error: no frames")
+            } else {
+                // Also finds a take that ended without a word.
+                await checkIsStillRunning()
+            }
+        }
+        refresh()
+    }
+
+    /// Asks the phone away from the main thread, because the answer can take a moment.
+    private func readFreeBytes() async {
+        let ask = tools.freeBytes
+        let new = await Task.detached(priority: .utility) { ask() }.value
+        if new != freeBytes { freeBytes = new }
+    }
+
+    private var videoMode: VideoMode? { if case .video(let mode) = seen.mode { mode } else { nil } }
+    private var runningMode: VideoMode? { coordinator.running?.record.plan.mode ?? videoMode }
+
+    private func gate(for mode: VideoMode?, isRecording: Bool) -> RecordGate? {
+        mode.map {
+            RecordGate.check(mode: $0, usesProStorage: $0.codec.isProRes, storage: storage.state,
+                             freeDiskBytes: freeBytes ?? .max, measuredBytesPerSecond: settings.bytesPerSecond[$0.settingsKey],
+                             isRecording: isRecording)
+        }
+    }
+
+    /// Brings the time left and the reason beside the button up to date.
+    private func refresh() {
+        let isRecording = phase == .running || phase == .stopping
+        let mode = isRecording ? runningMode : videoMode
+        var left: Double?, reason: String?, offers: [RecordGate.Fix] = []
+        let now = ContinuousClock.now
+        switch gate(for: mode, isRecording: isRecording) {
+        case nil:
+            break
+        case .ready(let seconds):
+            // Without a number for the free space there is nothing honest to show.
+            let isKnown = mode?.codec.isProRes == true || freeBytes != nil
+            left = timeLeft.secondsLeft(isKnown ? seconds : nil, now: Self.seconds(now))
+        case .stopNow:
+            left = 0
+        case .blocked(.busy, let fixes):
+            let since = busySince ?? now
+            busySince = since
+            left = secondsLeft
+            if since.duration(to: now) >= Self.busyPatience { (reason, offers) = (RecordGate.Reason.busy.text, fixes) }
+        case .blocked(let why, let fixes):
+            (left, reason, offers) = (0, why.text, fixes)
+        }
+        if case .blocked(.busy, _) = gate(for: mode, isRecording: isRecording) {} else { busySince = nil }
+        if hevcMode == nil { offers.removeAll { $0 == .recordHEVC } }
+
+        // Only real changes, because each one redraws the screen.
+        if secondsLeft != left { secondsLeft = left }
+        if blockedReason != reason { blockedReason = reason }
+        if fixes != offers { fixes = offers }
+    }
+
+    private static let clockStart = ContinuousClock.now
+    private static func seconds(_ instant: ContinuousClock.Instant) -> Double {
+        clockStart.duration(to: instant) / .seconds(1)
+    }
+
+    // MARK: Recording
 
     /// What the record button and the volume buttons do.
-    func toggleRecording() async {}
+    func toggleRecording() async {
+        switch phase {
+        case .idle: await start()
+        case .running: await stop(reason: "user")
+        case .starting, .stopping: break
+        }
+    }
+
+    private func start() async {
+        phase = .starting
+        status = .arming
+        await waitForStorage()
+        await readFreeBytes()
+        // Read again after the wait: the press may have come right after a change of mode.
+        guard let mode = videoMode, case .ready = gate(for: mode, isRecording: false) else {
+            let isBusy = storage.state.status == .busy
+            endPhase()
+            // The wait has just used up the patience.
+            if isBusy { busySince = ContinuousClock.now - Self.busyPatience }
+            refresh()
+            if let blockedReason { banner.show(blockedReason) }
+            return
+        }
+        do {
+            let problem = try await coordinator.start(draft(mode))
+            phase = .running
+            armedSince = .now
+            if let problem { banner.show("The take runs, but its details couldn’t be saved. \(problem)") }
+            // The camera may have been quicker than this.
+            await checkIsStillRunning()
+        } catch {
+            endPhase()
+            refresh()
+            banner.show(error)
+        }
+    }
+
+    /// A refill starts after every take, and the next one can't start while iOS moves the space around.
+    private func waitForStorage() async {
+        guard videoMode?.codec.isProRes == true else { return }
+        let end = ContinuousClock.now + Self.busyPatience
+        // iOS takes a moment to say that it is busy, so a refill that has only just begun counts as well.
+        while ContinuousClock.now < end, storage.state.status == .busy || refillIsNew {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private var refillIsNew: Bool { refillingSince.map { $0.duration(to: .now) < .milliseconds(500) } ?? false }
+
+    private func draft(_ mode: VideoMode) -> TakeSidecar {
+        let plan = TakePlan(mode: mode, stop: seen.stop, fileName: "", usesProStorage: mode.codec.isProRes,
+                            recordsAudio: settings.recordsSound, look: looks.videoLook)      // the framing guide: WP-24
+        return TakeSidecar(plan: plan, startedAt: .now, appBuild: "\(AppInfo.version) (\(AppInfo.build))",
+                           phoneModel: DeviceInfo.model, iosVersion: UIDevice.current.systemVersion,
+                           calibration: calibration.calibration(for: seen.stop.lens),
+                           whiteBalance: .init(request: seen.whiteBalance, kelvin: seen.readout?.kelvin ?? 0,
+                                               tint: seen.readout?.tint ?? 0))
+    }
+
+    private func stop(reason: String) async {
+        guard phase == .running else { return }
+        phase = .stopping
+        status = .finishing
+        await complete(await coordinator.stop(reason: reason), saysErrors: true)
+    }
+
+    /// The camera ended the take by itself, because of heat, a call or an error.
+    private func cameraEnded(_ result: TakeResult) async {
+        guard phase == .running else { return }
+        phase = .stopping
+        status = .finishing
+        // The camera has already said what broke.
+        await complete(await coordinator.finish(result), saysErrors: false)
+    }
+
+    /// Asks the camera itself, because the snapshot at hand can be older than the take.
+    private func checkIsStillRunning() async {
+        var newest: CameraSnapshot?
+        for await snapshot in await camera.snapshots() {
+            newest = snapshot
+            break
+        }
+        guard phase == .running, let newest, newest.recording == .idle else { return }
+        if let ended = newest.endedTake, ended.plan.id == coordinator.running?.record.plan.id {
+            await cameraEnded(ended)
+        } else {
+            await stop(reason: "interrupted")
+        }
+    }
+
+    private func complete(_ finished: TakeCoordinator.Finished?, saysErrors: Bool) async {
+        endPhase()
+        refresh()
+        guard let finished else { return }
+        let result = finished.result
+        if let take = finished.take {
+            library.insert(take, at: 0)
+            if result.hasPicture { onFinished(take) }
+        }
+        if let problem = finished.problem {
+            banner.show(problem)
+        } else if let note = result.note, saysErrors || !result.isError || banner.message == nil {
+            banner.show(note)
+        }
+        if result.plan.usesProStorage { Task { await self.refill() } }
+    }
+
+    private func endPhase() {
+        phase = .idle
+        status = .idle
+        armedSince = nil
+        timeLeft.reset()
+        backgroundTime?.end()
+        backgroundTime = nil
+    }
+
+    /// The camera stops with the app, and this gives the take's details time to reach the disk.
+    func appWentToBackground() {
+        guard phase != .idle, backgroundTime == nil else { return }
+        backgroundTime = BackgroundTime.begin("Save take")
+    }
+
+    // MARK: What to do when recording is off
+
+    /// Best effort: iOS gives back what the free space allows. Runs after every take, too.
+    func refill() async {
+        guard !isRefilling else { return }
+        isRefilling = true
+        refillingSince = .now
+        await storage.replenish()
+        refillingSince = nil
+        isRefilling = false
+        refresh()
+    }
+
+    /// The button beside the reason, which wants an answer when it didn't help.
+    func refillByHand() async {
+        await refill()
+        if fixes.contains(.refill) { banner.show("iOS couldn’t refill it. The phone needs more free space.") }
+    }
+
+    func openStorageSettings() { storage.openSettings() }
+
+    private var hevcMode: VideoMode? { videoMode?.hevcInstead(from: seen.capabilities?.videoModes ?? []) }
+
+    /// HEVC takes go into the app's own folder and need no reserved space.
+    func recordHEVC() async {
+        guard phase == .idle, let hevcMode else { return }
+        do { try await camera.apply(.video(hevcMode), layout: nil) } catch { banner.show(error) }
+    }
+
+    // MARK: Library
+
+    /// At launch: completes takes of a run that crashed, and says so.
+    private func openLibrary() async {
+        await store.excludeFromBackup()
+        guard let unfinished = await reload(), !unfinished.isEmpty else { return }
+        let results = await coordinator.recoverAll(unfinished)
+        guard !results.isEmpty else { return }
+        await reload()
+        banner.show(Self.report(on: results), staysUntilTapped: true)
+    }
+
+    private static func report(on results: [TakeResult]) -> String {
+        let saved = results.filter(\.hasPicture).count
+        func takes(_ count: Int) -> String { count == 1 ? "One take" : "\(count) takes" }
+        if saved == results.count { return "ProCam closed during a take. \(takes(saved)) recovered." }
+        let damaged = results.filter { !$0.hasPicture && $0.bytes > 0 }.count
+        let rest = damaged > 0 ? "\(takes(results.count - saved)) couldn’t be recovered. What is left is in the library."
+            : "\(takes(results.count - saved)) left no file."
+        return saved > 0 ? "\(takes(saved)) recovered. \(rest)" : "ProCam closed during a take. \(rest)"
+    }
+
+    /// Reads the folders again, because files also come and go through the Files app. Not during a take.
+    @discardableResult
+    func reload() async -> [UnfinishedTake]? {
+        guard phase == .idle, !isLoading else { return nil }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let found = try await store.scan()
+            library = found.takes
+            return found.unfinished
+        } catch {
+            banner.show(error)
+            return nil
+        }
+    }
+
+    var totalBytes: Int64 { library.reduce(0) { $0 + $1.bytes } }
+
+    func rename(_ take: LibraryTake, to title: String) async throws {
+        _ = try await store.rename(take, to: title)
+        await reload()
+    }
+
+    /// `keepsCopies` deletes only the clean take. Its details stay with the finished copies.
+    func delete(_ takes: [LibraryTake], keepsCopies: Bool = false) async throws {
+        do {
+            try await store.delete(takes.flatMap { keepsCopies && !$0.copies.isEmpty ? [$0.movie] : $0.files })
+        } catch {
+            await reload()
+            throw error
+        }
+        await reload()
+    }
 }

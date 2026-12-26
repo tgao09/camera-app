@@ -52,14 +52,16 @@ import UIKit
         settings = SettingsModel(store: environment.settings)
         camera = CameraModel(camera: environment.camera, banner: banner)
         dial = DialModel(camera: camera)
-        takes = TakesModel()
         looks = LooksModel(library: LUTLibrary(folders: environment.folders), files: LUTFiles(folders: environment.folders),
                            settings: settings, camera: camera, banner: banner, showsFilm: environment.filmLooks != nil)
         let calibration = CalibrationModel()
         self.calibration = calibration
+        takes = TakesModel(environment: environment, settings: settings, looks: looks, calibration: calibration, banner: banner)
         photo = PhotoModel()
         scopes = ScopesModel(settings: settings)
-        finish = FinishModel()
+        let finish = FinishModel()
+        self.finish = finish
+        takes.onFinished = { finish.takeFinished($0) }
         screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
         report = ReportModel(environment: environment, calibration: calibration)
         report.appLaunched()
@@ -79,6 +81,7 @@ import UIKit
             setCamera(running: true)
             Task { await looks.findDroppedFiles() }
         case .background:
+            takes.appWentToBackground()     // before the camera ends the take
             setCamera(running: false)
             report.appWentToBackground()
         default: break
@@ -125,7 +128,7 @@ import UIKit
     }
 
     private func connectConsumers() {
-        var consumers: [any FrameConsumer] = [environment.preview]
+        var consumers: [any FrameConsumer] = [environment.preview, takes.consumer]
         if let scopes = scopes.consumer { consumers.append(scopes) }
         consumers += guests
         let all = consumers
