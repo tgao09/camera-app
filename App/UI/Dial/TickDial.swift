@@ -1,6 +1,7 @@
 import CamCore
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// A scale that moves under a fixed mark in the middle.
 struct TickDial: View {
@@ -27,8 +28,8 @@ struct TickDial: View {
         }
         .background(.black.opacity(0.35), in: .rect(cornerRadius: 14))
         .contentShape(Rectangle())
-        .onTapGesture { dial.stopGlide() }
         .gesture(DialPan(dial: dial))
+        .onDisappear { dial.dialDisappeared() }
         .sensoryFeedback(trigger: dial.tick) { _, tick in
             tick.isMajor ? .impact(weight: .medium) : .impact(weight: .light, intensity: 0.6)
         }
@@ -61,17 +62,29 @@ struct TickDial: View {
     }
 }
 
+/// Also tells when a finger lands, which stops a running dial before the finger has moved.
+private final class TouchPan: UIPanGestureRecognizer {
+    var onTouch: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        onTouch?()
+    }
+}
+
 /// One finger turns the dial, two turn it slowly. SwiftUI's own drag doesn't tell how many fingers there are.
 private struct DialPan: UIGestureRecognizerRepresentable {
     let dial: DialModel
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> TouchPan {
+        let pan = TouchPan()
+        let dial = dial
+        pan.onTouch = { dial.stopGlide() }
         pan.maximumNumberOfTouches = 2
         return pan
     }
 
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ pan: TouchPan, context: Context) {
         switch pan.state {
         case .began:
             // Without the distance iOS needs to recognise a drag, or the scale would jump.

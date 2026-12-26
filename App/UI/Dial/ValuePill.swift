@@ -43,7 +43,8 @@ private struct ValueCell: View {
         .contentShape(Rectangle())
         .onTapGesture { dial.tap(control) }
         .onLongPressGesture(minimumDuration: 0.4) {
-            if control == .shutter { dial.switchShutterLabel() }
+            // A slow tap on the others is still a tap.
+            if control == .shutter { dial.switchShutterLabel() } else { dial.tap(control) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(control.name)

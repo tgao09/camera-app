@@ -57,14 +57,17 @@ enum DialControl: CaseIterable, Sendable {
     static let requestsPerSecond = 30.0
     private static let doubleTapTime = 0.3
     /// How long the dial shows the dialled value while the camera hasn't confirmed it.
-    private static let confirmTime = Duration.seconds(1)
+    private static let confirmTime = 1.0
+    private static let checkTime = 0.3
     private static let exposureAxes: Set<Axis> = [.iris, .shutter, .iso]
     private static let noteTime = Duration.seconds(4)
 
     private(set) var owner: DialControl?
     private(set) var showsTint = false
     /// The Camera Control button has its own overlay. WP-26 sets this while it is on screen.
-    var isCoveredBySystem = false
+    var isCoveredBySystem = false {
+        didSet { if isCoveredBySystem { endMotion() } }
+    }
     private(set) var note: Note?
     private(set) var tick = Tick()
     /// Goes up by one each time the camera changes this value by itself. The pill flashes on every change.
@@ -84,6 +87,11 @@ enum DialControl: CaseIterable, Sendable {
     @ObservationIgnored private var sendTask: Task<Void, Never>?
     @ObservationIgnored private var glideTask: Task<Void, Never>?
     @ObservationIgnored private var confirmTask: Task<Void, Never>?
+    /// The first exposure request without an answer. Until the camera had time, the snapshot may show an older refusal.
+    @ObservationIgnored private var waitingSince = 0.0
+    @ObservationIgnored private var lastSend = 0.0
+    /// A value just given back to auto, until the camera has done it.
+    @ObservationIgnored private var wantedAuto: ExposureControl?
     @ObservationIgnored private var noteTask: Task<Void, Never>?
     @ObservationIgnored private var lastTap: (control: DialControl, time: Double, ownerBefore: DialControl?)?
     @ObservationIgnored private var lastPlace: Place?
@@ -233,7 +241,13 @@ enum DialControl: CaseIterable, Sendable {
         case .iso: next.iso
         }
         letGo(of: [axis])
-        if let value = setting.manualValue { submit(axis, value) } else { setAuto() }
+        if let value = setting.manualValue { submit(axis, value) } else {
+            setAuto()
+            wantedAuto = control
+            lastSend = seconds()
+            waitingSince = lastSend
+            waitForConfirmation()
+        }
     }
 
     /// Long press on the shutter: angle or time.
@@ -286,6 +300,7 @@ enum DialControl: CaseIterable, Sendable {
 
     func beginDrag() {
         glideTask?.cancel()
+        glideTask = nil
         guard let axis, scale != nil else { return }
         motion = Motion(axis: axis, position: position)
     }
@@ -317,7 +332,12 @@ enum DialControl: CaseIterable, Sendable {
     }
 
     /// A finger on a dial that still runs stops it on the entry it shows.
-    func stopGlide() { endMotion() }
+    func stopGlide() {
+        if glideTask != nil { endMotion() }
+    }
+
+    /// The dial left the screen, and with it the finger.
+    func dialDisappeared() { endMotion() }
 
     /// One entry up or down, for VoiceOver.
     func adjust(_ control: DialControl, by steps: Int) {
@@ -374,6 +394,10 @@ enum DialControl: CaseIterable, Sendable {
 
     private func submit(_ axis: Axis, _ value: Double) {
         if let waiting = pending, waiting.axis != axis { send(waiting.axis, waiting.value) }
+        if Self.exposureAxes.contains(axis) {
+            wantedAuto = nil
+            if Self.exposureAxes.isDisjoint(with: held.keys) { waitingSince = seconds() }
+        }
         held[axis] = value
         pending = (axis, value)
         flush()
@@ -387,6 +411,7 @@ enum DialControl: CaseIterable, Sendable {
         if wait == 0 {
             pending = nil
             send(next.axis, next.value)
+            lastSend = seconds()
             waitForConfirmation()
         } else {
             sendTask = Task { [weak self] in
@@ -429,7 +454,13 @@ enum DialControl: CaseIterable, Sendable {
         if let owner, unavailableReason(owner) != nil { give(to: nil) }
         if snapshot.exposureChange != lastChange {
             lastChange = snapshot.exposureChange
-            if let change = lastChange { announce(change) }
+            if let change = lastChange {
+                if let control = wantedAuto, refusesAuto(control, change) {
+                    giveAllBack(for: control)
+                } else {
+                    announce(change)
+                }
+            }
         }
         guard motion == nil else { return }
         let confirmed = held.filter { axis, value in
@@ -456,18 +487,47 @@ enum DialControl: CaseIterable, Sendable {
         return change.wasRefused || change.madeAuto.contains { dialled.contains(axis(of: DialControl($0), tint: false)) }
     }
 
-    /// Two refusals in a row look the same in the snapshot, so a value that is never confirmed also has an end.
+    /// Two refusals in a row look the same in the snapshot, so whatever isn't confirmed is checked again.
     private func waitForConfirmation() {
-        confirmTask?.cancel()
+        guard confirmTask == nil else { return }
         confirmTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.confirmTime)
-            guard !Task.isCancelled, let self else { return }
-            if let change = self.camera.snapshot.exposureChange, self.wasTurnedDown(change) {
-                self.announce(change)
-            } else if self.motion == nil, self.pending == nil {
-                self.held = [:]
-            }
+            repeat { try? await Task.sleep(for: .seconds(Self.checkTime)) } while self?.checkConfirmation() == false
+            self?.confirmTask = nil
         }
+    }
+
+    /// True when nothing is left to wait for.
+    private func checkConfirmation() -> Bool {
+        let change = seconds() - waitingSince < Self.checkTime ? nil : camera.snapshot.exposureChange
+        if let control = wantedAuto, let change, refusesAuto(control, change) {
+            giveAllBack(for: control)
+        } else if let change, wasTurnedDown(change) {
+            announce(change)
+        } else if motion == nil, pending == nil, seconds() - lastSend > Self.confirmTime {
+            held = [:]
+        }
+        if seconds() - lastSend > Self.confirmTime { wantedAuto = nil }
+        return held.isEmpty && wantedAuto == nil
+    }
+
+    // MARK: Back to auto
+
+    private func refusesAuto(_ control: ExposureControl, _ change: ExposureResolution) -> Bool {
+        change.wasRefused || change.madeManual.contains(control)
+    }
+
+    /// The camera would make the value manual again as long as another one is manual. Without this, a mode that
+    /// takes no mix would never get back to auto.
+    private func giveAllBack(for control: ExposureControl) {
+        let exposure = camera.snapshot.exposure
+        wantedAuto = nil
+        letGo(of: Self.exposureAxes)
+        let others = ExposureControl.allCases.filter { other in
+            other != control && requestedValue(axis(of: DialControl(other), tint: false)) != nil
+        }
+        for other in others { flashes[DialControl(other), default: 0] += 1 }
+        camera.setExposure(ExposureRequest(biasEV: exposure.biasEV))
+        show("This mode can’t mix auto and manual that way. Iris, shutter and ISO are on auto.")
     }
 
     private func show(_ text: String) {

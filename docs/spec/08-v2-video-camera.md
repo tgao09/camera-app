@@ -23,7 +23,8 @@ As built:
 
 - A tap acts at once and doesn’t wait for a second one. The second tap within 0.3 seconds turns the pair into a double-tap. A value that a double-tap made manual keeps the dial.
 - On auto, focus reads `A F 0.42`, by hand `MF 0.42`.
-- The dial shows the dialled value until the camera confirms it, for at most a second. After a refusal it goes back at once and the rest of that drag is ignored.
+- The dial shows the dialled value until the camera confirms it, for at most a second. After a refusal it goes back and the rest of that drag is ignored. A second refusal in a row looks the same in the snapshot, so that one takes 0.3 seconds.
+- `resolveExposure` never gives a value back to auto when the mode takes no mix of auto and manual. The dial then sets all three to auto and says so.
 - The line above the dial also explains controls that can’t move. It takes the place of the white balance stops for 4 seconds, because the whole panel is 140 points high.
 - Once two fingers were on the dial, it stays slow until both have left.
 - A white balance stop sets tint to 0 when coming from auto or *Lock*, and keeps a tint set by hand. *Lock* only works from auto, and a second tap goes back to auto.

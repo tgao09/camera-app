@@ -104,8 +104,39 @@ private final class RequestCounter: Sendable {
     let start = dial.position
     dial.beginDrag()
     dial.endDrag(velocity: 960)     // about 107 entries a second towards near
-    try await eventually { camera.snapshot.focus == .manual((start - 35) / 200) }
-    #expect(dial.position == start - 35)
+    try await eventually { camera.snapshot.focus == .manual((start - 35) / 200) && dial.position == start - 35 }
+}
+
+@MainActor @Test func aFingerOrTheSystemOverlayStopsAFlick() async throws {
+    let setup = try await Setup()
+    let dial = setup.dial, camera = setup.camera
+    dial.tap(.focus)
+    for stop in [{ dial.stopGlide() }, { dial.isCoveredBySystem = true }] {
+        let start = dial.position
+        dial.beginDrag()
+        dial.stopGlide()        // a second finger during a drag changes nothing
+        dial.endDrag(velocity: 960)
+        try await eventually { dial.position < start - 5 }
+        stop()
+        let rest = dial.position
+        #expect(rest == rest.rounded() && rest > start - 35)
+        try await eventually { camera.snapshot.focus == .manual(rest / 200) }
+        #expect(dial.position == rest)
+    }
+}
+
+@MainActor @Test func aModeWithoutMixesGetsBackToAuto() async throws {
+    let setup = try await Setup(accepts: { $0.isFullyManual })
+    let dial = setup.dial, camera = setup.camera
+    camera.setBias(0.5)
+    for _ in 0..<2 {
+        dial.toggleAuto(.iso)
+        try await eventually { camera.snapshot.exposure.isFullyManual }
+        #expect(dial.note?.text == "This mode can’t mix auto and manual that way. The iris and the shutter are now manual.")
+        dial.toggleAuto(.iso)
+        try await eventually(3) { camera.snapshot.exposure == ExposureRequest(biasEV: 0.5) }
+        #expect(dial.note?.text == "This mode can’t mix auto and manual that way. Iris, shutter and ISO are on auto.")
+    }
 }
 
 @MainActor @Test func theDialStopsAtItsEnds() async throws {
