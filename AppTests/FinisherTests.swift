@@ -168,6 +168,40 @@ private func text(_ name: String, beside url: URL) throws -> String {
     try await eventually { events.count("finished") == 1 }
 }
 
+@MainActor @Test func thePhoneTestComesFirst() async throws {
+    let bench = Bench(), finisher = finisher(bench), events = Events()
+    finisher.start { events.add($0) }
+    bench.developer.state.withLock { $0.isStuck = true }
+    finisher.photoChanged(try bench.shoot())
+    try await eventually { bench.written.count == 1 }
+
+    // The photo that is halfway through is given up, and a new one doesn't start.
+    finisher.testChanged(isOpen: true)
+    try await eventually { bench.developer.state.withLock { $0.stops } == 1 }
+    bench.developer.state.withLock { $0.isStuck = false }
+    finisher.photoChanged(try bench.shoot())
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(events.count("finished") == 0 && events.count("failed") == 0)
+    #expect(bench.written.count == 1 && finisher.isBusy.value)
+
+    finisher.testChanged(isOpen: false)
+    try await eventually { events.count("finished") == 2 }
+}
+
+@MainActor @Test func openingTheTestHoldsPhotosAndClosingItLetsThemGo() async throws {
+    let model = AppModel(environment: .fake()), finisher = model.photoFinisher
+    finisher.start { _ in }
+    // It has no details, so it leaves the line as soon as its turn comes.
+    let photo = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    try Data("{}".utf8).write(to: photo)
+    model.bench.open(on: model)
+    finisher.photoChanged(photo)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(finisher.isBusy.value)
+    model.bench.close(on: model)
+    try await eventually { !finisher.isBusy.value }
+}
+
 @MainActor @Test func aNewLookReplacesThePictureOnly() async throws {
     let bench = Bench(), finisher = finisher(bench), events = Events()
     finisher.start { events.add($0) }

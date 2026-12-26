@@ -5,7 +5,8 @@ import Synchronization
 import os
 
 /// Makes finished pictures from RAW photos, one at a time and in the order they were taken. It waits while a take is
-/// recording, while the phone is hot and while the app is in the background, and gives up a photo that is halfway through.
+/// recording, while the phone is hot, during the phone test and while the app is in the background, and gives up a photo
+/// that is halfway through.
 final class PhotoFinisher: PhotoFinishing {
     /// Long enough for the screen of the phone. The full size follows.
     static let previewLongSide = 2048
@@ -22,9 +23,10 @@ final class PhotoFinisher: PhotoFinishing {
         var isInFront = true
         var isRecording = false
         var isCameraHot = false
+        var isTesting = false
         var looksAgain = false
 
-        var mayWork: Bool { report != nil && isInFront && !isRecording && !isCameraHot }
+        var mayWork: Bool { report != nil && isInFront && !isRecording && !isCameraHot && !isTesting }
     }
 
     private enum Outcome { case done, later, failed(any Error), stopped }
@@ -105,6 +107,9 @@ final class PhotoFinisher: PhotoFinishing {
         }
         old?.cancel()
     }
+
+    /// The phone test measures how fast the phone is, so nothing else may work meanwhile.
+    func testChanged(isOpen: Bool) { change { $0.isTesting = isOpen } }
 
     /// iOS stops the GPU work of an app in the background.
     func sceneChanged(isInFront: Bool) {
