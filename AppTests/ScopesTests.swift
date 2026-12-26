@@ -107,6 +107,16 @@ private func reference(_ buffer: CVPixelBuffer) throws -> CodeHistogram {
     }
 }
 
+/// The texture cache used to be freed while the GPU's completion handler still gave textures back to it.
+@Test func aCounterMayGoWhileItsFrameIsStillInUse() async throws {
+    let frame = try await fakeFrame()
+    for _ in 0..<40 {
+        let counter = HistogramCounter()
+        counter.setEnabled(true)
+        _ = try await nextReading(of: counter, after: frame)
+    }
+}
+
 @MainActor @Test func theHistogramOnlyRunsWhileItIsOn() async throws {
     let model = AppModel(environment: .fake())
     model.sceneChanged(to: .active)

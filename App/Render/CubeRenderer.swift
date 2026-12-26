@@ -35,8 +35,13 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
         let table: Table
         let uniforms: CubeUniforms
         let pipeline: any MTLComputePipelineState
+        let linearUniforms: CubeUniforms        // the same LUT for pictures that are linear already
+        let linearPipeline: any MTLComputePipelineState
     }
 
+    /// Only its primaries are used, because the picture is linear already.
+    private static let linearRec2020 = FrameColour(transfer: .sRGB, primaries: .rec2020, matrix: .bt2020,
+                                                   isFullRange: true, bitDepth: 10)
     private static let keptTables = 4       // 2 MB each at the largest size
 
     private let files: LUTFiles
@@ -52,10 +57,12 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
     /// The size doesn't matter here: every frame brings its own output.
     func prepareLive(width: Int, height: Int, look: Look, colour: FrameColour) throws {
         let (table, input) = try table(for: look)
-        let made = Live(table: table,
-                        uniforms: CubeUniforms(colour: colour, input: input, strength: look.strength, size: table.size,
-                                               domainMin: table.domainMin, domainMax: table.domainMax),
-                        pipeline: try pipeline("cubeLive"))
+        func uniforms(_ colour: FrameColour) -> CubeUniforms {
+            CubeUniforms(colour: colour, input: input, strength: look.strength, size: table.size,
+                         domainMin: table.domainMin, domainMax: table.domainMax)
+        }
+        let made = Live(table: table, uniforms: uniforms(colour), pipeline: try pipeline("cubeLive"),
+                        linearUniforms: uniforms(Self.linearRec2020), linearPipeline: try pipeline("cubeStill"))
         lock.withLock { live = made }
     }
 
@@ -66,13 +73,20 @@ final class CubeRenderer: LookRendering, @unchecked Sendable {
                    into: commandBuffer)
     }
 
+    /// For a frame that got mist, halation or a vignette first. `linear` is .rgba16Float, linear Rec.2020, and exactly
+    /// as big as `output`.
+    func encodeLive(_ commandBuffer: any MTLCommandBuffer, linear: any MTLTexture, output: any MTLTexture) throws {
+        guard let live = lock.withLock({ live }) else { throw LookBusy() }
+        guard linear.width == output.width, linear.height == output.height else { throw CubeError.badSize }
+        try encode(live.linearPipeline, live.linearUniforms, table: live.table, luma: linear, chroma: nil, output: output,
+                   into: commandBuffer)
+    }
+
     func renderStill(input: any MTLTexture, look: Look, rows: Range<Int>, output: any MTLTexture, seed: UInt32) throws {
         guard rows.lowerBound >= 0, rows.upperBound <= input.height, !rows.isEmpty,
               output.width == input.width, output.height == rows.count else { throw CubeError.badSize }
         let (table, kind) = try table(for: look)
-        // Only the primaries of this color are used, because the photo is linear already.
-        let linear = FrameColour(transfer: .sRGB, primaries: .rec2020, matrix: .bt2020, isFullRange: true, bitDepth: 10)
-        var uniforms = CubeUniforms(colour: linear, input: kind, strength: look.strength, size: table.size,
+        var uniforms = CubeUniforms(colour: Self.linearRec2020, input: kind, strength: look.strength, size: table.size,
                                     domainMin: table.domainMin, domainMax: table.domainMax)
         uniforms.firstRow = UInt32(rows.lowerBound)
         guard let commandBuffer = GPU.workQueue.makeCommandBuffer() else { throw CubeError.metal("no command buffer") }

@@ -80,6 +80,22 @@ public enum FormatChoice {
         }
         return modes.contains(wanted) ? wanted : modes.min { distance($0) < distance($1) }
     }
+
+    /// `wanted` if it is offered, otherwise the closest: RAW before a finished picture, full size before small.
+    public static func nearest(to wanted: PhotoMode, in modes: [PhotoMode]) -> PhotoMode? {
+        let order: [PhotoMode] = switch wanted {
+        case .proRAW48: [.proRAW48, .bayer12, .heif48]
+        case .heif48: [.heif48, .proRAW48, .bayer12]
+        case .bayer12: [.bayer12, .proRAW48, .heif48]
+        }
+        return order.first(where: modes.contains)
+    }
+
+    /// Which of the photo sizes a format offers to ask for, given in pixels: the smallest that is large enough.
+    /// So 48 MP modes never end up with 24, and the small RAW doesn't ask for 48.
+    public static func photoSizeIndex(for mode: PhotoMode, in pixels: [Int]) -> Int? {
+        pixels.indices.filter { pixels[$0] >= mode.leastPixels }.min { pixels[$0] < pixels[$1] }
+    }
 }
 
 extension VideoMode {

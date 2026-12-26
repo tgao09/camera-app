@@ -38,7 +38,7 @@ final class BayerDeveloper: @unchecked Sendable {
     private struct Held: @unchecked Sendable {
         let raw: CVPixelBuffer
         let output: CVPixelBuffer
-        let planes: [CVMetalTexture]
+        let planes: CachedTextures
         let input: any MTLBuffer
         let isCopy: Bool
     }
@@ -114,7 +114,7 @@ final class BayerDeveloper: @unchecked Sendable {
         encoder.endEncoding()
         Self.tagAsLog2(output)
 
-        let held = Held(raw: raw, output: output, planes: [luma.reference, chroma.reference],
+        let held = Held(raw: raw, output: output, planes: CachedTextures([luma.reference, chroma.reference], of: textures),
                         input: input.buffer, isCopy: input.isCopy)
         isHandedOver = true
         commandBuffer.addCompletedHandler { [weak self] _ in

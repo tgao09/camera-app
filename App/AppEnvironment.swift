@@ -9,7 +9,7 @@ struct AppEnvironment: Sendable {
     var proStorage: any ProStorageProviding
     var preview: any PreviewRendering
     var cubeLooks: (any LookRendering)?   // LUTs
-    var filmLooks: (any LookRendering)?   // nil in a build without the film engine
+    var filmLooks: (any LookRendering)?   // the same `LiveLookPipeline` in the app, so it sees every change of look
     /// Names of parts that are still fake, shown in red on a real phone. Empty in the finished app.
     var fakeParts: [String]
     /// Free space and movie lengths, which tests replace.
@@ -29,6 +29,7 @@ struct AppEnvironment: Sendable {
         let settings = SettingsStore(folders: folders)
         let storage = ProStorage()
         let recorderFactory = Recorders.factory(settings: settings, storage: storage)
+        let looks = liveLooks(folders)
         return AppEnvironment(
             folders: folders,
             settings: settings,
@@ -36,8 +37,8 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
-            filmLooks: FilmEngine.makeRenderer(.live),
+            cubeLooks: looks,
+            filmLooks: looks,
             fakeParts: [])
     }
 
@@ -47,6 +48,7 @@ struct AppEnvironment: Sendable {
         let settings = SettingsStore(folders: folders)
         let storage = FakeProStorage()
         let recorderFactory: RecorderFactory = { _, _ in FakeRecorder(storage: storage) }
+        let looks = liveLooks(folders)
         return AppEnvironment(
             folders: folders,
             settings: settings,
@@ -54,8 +56,12 @@ struct AppEnvironment: Sendable {
             recorderFactory: recorderFactory,
             proStorage: storage,
             preview: PreviewRenderer(),
-            cubeLooks: CubeRenderer(files: LUTFiles(folders: folders)),
-            filmLooks: FilmEngine.makeRenderer(.live),
+            cubeLooks: looks,
+            filmLooks: looks,
             fakeParts: ["camera", "recorder", "Pro Video Storage"])
+    }
+
+    private static func liveLooks(_ folders: AppFolders) -> LiveLookPipeline {
+        LiveLookPipeline(cube: CubeRenderer(files: LUTFiles(folders: folders)), film: FilmEngine.makeRenderer(.live))
     }
 }

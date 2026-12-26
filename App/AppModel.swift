@@ -42,6 +42,8 @@ import UIKit
     /// Consumers that only listen for a while, such as a calibration run or the test bench.
     @ObservationIgnored private var guests: [any FrameConsumer] = []
     @ObservationIgnored private var wantsCamera = false
+    /// The Camera Control button. nil with the fake camera.
+    @ObservationIgnored private var cameraButton: CameraButtonModel?
     /// Camera calls run one after the other, so a quick trip to the background can't end with the camera off.
     @ObservationIgnored private var lastCameraCall: Task<Void, Never>?
 
@@ -68,8 +70,12 @@ import UIKit
         report.appLaunched()
         if environment.settings.wasReset { banner.show("The settings couldn’t be read and are back to their defaults.") }
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
+        if let host = environment.camera as? any CameraButtonHosting {
+            cameraButton = CameraButtonModel(host: host, camera: camera, dial: dial, looks: looks, screen: screen)
+        }
         connectConsumers()
         followPreviewSettings()
+        followLookConditions()
     }
 
     // MARK: Start and stop
@@ -157,5 +163,19 @@ import UIKit
             Task { @MainActor [weak self] in self?.followPreviewSettings() }
         }
         environment.preview.update(current)
+    }
+
+    var lookConditions: LiveLookConditions {
+        LiveLookConditions(thermal: camera.snapshot.thermal, focalLength35: Double(camera.snapshot.stop.rawValue),
+                           usesEngine: settings.usesFilmEngineLive)
+    }
+
+    /// The same for what the live look needs besides the look itself.
+    private func followLookConditions() {
+        guard let looks = environment.filmLooks as? LiveLookPipeline else { return }
+        let current = withObservationTracking { lookConditions } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followLookConditions() }
+        }
+        looks.update(current)
     }
 }

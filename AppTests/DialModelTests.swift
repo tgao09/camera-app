@@ -186,7 +186,8 @@ private final class RequestCounter: Sendable {
     dial.tap(.iris)
     #expect(dial.owner == nil)
     #expect(dial.note?.text == "The 13 mm lens has a fixed iris, f/2.2.")
-    #expect(dial.text(.iris) == "f/2.2")
+    // The new lens is announced before its first values.
+    try await eventually { dial.text(.iris) == "f/2.2" }
 }
 
 @MainActor @Test func theIrisGoesBackToAutoWhenAllThreeAreRefused() async throws {
