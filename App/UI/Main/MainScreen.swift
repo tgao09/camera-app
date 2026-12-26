@@ -24,8 +24,8 @@ struct MainScreen: View {
         .background(Color.black.ignoresSafeArea())
         // Left to right in every language: the buttons belong to the hand that holds the phone.
         .environment(\.layoutDirection, .leftToRight)
-        // Volume buttons and Camera Control. Under a sheet, the file picker, a question about a LUT or the calibration
-        // they only stop a take, so it can always be stopped.
+        // Volume buttons and Camera Control. Under a sheet, the file picker, a question about a LUT, the calibration
+        // or the phone test they only stop a take, so it can always be stopped.
         .onCameraCaptureEvent(isEnabled: isUncovered || screen.isTakeRunning, defaultSoundDisabled: true) { event in
             if event.phase == .ended { screen.pressRecord() }
         }
@@ -34,7 +34,7 @@ struct MainScreen: View {
 
     private var isUncovered: Bool {
         model.screen.sheet == nil && !model.looks.isPickingFiles && model.looks.question == nil
-            && !model.calibration.isOpen
+            && !model.calibration.isOpen && !model.bench.isOpen
     }
 
     private func usualPicture(in size: CGSize) -> CGRect {
@@ -51,11 +51,15 @@ struct MainScreen: View {
             MainSlots.overlays(model, layout: layout).allowsHitTesting(false)
             if model.calibration.isOpen {
                 CalibrationScreen(model: model, layout: layout)
+            } else if model.bench.isOpen {
+                BenchScreen(model: model, layout: layout)
             } else {
                 FocusLayer(model: model, layout: layout)
                 controls(layout)
                 if let notice {
                     NoticeCard(notice: notice) { model.restartCamera() }.placed(layout.card)
+                } else if model.bench.isOffered, !model.screen.isTakeRunning, model.screen.panel == nil {
+                    BenchOffer(model: model).placed(layout.card)
                 } else {
                     bottom.placed(layout.dial, alignment: .bottom)
                 }
