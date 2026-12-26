@@ -23,7 +23,7 @@ struct FocusLayer: View {
                     .position(centre)
                     .allowsHitTesting(false)
                 if !model.camera.snapshot.exposure.isFullyManual {
-                    BrightnessSlider(model: model).placed(layout.focusSlider(besideBoxAt: centre))
+                    BrightnessSlider(model: model).placed(layout.focusSlider(besideBoxAt: centre, isPhoto: model.screen.isPhoto))
                 }
             }
         }
@@ -35,7 +35,9 @@ struct FocusLayer: View {
     }
 
     /// While the looks are open, a hold compares with the normal view instead of locking the focus.
-    private var comparesLooks: Bool { model.screen.panel != nil && model.looks.active != nil }
+    private var comparesLooks: Bool {
+        model.screen.panel != nil && model.looks.active != nil && model.photo.looksOffReason == nil
+    }
 
     private func hold(at point: CGPoint, isDown: Bool) {
         if isDown, comparesLooks {

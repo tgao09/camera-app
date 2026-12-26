@@ -84,7 +84,7 @@ private func processor(ended: @escaping @Sendable () -> Void = {}) -> PhotoProce
     try await eventually { model.camera.isCaptureReady }
     camera.simulate { $0.photoReadiness = .pausing }
     try await eventually { !model.camera.isCaptureReady }
-    #expect(model.screen.recordState == .ready)
+    try await eventually { model.screen.recordState == .ready }
     camera.simulate { $0.photoReadiness = .busy }
     try await eventually { model.screen.recordState == .busy }
 }
