@@ -46,7 +46,7 @@ enum DevelopFile {
     }
 
     /// Only the facts on these lists go into the finished file. A place isn't one of them.
-    private static let exifKeys: [CFString] = [
+    private static var exifKeys: [CFString] { [
         kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifDateTimeDigitized,
         kCGImagePropertyExifOffsetTime, kCGImagePropertyExifOffsetTimeOriginal, kCGImagePropertyExifOffsetTimeDigitized,
         kCGImagePropertyExifSubsecTimeOriginal, kCGImagePropertyExifSubsecTimeDigitized,
@@ -56,10 +56,10 @@ enum DevelopFile {
         kCGImagePropertyExifMeteringMode, kCGImagePropertyExifWhiteBalance, kCGImagePropertyExifFlash,
         kCGImagePropertyExifFocalLength, kCGImagePropertyExifFocalLenIn35mmFilm,
         kCGImagePropertyExifLensMake, kCGImagePropertyExifLensModel, kCGImagePropertyExifLensSpecification,
-    ]
-    private static let tiffKeys: [CFString] = [
+    ] }
+    private static var tiffKeys: [CFString] { [
         kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel, kCGImagePropertyTIFFDateTime,
-    ]
+    ] }
 
     /// `raw` is what `properties(of:)` returned. What it lacks comes from the sidecar.
     static func properties(from raw: [String: Any], sidecar: PhotoSidecar) -> [String: Any] {

@@ -12,6 +12,8 @@ for path in [*pathlib.Path("App").rglob("*.swift"), *pathlib.Path("Packages").rg
         code = line.split("//")[0]
         if re.search(r"\btry!|\bas!|\bfatalError\(", code):
             bad.append(f"{path}:{number}: {line.strip()}")
+        if re.search(r"static let \w+: .*(CFString|CFDictionary|: Any\b|\bAny\])", code) or re.search(r"static let \w+ = \[ *kC\w", code):
+            bad.append(f"{path}:{number}: a static let of a type that isn't Sendable doesn't compile, make it static var {{ }}")
 # On Linux Foundation brings CGRect and its members, on Apple's systems it doesn't.
 for path in pathlib.Path("Packages").rglob("*.swift"):
     text = path.read_text()
