@@ -91,7 +91,7 @@ import UIKit
             .device: DeviceInfo.current(),
             .proStorage: environment.proStorage.state,
             .settings: environment.settings.value,
-            .calibration: Lens.allCases.map { calibration.calibration(for: $0) },
+            .calibration: calibration.reportEntries,
         ]
         if var camera = await askCamera() {
             basics[.formats] = camera.formats
