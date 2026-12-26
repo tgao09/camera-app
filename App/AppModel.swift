@@ -33,6 +33,7 @@ import UIKit
     let photo: PhotoModel
     let scopes: ScopesModel
     let finish: FinishModel
+    let screen: MainScreenModel
 
     /// Consumers that only listen for a while, such as a calibration run or the test bench.
     @ObservationIgnored private var guests: [any FrameConsumer] = []
@@ -53,6 +54,7 @@ import UIKit
         photo = PhotoModel()
         scopes = ScopesModel()
         finish = FinishModel()
+        screen = MainScreenModel(camera: camera, takes: takes, photo: photo, settings: settings, banner: banner)
         environment.preview.setLookRenderers(cube: environment.cubeLooks, film: environment.filmLooks)
         connectConsumers()
         followPreviewSettings()
@@ -75,6 +77,15 @@ import UIKit
         UIApplication.shared.isIdleTimerDisabled = running
         enqueue { camera in
             if running { await camera.start() } else { await camera.stop() }
+        }
+    }
+
+    /// For the button on the screen that says the camera stopped.
+    func restartCamera() {
+        guard wantsCamera else { return }
+        enqueue { camera in
+            await camera.stop()
+            await camera.start()
         }
     }
 

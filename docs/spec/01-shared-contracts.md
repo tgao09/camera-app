@@ -452,6 +452,7 @@ To keep packages apart, `AppModel` holds one small `@MainActor @Observable` mode
 | `photo` | `Photo/PhotoModel.swift` | WP-31 | Photo mode, pending develops, last picture |
 | `scopes` | `Render/ScopesModel.swift` | WP-43 | Histogram bins, which overlays are on |
 | `finish` | `Finish/FinishModel.swift` | WP-41 | The queue of finished copies and its progress |
+| `screen` | `UI/Main/MainScreenModel.swift` | WP-21 | What is open, the record button, the focus box |
 | `settings` | `Store/SettingsModel.swift` | WP-03 | Everything that survives a relaunch |
 
 WP-01 gave some of these models their first members, because `AppModel` or a package in an earlier wave needs the names. The owner may add to them and change how they work, but keeps the names:
@@ -459,7 +460,13 @@ WP-01 gave some of these models their first members, because `AppModel` or a pac
 - `CameraModel` already passes every control on to the camera: `setIris`, `setShutter(seconds:)`, `setShutterAngle`, `setISO`, `setBias`, `setExposure`, `setFocus`, `tapFocus`, `setWhiteBalance`, `select`, `apply`. Setters take a `Setting`, where `.auto` gives the value back to the camera.
 - `TakesModel`: `status`, `secondsLeft`, `blockedReason`, `takes`, `toggleRecording()`, which does nothing until WP-25.
 - `LooksModel`: `looks`, `videoLook`, `photoLook`. `CalibrationModel`: `measured`, `calibration(for:)`.
+- `PhotoModel`: `blockedReason`, `capture()`, which does nothing until WP-31. The shutter and the volume buttons call it.
+- `MainScreenModel`: `panel` (`.looks` or `.lookEditor`, shown in place of the dial), `sheet` (`.modes`, `.library`, `.settings`), `isDrawerOpen`, `pictureRect` (written by the picture view, in points of the whole screen), `isTakeRunning`, `pressRecord()`, `show(photo:)`, `focus`.
 - `ScopesModel`: `showsZebras`, `showsFalseColour`, `desqueeze`, `consumer`.
+
+Rows in the drawer are `DrawerRow` (opens something, with `locksDuringTake` for modes) or `DrawerToggle` (with `usesLiveFrames` for zebras, false color and the histogram, which dims it in the basic preview). Any other button that needs live frames gets `.needsLiveFrames(model)`.
+
+`MainLayout` in `CamCore/Layout` holds the rectangle of every place on the main screen. Its Linux test proves that nothing overlaps, so change a place there and not in a view.
 
 Three helpers are shared by everyone:
 
@@ -501,7 +508,9 @@ struct AppEnvironment: Sendable {
     @ViewBuilder static func overlays(_ model: AppModel, picture: CGRect) -> some View { EmptyView() }
     @ViewBuilder static func modes(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func library(_ model: AppModel) -> some View { EmptyView() }
-    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }
+    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { EmptyView() }   // strip above the shutter
+    @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { EmptyView() }  // under the looks button
+    @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { EmptyView() }  // what to do when recording is off
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View { EmptyView() }
     @ViewBuilder static func settingsRows(_ model: AppModel) -> some View { EmptyView() }
 }
