@@ -68,6 +68,12 @@ struct OpenGateCheck: BenchCheck {
     private func take(_ name: String, _ mode: VideoMode, _ layout: CaptureLayout, movesIris: Bool, keeps: Bool,
                       _ bench: BenchContext) async throws {
         try await bench.watching { frames in
+            if layout == .rawDual {
+                // Looked at before the take, because own Log needs these values even if iOS refuses to record RAW.
+                try await bench.setUp(.video(mode), layout: layout)
+                _ = try await bench.eventually(3) { frames.raw != nil && frames.packing != nil }
+                noteLive(frames, bench)
+            }
             let take = try await bench.record(mode, layout: layout, seconds: 10, keeps: keeps) { take in
                 @MainActor func iris() -> Double { bench.snapshot.readout?.aperture ?? 0 }
                 if movesIris { bench.model.camera.setIris(.manual(2.8)) }
@@ -84,12 +90,15 @@ struct OpenGateCheck: BenchCheck {
             }
             bench.model.camera.setIris(.auto)
             bench.note(take, name)
-            if layout == .rawDual, let raw = frames.raw {
-                bench.note("live.missing", raw.missing.isEmpty ? "none" : raw.missing.joined(separator: ", "))
-                bench.note("live.packing", frames.packing.map { "\($0)" } ?? "unknown")
-                for (key, value) in raw.attachments { bench.note("live.\(key)", value) }
-            }
+            if layout == .rawDual { noteLive(frames, bench) }
         }
+    }
+
+    private func noteLive(_ frames: BenchFrames, _ bench: BenchContext) {
+        guard let raw = frames.raw else { return }
+        bench.note("live.missing", raw.missing.isEmpty ? "none" : raw.missing.joined(separator: ", "))
+        bench.note("live.packing", frames.packing.map { "\($0)" } ?? "unknown")
+        for (key, value) in raw.attachments { bench.note("live.\(key)", value) }
     }
 }
 

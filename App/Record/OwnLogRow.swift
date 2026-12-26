@@ -6,7 +6,7 @@ struct OwnLogRow: View {
     let model: AppModel
 
     var body: some View {
-        let offer = model.settings.ownLogOffer
+        let offer = model.settings.values.ownLogOffer
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(VideoMode.Source.ownLogOpenGate.title, value: Self.state(of: offer))
             if case .hidden(let reason) = offer {

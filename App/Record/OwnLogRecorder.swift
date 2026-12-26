@@ -46,10 +46,15 @@ final class OwnLogRecorder: TakeRecording {
         var failed = 0
         var lastFailure: RecordError?
         var lostInFile = 0              // as the sample recorder counts, with frames the writer didn't take
+        /// Until the first picture is in the file, opening it holds everything up. Frames lost to that are counted,
+        /// but don't end the take. nil = nothing written yet.
+        var lostToOpening: Int?
         var ending: Ending?
         var follower: Task<Void, Never>?
 
         var lost: Int { max(gaps.missing + skipped + failed, lostInFile) }
+        /// What counts against the 1%.
+        var lostInTheTake: Int { max(0, lost - (lostToOpening ?? gaps.missing + skipped)) }
     }
     /// `@unchecked Sendable`: only handed from one queue to the next.
     private struct Rendered: @unchecked Sendable {
@@ -62,16 +67,19 @@ final class OwnLogRecorder: TakeRecording {
     private let maker: any TakeFrameMaking
     private let sink: SampleRecorder
     private let mostInFlight: Int
+    private let gpuPatience: Duration
     private let status = Broadcaster(RecorderStatus.idle)
     private let state = Mutex(State())
     /// Draws, and hands pictures and sound to the writer. So the media queue never waits for either.
     private let queue = DispatchQueue(label: "procam.record.own", qos: .userInteractive, autoreleaseFrequency: .workItem)
 
     /// `patience` is how long a finished picture may wait for the writer. It costs the camera nothing here.
-    /// Tests on a slow Simulator give more of both.
+    /// `gpuPatience` is how long the end of a take waits for the pictures on the GPU.
+    /// Tests on a slow Simulator give more of all three.
     init(maker: any TakeFrameMaking, settings: SettingsStore, storage: ProStorage, patience: Duration = .milliseconds(20),
-         mostInFlight: Int = 3) {
+         gpuPatience: Duration = .seconds(2), mostInFlight: Int = 3) {
         self.maker = maker
+        self.gpuPatience = gpuPatience
         self.mostInFlight = mostInFlight
         sink = SampleRecorder(settings: settings, storage: storage, patience: patience)
     }
@@ -159,6 +167,7 @@ final class OwnLogRecorder: TakeRecording {
             return frameIsDone(failure: failure ?? .notDeveloped("no sample buffer"))
         }
         sink.consume(frame)
+        state.withLock { if $0.lostToOpening == nil { $0.lostToOpening = $0.gaps.missing + $0.skipped } }
         frameIsDone(failure: nil)
     }
 
@@ -177,12 +186,12 @@ final class OwnLogRecorder: TakeRecording {
     /// Inside the lock. The engine hears `.failed` and stops the take, which keeps the file.
     private func endIfTooManyAreLost(_ state: inout State) {
         guard state.phase == .running, state.ending == nil, let job = state.job,
-              OwnPictureRules.losesTooMuch(state.lost, of: state.arrived + state.gaps.missing, rate: job.rate) else { return }
-        let ending = Ending(problem: state.failed * 2 > state.lost ? state.lastFailure : nil)
+              OwnPictureRules.losesTooMuch(state.lostInTheTake, of: state.arrived + state.gaps.missing, rate: job.rate) else { return }
+        let ending = Ending(problem: state.failed * 2 > state.lostInTheTake ? state.lastFailure : nil)
         state.ending = ending
         Log.error(.record, "too many frames lost", [
             "arrived": state.arrived, "missing": state.gaps.missing, "skipped": state.skipped, "failed": state.failed,
-            "lostInFile": state.lostInFile, "reason": ending.problem?.reason ?? "too slow",
+            "lostInFile": state.lostInFile, "lostToOpening": state.lostToOpening ?? -1, "reason": ending.problem?.reason ?? "too slow",
         ])
         status.send(.failed(ending.problem?.localizedDescription ?? TakeResult.tooSlowNote))
     }
@@ -197,7 +206,7 @@ final class OwnLogRecorder: TakeRecording {
         }
         let background = await BackgroundTime.begin("Finish own pictures")
         // What is on the GPU belongs to the take, but a hung GPU must not keep the file open.
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + gpuPatience
         while state.withLock({ $0.inFlight > 0 }), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(5))
         }

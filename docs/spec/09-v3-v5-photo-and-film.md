@@ -220,10 +220,11 @@ As built:
 As built:
 
 - `OwnLogOffer` in `CamCore` turns the bench’s results into a yes, or a no with a reason. `useResults` keeps the answer in `AppSettings.ownLog`, and it holds for one iOS build. The row *Open gate, own Log* in the settings shows it. The camera never lists or starts a mode that isn’t allowed. Only the bench, which names a layout, may.
-- The white balance gains have to come with every live frame, because those of a file would tint the picture. Pattern, levels and color matrix may come from the RAW file that check 9 decoded. That file was made at 24 mm, so then the mode is offered on that lens only.
+- The white balance gains have to come with every live frame, because those of a file would tint the picture. Pattern, levels and color matrix may come from the RAW file that check 9 decoded. That file was made at 24 mm, so then the mode is offered on that lens only. Check 9 looks at the live frames before it records, so a phone without Pro Video Storage can still offer own Log in HEVC.
+- Check 12 has to pass as a whole. So a failed ProRes part hides HEVC too, although the report shows each part.
 - 25 and 30 fps are offered only if check 12’s 95th percentile, 30 ms at most for 24 fps, is lower in the same proportion. A codec is offered only if check 12 recorded frames with it, and ProRes only if check 6 passed as well.
 - `OwnLogRecorder` does everything but the picture: at most 3 frames in flight, counting, sound, and the file through `SampleRecorder`. The picture comes from a `TakeFrameMaking`, here `OwnLogFrames`. WP-51 needs only another one of those.
-- Lost frames are gaps, frames that came while 3 others were on the way, frames the GPU failed on, and frames the writer didn’t take. The take ends when they pass 1% of the frames so far, counted as at least 20 seconds’ worth, so that one hiccup at the start doesn’t end it. The result is `TakeResult.tooSlow`, or an error if most of them failed.
+- Lost frames are gaps, frames that came while 3 others were on the way, frames the GPU failed on, and frames the writer didn’t take. The take ends when they pass 1% of the frames so far, counted as at least 20 seconds’ worth, so that one hiccup doesn’t end it. Frames lost while the file is being opened are in the take’s count, but not in the 1%. The result is `TakeResult.tooSlow`, or an error if most of them failed.
 - The capture engine ends the take at `serious` heat (`VideoMode.isTooHot`), and refuses to start one.
 - A failed take never switches `rawDual` off, because there is no other layout for this mode.
 - *Verify on phone:* bench checks 9 and 12, a 60-second take, colors next to Log 2 of the same lens, HEVC Main 10 at 4224 x 3024 and 250 Mbit/s, heat, and whether every live frame has its gains.

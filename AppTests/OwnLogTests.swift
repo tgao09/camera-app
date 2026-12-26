@@ -10,6 +10,8 @@ import Testing
 private let level: UInt16 = 674         // middle grey with the values below
 private let ownLog = VideoMode(source: .ownLogOpenGate, width: 640, height: 480, rate: .fps24, codec: .hevc10)
 
+private let greyRow = (0..<ownLog.width / 2).flatMap { _ in BayerPacking.littleEndian.bytes(level, level) }
+
 /// A grey `btp2` frame with the color values that a camera frame carries.
 private func makeRAW(_ index: Int, hasValues: Bool = true) throws -> CameraFrame {
     var made: CVPixelBuffer?
@@ -18,10 +20,8 @@ private func makeRAW(_ index: Int, hasValues: Bool = true) throws -> CameraFrame
     let buffer = try #require(made)
     CVPixelBufferLockBaseAddress(buffer, [])
     let base = try #require(CVPixelBufferGetBaseAddress(buffer))
-    let pair = BayerPacking.littleEndian.bytes(level, level), bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-    for row in 0..<ownLog.height {
-        for at in 0..<ownLog.width / 2 * 3 { base.storeBytes(of: pair[at % 3], toByteOffset: row * bytesPerRow + at, as: UInt8.self) }
-    }
+    let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+    for row in 0..<ownLog.height { base.advanced(by: row * bytesPerRow).copyMemory(from: greyRow, byteCount: greyRow.count) }
     CVPixelBufferUnlockBaseAddress(buffer, [])
     if hasValues {
         // The camera sees exactly Apple's primaries, so equal samples are grey.
@@ -74,6 +74,7 @@ private struct Bench {
         url = try folders.takes().appending(path: "test.mov")
         let maker = maker ?? OwnLogFrames(calibrations: CalibrationStore(folders: folders), record: nil)
         recorder = OwnLogRecorder(maker: maker, settings: settings, storage: ProStorage(), patience: .seconds(2),
+                                  gpuPatience: .seconds(20),
                                   mostInFlight: mostInFlight)
     }
 
@@ -157,6 +158,15 @@ private struct Bench {
         #expect(result.endReason == TakeResult.tooSlow)
         #expect(result.videoFrames >= 3 && result.droppedFrames >= 5, "\(result)")
         #expect(FileManager.default.fileExists(atPath: bench.url.path))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSlowStartIsCountedButDoesNotEndTheTake() async throws {
+        let bench = try Bench(maker: PretendFrames { if $0 == 0 { Thread.sleep(forTimeInterval: 0.6) } })
+        try await bench.start()
+        try await bench.feed(0..<40)
+        let result = try await bench.recorder.stop(reason: "user")
+        #expect(result.endReason == "user")
+        #expect(result.videoFrames >= 3 && result.droppedFrames >= 5, "\(result)")
     }
 
     @Test(.timeLimit(.minutes(1))) func aFrameThatFailsIsCountedAndTheTakeGoesOn() async throws {

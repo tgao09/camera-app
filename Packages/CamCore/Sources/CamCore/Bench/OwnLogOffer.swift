@@ -16,7 +16,7 @@ public enum OwnLogOffer: Codable, Hashable, Sendable {
             switch self {
             case .notTested: "Hidden until the phone test has shown that this phone is fast enough."
             case .noColourValues: "Hidden, because the RAW frames of this phone don’t carry the color values it needs."
-            case .tooSlow: "Hidden, because this phone didn’t pass the speed test."
+            case .tooSlow: "Hidden, because this phone didn’t pass every part of the speed test."
             case .notRecorded: "Hidden, because the speed test couldn’t make a recording. Run it again with more free space."
             }
         }
@@ -24,8 +24,10 @@ public enum OwnLogOffer: Codable, Hashable, Sendable {
 
     /// `checks` are the results of one run of the bench.
     public init(_ checks: [BenchCheckResult]) {
-        func check(_ id: Int) -> BenchCheckResult? { checks.first { $0.id == id && $0.status != .skipped } }
-        guard let gate = check(9), let missing = Self.names(gate.values["live.missing"]), let speed = check(12) else {
+        func check(_ id: Int) -> BenchCheckResult? { checks.first { $0.id == id } }
+        // Check 9 looks at the frames before it records. So it may know them although its recordings were skipped.
+        guard let gate = check(9), var missing = Self.names(gate.values["live.missing"]),
+              let speed = check(12), speed.status != .skipped else {
             self = .hidden(.notTested)
             return
         }
@@ -33,6 +35,9 @@ public enum OwnLogOffer: Codable, Hashable, Sendable {
         // The gains belong to the white balance of the moment, and those of another take would tint the picture.
         var lenses = Lens.allCases
         if !missing.isEmpty {
+            // A file may use another scale, so both levels come from the same place.
+            let levels: Set = ["black level", "white level"]
+            if !missing.isDisjoint(with: levels) { missing.formUnion(levels) }
             guard missing.isDisjoint(with: ["red factor", "blue factor"]),
                   let missingInFile = Self.names(gate.values["rawDual.decoded.missing"]),
                   missing.isDisjoint(with: missingInFile) else {

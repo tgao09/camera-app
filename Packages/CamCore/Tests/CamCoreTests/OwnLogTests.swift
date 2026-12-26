@@ -40,9 +40,17 @@ private func checks(live: String = "none", decoded: String? = "none", time: Doub
     #expect(OwnLogOffer(checks(live: "red factor, blue factor")) == .hidden(.noColourValues))
     #expect(OwnLogOffer(checks(live: "color matrix", decoded: "color matrix")) == .hidden(.noColourValues))
     #expect(OwnLogOffer(checks(live: "color matrix", decoded: nil)) == .hidden(.noColourValues))
+    #expect(OwnLogOffer(checks(live: "black level", decoded: "white level")) == .hidden(.noColourValues))
     let filled = OwnLogOffer(checks(live: "black level, color matrix"))
     #expect(filled.allows(mode(), lens: .wide24))
     #expect(!filled.allows(mode(), lens: .tele100))
+}
+
+@Test func ownLogDoesNotNeedARAWRecording() {
+    // Without reserved space check 9 can't record RAW, and still sees the frames.
+    var results = checks(decoded: nil, proRes: false, main: .skipped)
+    results[1].status = .skipped
+    #expect(OwnLogOffer(results).allows(mode(), lens: .tele100))
 }
 
 @Test func ownLogIsOfferedAsFarAsItWasProven() {

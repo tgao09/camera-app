@@ -61,6 +61,7 @@ struct BenchTools: Sendable {
     @ObservationIgnored private(set) var isInFront = true
     /// The camera as it was before the test.
     @ObservationIgnored private var before: CameraSnapshot?
+    @ObservationIgnored private var ownLogBefore: OwnLogOffer?
 
     init(environment: AppEnvironment, settings: SettingsModel, report: ReportStore) {
         self.environment = environment
@@ -129,6 +130,7 @@ struct BenchTools: Sendable {
         model.screen.isDrawerOpen = false
         model.screen.focus.clear()
         before = model.camera.snapshot
+        ownLogBefore = settings.values.ownLogOffer
         last = nil
         stage = .intro
         holdOtherWork(true, on: model)
@@ -244,8 +246,8 @@ struct BenchTools: Sendable {
         Task {
             let bench = BenchContext(check: 0, model: model, runner: self)
             // The camera keeps the mode it has, so a layout that was switched off would stay until the next change, and
-            // the list of modes wouldn't have our own Log yet.
-            await bench.restore(before, setsUpAgain: settings.ownLog != nil || settings.layouts.contains { !$0.works })
+            // so would the list of modes with or without our own Log.
+            await bench.restore(before, setsUpAgain: settings.values.ownLogOffer != ownLogBefore || settings.layouts.contains { !$0.works })
         }
     }
 

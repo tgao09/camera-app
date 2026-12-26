@@ -7,8 +7,8 @@ import VideoToolbox
 /// Develops the sensor's own frames into Apple Log 2, for `OwnLogRecorder`.
 /// `@unchecked Sendable`: the variables are set in `prepare`, before the first frame, and then only touched on the recorder's queue.
 final class OwnLogFrames: TakeFrameMaking, @unchecked Sendable {
-    /// About 1.9 GB a minute, a quarter of ProRes RAW.
-    static let hevcBitsPerSecond = 250_000_000
+    /// 250 Mbit/s at full size, about 1.9 GB a minute, a quarter of ProRes RAW.
+    static func hevcBitsPerSecond(for mode: VideoMode) -> Int { 250_000_000 * (mode.width * mode.height) / (4224 * 3024) }
 
     let input = FrameKind.bayer12
     private let calibrations: CalibrationStore
@@ -56,7 +56,7 @@ final class OwnLogFrames: TakeFrameMaking, @unchecked Sendable {
                                        AVVideoHeightKey: mode.height]
         if mode.codec == .hevc10 {
             settings[AVVideoCompressionPropertiesKey] = [
-                AVVideoAverageBitRateKey: hevcBitsPerSecond,
+                AVVideoAverageBitRateKey: hevcBitsPerSecond(for: mode),
                 AVVideoExpectedSourceFrameRateKey: mode.rate.timecodeBase,
                 AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
             ] as [String: Any]
