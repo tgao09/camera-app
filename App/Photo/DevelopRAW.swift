@@ -35,7 +35,13 @@ enum DevelopRAW {
         }
     }
 
-    static func open(_ url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance?) throws -> CIRAWFilter {
+    /// How much light above white the decoder hands on. 0, Apple's default, squeezes the photo into what a normal screen
+    /// shows, and then a film look has no real highlights left to roll off or to glow. 2 is the most there is.
+    static let highlightRange: Float = 2
+
+    /// `highlightRange` differs only where the two are compared.
+    static func open(_ url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance?,
+                     highlightRange: Float = Self.highlightRange) throws -> CIRAWFilter {
         guard let raw = CIRAWFilter(imageURL: url) else { throw DevelopError.unreadable }
         // First, because it decides what the others can do. RAW 9 costs far more, and Apple knows of wrong colors with it
         // in a working color space of one's own, which is what we use. A fixed version also keeps an update of iOS from
@@ -44,13 +50,17 @@ enum DevelopRAW {
         if let version = [CIRAWDecoderVersion.version8DNG, .version8].first(where: versions.contains) { raw.decoderVersion = version }
         raw.boostAmount = 0
         raw.boostShadowAmount = 0
+        // Not 0 by itself. It would take a little light off everything, which darkens and tints the shadows.
+        raw.shadowBias = 0
         if raw.isLocalToneMapSupported { raw.localToneMapAmount = 0 }
         if raw.isContrastSupported { raw.contrastAmount = 0 }
         if raw.isSharpnessSupported { raw.sharpnessAmount = 0 }
         if raw.isDetailSupported { raw.detailAmount = 0 }
         raw.isGamutMappingEnabled = false
-        raw.extendedDynamicRangeAmount = 0
+        raw.extendedDynamicRangeAmount = highlightRange
         if raw.isHighlightRecoverySupported { raw.isHighlightRecoveryEnabled = true }
+        // The default differs from file to file.
+        if raw.isLensCorrectionSupported { raw.isLensCorrectionEnabled = true }
         // ProRAW comes with its noise already reduced.
         let isPlain = mode == .bayer12
         if raw.isLuminanceNoiseReductionSupported { raw.luminanceNoiseReductionAmount = isPlain ? 0.1 : 0 }
@@ -61,6 +71,13 @@ enum DevelopRAW {
         }
         raw.exposure = Float(offsetEV(mode))
         return raw
+    }
+
+    /// For the log and the report: how iOS reads this file.
+    static func facts(_ raw: CIRAWFilter) -> String {
+        "version \(raw.decoderVersion.rawValue), \(Int(raw.nativeSize.width))x\(Int(raw.nativeSize.height)), "
+            + "baseline exposure \(raw.baselineExposure), "
+            + "lens correction \(raw.isLensCorrectionSupported ? "supported" : "not supported")"
     }
 
     /// The photo as linear Rec.2020, with its first row at the top and not turned yet.
@@ -111,14 +128,15 @@ enum DevelopRAW {
         var red: Double             // linear, the average of the middle tenth
         var green: Double
         var blue: Double
-        var brightest: Double       // anywhere. At 1.0 or below with a lamp in the picture, iOS cuts off the highlights
+        var brightest: Double       // anywhere. Near 1.0 with a lamp in the picture, iOS cuts off the highlights
         /// Stops from this card to the other.
         func stops(to other: Card) -> Double { log2(max(other.green, 1e-6) / max(green, 1e-6)) }
     }
 
     /// Takes a moment: never on the main thread.
-    static func card(in url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance? = nil) throws -> Card {
-        let raw = try open(url, mode: mode, whiteBalance: whiteBalance)
+    static func card(in url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance? = nil,
+                     highlightRange: Float = Self.highlightRange) throws -> Card {
+        let raw = try open(url, mode: mode, whiteBalance: whiteBalance, highlightRange: highlightRange)
         let side = max(raw.nativeSize.width, raw.nativeSize.height)
         guard side > 0 else { throw DevelopError.unreadable }
         return card(in: try texture(raw, scale: min(1, 1024 / side), context: makeContext(), storage: .shared))

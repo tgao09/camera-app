@@ -46,12 +46,12 @@ extension CaptureEngine {
 
     func failedLayouts(of mode: CaptureMode) -> Set<CaptureLayout> {
         guard let video = mode.video else { return [] }
-        return settings.value.layouts(for: video, iosBuild: DeviceInfo.iosBuild, thatWork: false)
+        return settings.value.layouts(for: video, iosBuild: DeviceInfo.layoutKey, thatWork: false)
     }
 
     func remember(_ layout: CaptureLayout, for mode: CaptureMode, works: Bool) {
         guard let video = mode.video else { return }
-        let build = DeviceInfo.iosBuild
+        let build = DeviceInfo.layoutKey
         guard !settings.value.layouts(for: video, iosBuild: build, thatWork: works).contains(layout) else { return }
         settings.update { $0.remember(layout, for: video, iosBuild: build, works: works) }
     }
@@ -102,7 +102,7 @@ extension CaptureEngine {
         try inConfiguration {
             try connect(camera, layout: layout, mode: mode)
             try setUp(camera, format: format, mode: mode, stop: stop)
-            try setUpPhotoOutput(for: format)
+            try setUpPhotoOutput(for: format, mode: mode)
             // The lists may be incomplete until the commit, so a miss here isn't final.
             _ = try choosePixelFormats(layout: layout, format: format)
             settleConnections()
@@ -113,7 +113,7 @@ extension CaptureEngine {
                 throw CameraError.layout("the output doesn't offer the format's own pixels")
             }
             if let video = mode.video { try chooseMovieCodec(for: video) }
-            try setUpPhotoOutput(for: format)       // ProRAW may only be offered now
+            try setUpPhotoOutput(for: format, mode: mode)       // ProRAW may only be offered now
         }
         if case .photo(let photo) = mode { try checkPhotoModes(wanted: photo, lens: stop.lens, format: format) }
         // Adding an input can reset them.
@@ -354,6 +354,8 @@ extension CaptureEngine {
     private func checkCodec(for mode: CaptureMode, layout: CaptureLayout, camera: AVCaptureDevice) throws {
         // Our own Log is encoded from pictures the app makes, so the output has no say in it.
         guard let video = mode.video, video.source != .ownLogOpenGate else { return }
+        // The writer path encodes HEVC with the app's own settings when iOS has none, see `writerSettings`.
+        if video.codec == .hevc10, layout == .singleStream { return }
         let codec = video.codec.avCodec
         func offered() -> [AVVideoCodecType] {
             videoOutput?.availableVideoCodecTypesForAssetWriter(writingTo: .mov) ?? movieOutput?.availableVideoCodecTypes ?? []

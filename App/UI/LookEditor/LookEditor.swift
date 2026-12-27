@@ -46,7 +46,7 @@ struct LookEditor: View {
                     Button {
                         picked = slider
                         // Or it would look broken.
-                        if slider == .gateWeave { model.banner.show("Gate weave only shows in finished copies of video.") }
+                        if slider == .gateWeave { model.banner.show("Gate weave only shows in exported video.") }
                     } label: {
                         VStack(spacing: 0) {
                             Text(slider.title).font(.system(size: 13, weight: isPicked ? .semibold : .regular))

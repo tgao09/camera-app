@@ -49,6 +49,7 @@ extension VideoCodec {
         switch self {
         case .proRes422HQ: "ProRes 422 HQ"
         case .proRes422: "ProRes 422"
+        case .proRes422LT: "ProRes 422 LT"
         case .proResRAW: "ProRes RAW"
         case .hevc10: "HEVC 10-bit"
         }

@@ -86,20 +86,24 @@ import Observation
 
     /// Why this take can't have a finished copy, in plain words. nil = it can.
     func reasonAgainst(_ take: LibraryTake) -> String? {
-        guard take.drive == nil else { return "This take is on a drive, and copies are only made of takes on the phone." }
-        guard take.isCleanTake else { return "The clean take was deleted, and a copy can only be made from it." }
+        guard take.drive == nil else { return "This take is on a drive. Only takes on the phone can be exported here." }
+        guard take.isCleanTake else { return "The original take was deleted, and an export can only be made from it." }
         guard let plan = take.plan else { return "The details of this take are missing, so its colors are unknown." }
-        if plan.bakesLook { return "This take was recorded with its look, so it is finished already." }
+        if plan.bakesLook { return "This take was recorded with its look in the file, so there is no Log picture left to export." }
         if plan.mode.isRAW, settings.rawUnreadableIOSBuild == DeviceInfo.iosBuild { return FinishError.rawNotReadable.localizedDescription }
         return nil
     }
 
     func add(_ take: LibraryTake, look: Look, preset: FinishPreset, crops: Bool) {
+        add(take, look: look, preset: preset, framing: crops ? take.plan?.framing ?? .none : .none)
+    }
+
+    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, framing: FramingGuide) {
         guard let plan = take.plan else { return }
         // Small enough that counting frames up from it never overflows.
         let seed = UInt32.random(in: 0..<1_000_000_000)
         change {
-            $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: crops ? plan.framing : .none, seed: seed))
+            $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: framing, seed: seed))
         }
         work()
     }
@@ -286,7 +290,7 @@ import Observation
             change { $0.failed(job.id, problem: error.localizedDescription) }
         }
         Log.error(.finish, "copy failed", ["look": job.look.id, "mode": plan.mode.settingsKey, "error": "\(error)"])
-        banner.show("No finished copy of \(TakeName(fileName: plan.fileName)?.stem ?? plan.fileName). \(error.localizedDescription)")
+        banner.show("No export of \(TakeName(fileName: plan.fileName)?.stem ?? plan.fileName). \(error.localizedDescription)")
     }
 
     /// nil: the job is gone from the queue, because its take is.

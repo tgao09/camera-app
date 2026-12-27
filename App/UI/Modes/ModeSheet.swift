@@ -104,6 +104,7 @@ extension AppModel {
         if isPhotoMode { screen.panel = nil }
         // ProRes doesn't go there, so the choice is over.
         if settings.recordPlace == .phone, mode.codec.usesProStorage { settings.recordPlace = .fast }
+        if mode.usesAppleLog, mode.codec.usesProStorage { settings.defaultVideoCodec = mode.codec }
         Task { await camera.apply(.video(mode)) }
     }
 }

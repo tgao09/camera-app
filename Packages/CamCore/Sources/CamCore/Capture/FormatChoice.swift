@@ -10,8 +10,8 @@ public enum FormatChoice {
     public static func standardMode(_ source: VideoMode.Source, rate: FrameRate = .fps24,
                                     codec: VideoCodec? = nil) -> VideoMode {
         switch source {
-        case .log2: VideoMode(source: source, width: 3840, height: 2160, rate: rate, codec: codec ?? .proRes422HQ)
-        case .log2OpenGate: VideoMode(source: source, width: 1920, height: 1440, rate: rate, codec: codec ?? .proRes422HQ)
+        case .log2: VideoMode(source: source, width: 3840, height: 2160, rate: rate, codec: codec ?? .proRes422LT)
+        case .log2OpenGate: VideoMode(source: source, width: 1920, height: 1440, rate: rate, codec: codec ?? .proRes422LT)
         case .rawOpenGate: VideoMode(source: source, width: 4224, height: 3024, rate: rate, codec: codec ?? .proResRAW)
         case .ownLogOpenGate: VideoMode(source: source, width: 4224, height: 3024, rate: rate, codec: codec ?? .hevc10)
         }
@@ -61,7 +61,8 @@ public enum FormatChoice {
     /// Every mode the camera has a format for. Whether our own Log may be shown is up to `OwnLogOffer`.
     public static func videoModes(in formats: [FormatRecord]) -> [VideoMode] {
         let kinds: [(VideoMode.Source, VideoCodec)] = [
-            (.log2, .proRes422HQ), (.log2, .hevc10), (.log2OpenGate, .proRes422HQ), (.rawOpenGate, .proResRAW),
+            (.log2, .proRes422LT), (.log2, .proRes422HQ), (.log2, .hevc10),
+            (.log2OpenGate, .proRes422LT), (.log2OpenGate, .proRes422HQ), (.rawOpenGate, .proResRAW),
             (.ownLogOpenGate, .hevc10), (.ownLogOpenGate, .proRes422HQ),
         ]
         return kinds.flatMap { source, codec in

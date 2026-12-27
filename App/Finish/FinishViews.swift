@@ -7,7 +7,7 @@ struct FinishRow: View {
 
     var body: some View {
         if let text = model.finish.shortText {
-            DrawerRow(model: model, title: "Finished copies", icon: "wand.and.stars", value: text) {
+            DrawerRow(model: model, title: "Exports", icon: "wand.and.stars", value: text) {
                 if model.screen.isTakeRunning {
                     model.banner.show("The library opens after the take.")
                 } else {
@@ -27,7 +27,7 @@ struct FinishSettings: View {
         @Bindable var settings = model.settings
         FinishPresetPicker(selection: $settings.finishPreset)
             .disabled(!settings.makesFinishedCopies)
-        Toggle("Crop finished copies to the framing guide", isOn: $settings.cropsFinishedCopies)
+        Toggle("Crop these exports to the framing guide", isOn: $settings.cropsFinishedCopies)
             .disabled(!settings.makesFinishedCopies)
     }
 }
@@ -36,8 +36,8 @@ struct FinishPresetPicker: View {
     @Binding var selection: FinishPreset
 
     var body: some View {
-        Picker("Finished copies", selection: $selection) {
-            ForEach(FinishPreset.allCases, id: \.self) { Text("\($0.title), \($0.details)").tag($0) }
+        Picker("Format", selection: $selection) {
+            ForEach(FinishPreset.graded, id: \.self) { Text("\($0.title), \($0.details)").tag($0) }
         }
     }
 }
@@ -48,10 +48,12 @@ struct FinishSection: View {
 
     var body: some View {
         if !model.finish.queue.jobs.isEmpty {
-            Section("Finished copies") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Exporting").font(.system(size: 15, weight: .semibold))
                 ForEach(model.finish.queue.jobs) { job in FinishJobRow(finish: model.finish, job: job) }
-                    .selectionDisabled()
             }
+            .padding(12)
+            .background(.white.opacity(0.08), in: .rect(cornerRadius: 12))
         }
     }
 }
@@ -92,52 +94,53 @@ private struct FinishJobRow: View {
     }
 }
 
-/// Adds a copy by hand, with any look.
+/// Exports a take by hand: a graded video with any look, or a file that stays Log 2 for grading elsewhere.
 struct MakeCopyScreen: View {
+    private enum Kind: Hashable { case graded, log }
+
     let model: AppModel
     let take: LibraryTake
-    @State private var lookID: String
+    @State private var kind: Kind
+    @State private var look: Look?
     @State private var preset: FinishPreset
-    @State private var crops: Bool
+    @State private var framing: FramingGuide
+    @State private var halation = 1.0
+    @State private var mist = 0.0
     @Environment(\.dismiss) private var dismiss
 
     init(model: AppModel, take: LibraryTake) {
         self.model = model
         self.take = take
-        _lookID = State(initialValue: (take.plan?.look ?? model.looks.videoLook ?? model.looks.looks.first)?.id ?? "")
+        // Log is what most takes are exported for, unless the take was already given a look in the library.
+        _kind = State(initialValue: .log)
+        _look = State(initialValue: take.plan?.look ?? model.looks.looks.first)
         _preset = State(initialValue: model.settings.finishPreset)
-        _crops = State(initialValue: model.settings.cropsFinishedCopies)
+        _framing = State(initialValue: model.settings.cropsFinishedCopies ? take.plan?.framing ?? .none : .none)
     }
 
-    /// The take keeps its look as it was, even if it was changed or deleted since.
-    private var looks: [Look] {
-        let own = take.plan?.look
-        return [own].compactMap { $0 } + model.looks.looks.filter { $0.id != own?.id }
+    private var looks: [Look] { model.looks.looks(with: take.plan?.look) }
+    /// Also the shape that an older take was framed for.
+    private var crops: [FramingGuide] {
+        let own = take.plan?.framing ?? .none
+        return own == .none || FramingGuide.choices.contains(own) ? FramingGuide.choices : FramingGuide.choices + [own]
     }
+    private var canExport: Bool { model.finish.reasonAgainst(take) == nil && (kind == .log || look != nil) }
 
     var body: some View {
         NavigationStack {
             Group {
                 if let reason = model.finish.reasonAgainst(take) {
-                    ContentUnavailableView("No finished copy", systemImage: "film", description: Text(reason))
-                } else if looks.isEmpty {
-                    ContentUnavailableView("No looks yet", systemImage: "wand.and.stars", description: Text("Import a LUT first."))
+                    ContentUnavailableView("Nothing to export", systemImage: "film", description: Text(reason))
                 } else {
                     form
                 }
             }
-            .navigationTitle("Finished copy")
+            .navigationTitle("Export \(take.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Make copy") {
-                        if let look = looks.first(where: { $0.id == lookID }) {
-                            model.finish.add(take, look: look, preset: preset, crops: crops)
-                        }
-                        dismiss()
-                    }
-                    .disabled(model.finish.reasonAgainst(take) != nil || !looks.contains { $0.id == lookID })
+                    Button("Export") { export() }.disabled(!canExport)
                 }
             }
         }
@@ -147,17 +150,43 @@ struct MakeCopyScreen: View {
     private var form: some View {
         Form {
             Section {
-                Picker("Look", selection: $lookID) {
-                    ForEach(looks) { Text($0.name).tag($0.id) }
+                Picker("Export", selection: $kind) {
+                    Text("Log 2, to grade").tag(Kind.log)
+                    Text("Graded video").tag(Kind.graded)
                 }
-                FinishPresetPicker(selection: $preset)
-                if let framing = take.plan?.framing, framing != .none {
-                    Toggle("Crop to \(framing.label)", isOn: $crops)
+                .pickerStyle(.segmented)
+            } footer: {
+                Text(kind == .log
+                    ? "Stays Apple Log 2 without any look or LUT, as \(FinishPreset.log.details). Grade it in DaVinci Resolve like the take itself."
+                    : "The look goes into the picture for good. The result is an ordinary Rec.709 video.")
+            }
+            if kind == .log {
+                Section("Added to the Log picture") {
+                    LookSliderRow(slider: .halation, value: $halation)
+                    LookSliderRow(slider: .mist, value: $mist)
+                }
+            } else {
+                LookSections(looks: looks, look: $look)
+                Section { FinishPresetPicker(selection: $preset) }
+            }
+            Section {
+                Picker("Crop", selection: $framing) {
+                    Text("Full picture").tag(FramingGuide.none)
+                    ForEach(crops, id: \.self) { Text($0.label).tag($0) }
                 }
             } footer: {
-                Text("The copy goes beside the take, which stays untouched. ProCam makes it while the app is open.")
+                Text("The recorded take stays untouched. ProCam exports while the app is open, and the file appears beside the take.")
             }
         }
+    }
+
+    private func export() {
+        switch kind {
+        case .log: model.finish.add(take, look: .log(LookEffects(halation: halation, mist: mist)), preset: .log, framing: framing)
+        case .graded:
+            if let look { model.finish.add(take, look: look, preset: preset, framing: framing) }
+        }
+        dismiss()
     }
 }
 
@@ -169,9 +198,9 @@ extension LibraryTake {
         }
     }
 
-    /// "LOOK-day250-print83"
+    /// "day250-print83", or "log2-halation"
     var copyName: String {
         let name = movie.deletingPathExtension().lastPathComponent
-        return name.range(of: "_LOOK-").map { String(name[name.index(after: $0.lowerBound)...]) } ?? name
+        return name.range(of: "_LOOK-").map { String(name[$0.upperBound...]) } ?? name
     }
 }

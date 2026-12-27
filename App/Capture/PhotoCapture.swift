@@ -99,21 +99,25 @@ extension CaptureEngine {
     // MARK: Setting up
 
     /// Together with the format, which decides about the sizes. All of this is slow once the session runs.
-    func setUpPhotoOutput(for format: AVCaptureDevice.Format) throws {
+    /// Plain RAW gets a setup of its own: beside ProRAW, 48 MP and responsive capture, iOS listed no Bayer type on tony's phone.
+    func setUpPhotoOutput(for format: AVCaptureDevice.Format, mode: CaptureMode) throws {
         guard let photoOutput else { return }
-        if let largest = format.supportedMaxPhotoDimensions.max(by: { $0.pixels < $1.pixels }),
+        let isPlainRAW = mode == .photo(.bayer12), sizes = format.supportedMaxPhotoDimensions
+        let size = isPlainRAW ? FormatChoice.photoSizeIndex(for: .bayer12, in: sizes.map(\.pixels)).map { sizes[$0] }
+            : sizes.max { $0.pixels < $1.pixels }
+        if let largest = size,
            largest.pixels != photoOutput.maxPhotoDimensions.pixels {
             try ObjC.catching("maxPhotoDimensions") { photoOutput.maxPhotoDimensions = largest }
         }
         if photoOutput.maxPhotoQualityPrioritization != .balanced {
             try ObjC.catching("maxPhotoQualityPrioritization") { photoOutput.maxPhotoQualityPrioritization = .balanced }
         }
-        if photoOutput.isAppleProRAWSupported, !photoOutput.isAppleProRAWEnabled {
-            try ObjC.catching("isAppleProRAWEnabled") { photoOutput.isAppleProRAWEnabled = true }
+        if photoOutput.isAppleProRAWSupported, photoOutput.isAppleProRAWEnabled == isPlainRAW {
+            try ObjC.catching("isAppleProRAWEnabled") { photoOutput.isAppleProRAWEnabled = !isPlainRAW }
         }
         // Lets the next photo start while the last one is still being processed.
-        if photoOutput.isResponsiveCaptureSupported, !photoOutput.isResponsiveCaptureEnabled {
-            try ObjC.catching("isResponsiveCaptureEnabled") { photoOutput.isResponsiveCaptureEnabled = true }
+        if photoOutput.isResponsiveCaptureSupported, photoOutput.isResponsiveCaptureEnabled == isPlainRAW {
+            try ObjC.catching("isResponsiveCaptureEnabled") { photoOutput.isResponsiveCaptureEnabled = !isPlainRAW }
         }
     }
 
@@ -122,7 +126,7 @@ extension CaptureEngine {
         var offered = offeredPhotoModes(format)
         if !offered.contains(wanted) {
             // Like the codecs of video, the lists sometimes need one more empty configuration.
-            try inConfiguration { try setUpPhotoOutput(for: format) }
+            try inConfiguration { try setUpPhotoOutput(for: format, mode: .photo(wanted)) }
             offered = offeredPhotoModes(format)
         }
         Log.info(.camera, "photo output", [
@@ -133,8 +137,13 @@ extension CaptureEngine {
         ])
         // Nothing at all says more about this setup than about the lens.
         guard !offered.isEmpty else { throw CameraError.layout("the photo output offers no mode") }
-        missingPhotoModes[lens] = Set(PhotoMode.allCases).subtracting(offered)
+        // A setup only tells about its own modes. The others stay as they were until they are tried.
+        let judged = PhotoMode.allCases.filter { ($0 == .bayer12) == (wanted == .bayer12) }
+        missingPhotoModes[lens, default: []].subtract(judged)
+        missingPhotoModes[lens, default: []].formUnion(Set(judged).subtracting(offered))
         guard offered.contains(wanted) else {
+            // Plain RAW's own setup has ProRAW switched off, so it can't say that ProRAW works.
+            if wanted == .bayer12, missingPhotoModes[lens]?.contains(.proRAW48) != true { offered.append(.proRAW48) }
             throw CameraError.photoNotOffered(wanted, nearest: FormatChoice.nearest(to: wanted, in: offered))
         }
     }
@@ -144,7 +153,7 @@ extension CaptureEngine {
         // Plain RAW must not see a zoom while it is being taken, and the other modes allow one.
         if state.value.mode == .photo(.bayer12) { await finishPhotos(within: .seconds(10)) }
         let now = state.value
-        guard case .photo(let photo) = mode, case .photo = now.mode, layout == nil || layout == .photo, now.layout == .photo,
+        guard case .photo(let photo) = mode, case .photo(let old) = now.mode, (photo == .bayer12) == (old == .bayer12), layout == nil || layout == .photo, now.layout == .photo,
               isConfigured, session.isRunning, acceptsControls, stop.lens == now.stop.lens, let device,
               let index = FormatChoice.index(for: mode, in: formatRecords(of: stop.lens, camera: device)),
               device.formats.indices.contains(index), device.formats[index] == device.activeFormat else { return false }

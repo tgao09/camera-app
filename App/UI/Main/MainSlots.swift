@@ -34,13 +34,11 @@ import SwiftUI
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { BlockedActions(model: model) }
     /// `DrawerRow` and `DrawerToggle`.
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
-        DrawerRow(model: model, title: "Video mode", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
+        DrawerRow(model: model, title: "Recording format", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
         RecordPlaceRow(model: model)
         FramingRow(model: model)
-        AnamorphicRow(model: model)
         BakedLookRow(model: model)
-        PhotosRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)
         ScopesRows(model: model)

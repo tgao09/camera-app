@@ -45,7 +45,7 @@ private let screen = CGSize(width: 874, height: 402)
     guides.toggle(.none)
     guides.toggle(.r1x1)
     #expect(guides.isEmpty)
-    #expect(FramingGuide.choices.map(\.label) == ["16:9", "9:16", "2.39", "4:5", "1:1"])
+    #expect(FramingGuide.choices.map(\.label) == ["4:3", "16:9", "2.39:1", "9:16", "1:1"])
 }
 
 private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [VideoMode] {
@@ -55,9 +55,9 @@ private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [V
 @Test func theModeSheetGroupsByKindAndCodec() throws {
     let offered = modes(.log2) + modes(.log2, .hevc10) + modes(.log2OpenGate) + modes(.rawOpenGate).prefix(2)
     let offers = ModeOffer.list(offered)
-    #expect(offers.map(\.title) == ["4K Log 2", "4K Log 2", "Open gate small, Log 2, 1920 x 1440",
-                                    "Open gate RAW, 4224 x 3024"])
-    #expect(offers.map(\.id.codec.title) == ["ProRes 422 HQ", "HEVC 10-bit", "ProRes 422 HQ", "ProRes RAW"])
+    #expect(offers.map(\.title) == ["4K Log 2, 16:9", "4K Log 2, 16:9", "Small Log 2, 4:3, 1920 x 1440",
+                                    "ProRes RAW, 4:3, 4224 x 3024"])
+    #expect(offers.map(\.id.codec.title) == ["ProRes 422 LT", "HEVC 10-bit", "ProRes 422 LT", "ProRes RAW"])
     #expect(Set(offers.map(\.id)).count == 4)
     #expect(offers.flatMap(\.modes) == offered)
     let raw = try #require(offers.last)
@@ -68,7 +68,7 @@ private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [V
 }
 
 @Test func theModeSheetSaysWhatAModeCostsInSpace() {
-    let log = FormatChoice.standardMode(.log2), hevc = FormatChoice.standardMode(.log2, codec: .hevc10)
+    let log = FormatChoice.standardMode(.log2, codec: .proRes422HQ), hevc = FormatChoice.standardMode(.log2, codec: .hevc10)
     var storage = ProStorageState(status: .ready, initialBytes: 40_000_000_000, remainingBytes: 40_000_000_000)
     func text(_ mode: VideoMode, measured: Double? = nil, free: Int64? = 100_000_000_000) -> String {
         mode.spaceText(storage: storage, freeDiskBytes: free, measuredBytesPerSecond: measured)

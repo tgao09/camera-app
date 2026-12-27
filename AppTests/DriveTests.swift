@@ -149,7 +149,7 @@ import Testing
         try await eventually { bench.mode?.codec == .hevc10 }
         #expect(model.settings.recordPlace == .phone)
         await model.drive.choose(.fast)
-        try await eventually { bench.mode?.codec == .proRes422HQ }
+        try await eventually { bench.mode?.codec == .proRes422LT }
     }
 
     @Test(.timeLimit(.minutes(1))) func phoneAtAHighRateMeansHEVC() async throws {

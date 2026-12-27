@@ -37,6 +37,7 @@ struct HistogramView: View {
             }
             Self.mark(0, colour: .white.opacity(0.8), in: context, size: size)
             if let clipStops { Self.mark(clipStops, colour: .red, in: context, size: size) }
+            if clipStops == nil, let white { Self.mark(white, colour: .orange, in: context, size: size) }
         }
         .overlay(alignment: .topLeading) {
             if let source {
@@ -44,6 +45,9 @@ struct HistogramView: View {
             }
         }
     }
+
+    /// Photo mode's preview ends at white. The RAW file keeps more above it, so this isn't called the clip point.
+    private var white: Double? { reading?.kind == .photoPreview ? log2(1 / 0.18) : nil }
 
     /// Says when the numbers aren't those of the file.
     private var source: String? {
@@ -59,6 +63,7 @@ struct HistogramView: View {
             label("−8", at: -8, width: geometry.size.width)
             label("0", at: 0, width: geometry.size.width)
             if let clipStops { label("clip", at: clipStops, width: geometry.size.width, colour: .red) }
+            if clipStops == nil, let white { label("white", at: white, width: geometry.size.width, colour: .orange) }
             // From about 4.5 stops up, the two would touch.
             if (clipStops ?? 0) < 4 { label("+7", at: 7, width: geometry.size.width) }
         }

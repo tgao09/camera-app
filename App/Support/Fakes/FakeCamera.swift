@@ -11,7 +11,7 @@ struct FakeCameraError: LocalizedError {
 /// A camera for the Simulator and for tests. It accepts every request a real one would, and sends the frames
 /// described in `FakePattern`. They are 1920 x 1080 whatever the mode says.
 actor FakeCamera: CameraControlling {
-    static let log2Mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422HQ)
+    static let log2Mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422LT)
 
     private struct NoPreviewLayer: CameraPreviewSource {
         func attach(to layer: AVCaptureVideoPreviewLayer) {}
@@ -228,8 +228,8 @@ actor FakeCamera: CameraControlling {
         let rates = [FrameRate.fps24, FrameRate(frames: 25), FrameRate(frames: 30),
                      FrameRate(frames: 24_000, seconds: 1001), FrameRate(frames: 30_000, seconds: 1001)]
         let shapes: [(VideoMode.Source, Int, Int, VideoCodec)] = [
-            (.log2, 3840, 2160, .proRes422HQ), (.log2, 3840, 2160, .hevc10),
-            (.log2OpenGate, 1920, 1440, .proRes422HQ), (.rawOpenGate, 4224, 3024, .proResRAW),
+            (.log2, 3840, 2160, .proRes422LT), (.log2, 3840, 2160, .hevc10),
+            (.log2OpenGate, 1920, 1440, .proRes422LT), (.rawOpenGate, 4224, 3024, .proResRAW),
         ]
         return LensCapabilities(
             lens: lens, apertureStops: stops, apertureRange: stops[0]...stops[stops.count - 1],

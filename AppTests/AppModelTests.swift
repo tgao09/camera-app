@@ -47,7 +47,7 @@ import Testing
 @MainActor @Test func aRefusedLensShowsABanner() async throws {
     let model = makeModel(preview: FakePreview())
     await model.camera.apply(.video(VideoMode(source: .log2OpenGate, width: 1920, height: 1440, rate: .fps24,
-                                              codec: .proRes422HQ)))
+                                              codec: .proRes422LT)))
     await model.camera.select(.mm48)
     #expect(model.banner.message?.text == "48 mm isn't available in open gate.")
 }

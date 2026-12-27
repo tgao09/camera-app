@@ -7,13 +7,31 @@ struct LooksPanel: View {
     let model: AppModel
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(caption).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(1).padding(.horizontal, 6)
+            strip
+        }
+        .padding(8)
+        .background(.black.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+
+    /// What the choice does to the file, because that is the question.
+    private var caption: String {
+        if model.screen.isPhoto { return "The RAW file never changes. A look only goes into the picture you export." }
+        return model.takes.bakesLook ? "This look goes into the recorded file." : "Only for the preview. The recorded file stays clean Log 2."
+    }
+
+    private var strip: some View {
         HStack(spacing: 8) {
             ScrollViewReader { reader in
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        LookChip(name: "None", isActive: model.looks.active == nil) { model.looks.apply(nil) }
+                        LookChip(name: "No look", isActive: model.looks.active == nil) { model.looks.apply(nil) }
                             .id("")
-                        ForEach(model.looks.looks) { look in chip(look).id(look.id) }
+                        ForEach(LookGroup.list(model.looks.looks)) { group in
+                            if group.family != .effects { LookGroupLabel(group: group) }
+                            ForEach(group.looks) { look in chip(look).id(look.id) }
+                        }
                         Button { model.looks.isPickingFiles = true } label: {
                             Label("Import", systemImage: "plus")
                                 .font(.system(size: 15))
@@ -28,13 +46,13 @@ struct LooksPanel: View {
                 .scrollIndicators(.hidden)
                 .onAppear { reader.scrollTo(model.looks.active?.id ?? "", anchor: .center) }
             }
-            PanelButton(icon: "slider.horizontal.3", label: "Change this look") { model.screen.panel = .lookEditor }
-                .disabled(model.looks.active == nil)
-                .opacity(model.looks.active == nil ? 0.35 : 1)
+            PanelButton(icon: "slider.horizontal.3", label: "Grain, halation and more") {
+                // Without a look, the sliders work on the plain picture.
+                if model.looks.active == nil, let plain = model.looks.current(Look.effectsOnlyID) { model.looks.apply(plain) }
+                if model.looks.active != nil { model.screen.panel = .lookEditor }
+            }
             PanelButton(icon: "chevron.down", label: "Close the looks") { model.screen.panel = nil }
         }
-        .padding(8)
-        .background(.black.opacity(0.5), in: .rect(cornerRadius: 16))
     }
 
     /// Swiping up is a shortcut to the sliders.
@@ -49,6 +67,32 @@ struct LooksPanel: View {
     private func edit(_ look: Look) {
         model.looks.apply(look)
         model.screen.panel = .lookEditor
+    }
+}
+
+/// Films and LUTs apart, because one is a simulation and the other a table.
+struct LookGroup: Identifiable {
+    let family: Look.Family
+    var looks: [Look]
+    var id: String { family.rawValue }
+
+    static func list(_ looks: [Look]) -> [LookGroup] {
+        [Look.Family.effects, .film, .lut].compactMap { family in
+            let own = looks.filter { $0.family == family }
+            return own.isEmpty ? nil : LookGroup(family: family, looks: own)
+        }
+    }
+}
+
+struct LookGroupLabel: View {
+    let group: LookGroup
+
+    var body: some View {
+        Text(group.family == .film ? "FILM" : "LUT")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.leading, 6)
+            .accessibilityLabel(group.family.title)
     }
 }
 

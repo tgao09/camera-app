@@ -101,6 +101,15 @@ import Observation
         if photoLook == nil { photoLook = looks.first { $0.id == settings.photoLookID } }
     }
 
+    /// For a photo or take that has a look already: `own` as it was kept, even if it was changed or deleted here since.
+    func looks(with own: Look?) -> [Look] {
+        guard let own else { return looks }
+        return looks.contains { $0.id == own.id } ? looks.map { $0.id == own.id ? own : $0 } : [own] + looks
+    }
+
+    /// The look as it comes from the strip, with the sliders that were moved for it there.
+    func current(_ id: String) -> Look? { looks.first { $0.id == id } }
+
     // MARK: The active look
 
     private var isPhoto: Bool { camera.snapshot.mode?.isPhoto ?? false }

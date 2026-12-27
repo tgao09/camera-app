@@ -239,6 +239,32 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         #expect(try bench.files().count == 2)
     }
 
+    @Test(.timeLimit(.minutes(1))) func anotherLookIsKeptWithTheTake() async throws {
+        let bench = Bench()
+        try await bench.run()
+        try await bench.record()
+        await bench.model.takes.toggleRecording()
+        try await eventually { bench.model.takes.library.count == 1 && bench.model.takes.status == .idle }
+        let take = try #require(bench.model.takes.library.first)
+        let look = Look.log(LookEffects(halation: 0.5))
+        try await bench.model.takes.setLook(look, of: take)
+        #expect(bench.model.takes.library.first?.plan?.look == look)
+        await bench.model.takes.reload()
+        #expect(bench.model.takes.library.first?.plan?.look == look && bench.model.takes.library.first?.movie == take.movie)
+    }
+
+    @Test func photosAndVideosShareTheirDays() throws {
+        let folder = URL(filePath: "/x/Takes"), start = Date(timeIntervalSince1970: 1_798_000_000)
+        func take(_ day: String, _ name: String, _ minutes: Double) -> LibraryTake {
+            LibraryTake(movie: folder.appending(path: "\(day)/\(name).mov"), date: start + minutes * 60, day: day, bytes: 1)
+        }
+        let takes = [take("2026-12-27", "c", 1500), take("2026-12-26", "b", 20), take("2026-12-26", "a", 10)]
+        let days = LibraryItem.days(photos: [], takes: takes, filter: .all)
+        #expect(days.map(\.id) == ["2026-12-27", "2026-12-26"] && days.last?.items.map(\.title) == ["b", "a"])
+        #expect(LibraryItem.days(photos: [], takes: takes, filter: .photos).isEmpty)
+        #expect(days.first?.items.first?.original == takes[0].movie)
+    }
+
     @Test func takesStayOutOfBackups() async throws {
         let folders = AppFolders.temporary()
         await TakeStore(folders: folders).excludeFromBackup()
@@ -250,6 +276,7 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
 /// Called at the end of the other screenshots, because only one test at a time can turn the phone.
 @MainActor func takeScreenshotOfTheLibrary() async throws {
     let bench = Bench()
+    bench.model.settings.makesFinishedCopies = true
     bench.model.looks.videoLook = Look(id: "cube.test", name: "Neutral 709", kind: .cube(file: "bundle:neutral709.cube", input: .appleLog2))
     try await bench.run()
     defer { bench.model.sceneChanged(to: .background) }

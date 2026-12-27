@@ -99,12 +99,12 @@ private func layouts() -> [MainLayout] {
 @Test func textsOnTheMainScreen() {
     #expect(FrameRate.choices.map(\.label) == ["24", "25", "30", "23.976", "29.97"])
     let log = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422HQ)
-    #expect(log.shortText == "4K 24 Log 2")
+    #expect(log.shortText == "4K 24 Log 2 HQ")
     var hevc = log
     hevc.codec = .hevc10
     #expect(hevc.shortText == "4K 24 Log 2 HEVC")
     let raw = VideoMode(source: .rawOpenGate, width: 4224, height: 3024, rate: FrameRate.choices[3], codec: .proResRAW)
-    #expect(CaptureMode.video(raw).shortText == "OG 23.976 RAW")
+    #expect(CaptureMode.video(raw).shortText == "4:3 23.976 RAW")
     #expect(CaptureMode.photo(.proRAW48).aspect == 4.0 / 3)
     #expect(TimeLeft(seconds: 400) == TimeLeft(seconds: 419))
     #expect(TimeLeft(seconds: 400)?.text == "6 min left")

@@ -182,10 +182,7 @@ extension CaptureEngine {
         var settings: [String: Any] = [:], metadata: [AVMetadataItem] = []
         // Our own Log is made from Bayer frames, for which iOS recommends nothing. `OwnLogFrames` has the settings.
         if plan.mode.source != .ownLogOpenGate {
-            guard let recommended = try ObjC.catching("recommendedVideoSettings", {
-                videoOutput.recommendedVideoSettings(forVideoCodecType: codec, assetWriterOutputFileType: .mov, outputFileURL: url)
-            }) else { throw CameraError.layout("no settings for \(codec.rawValue)") }
-            settings = recommended
+            settings = try writerSettings(videoOutput, mode: plan.mode, url: url)
         }
         if plan.mode.isRAW {
             guard let recommended = try ObjC.catching("recommendedMovieMetadata", {
@@ -194,7 +191,31 @@ extension CaptureEngine {
             metadata = recommended
         }
         return RecorderSetup(videoSettings: settings, metadata: metadata,
-                             timeScale: videoOutput.recommendedMediaTimeScaleForAssetWriter,
+                             timeScale: plan.mode.rate.mediaTimeScale(recommended: videoOutput.recommendedMediaTimeScaleForAssetWriter),
                              rotationDegrees: angle, movieOutput: nil)
+    }
+
+    /// iOS's own settings where it has some. For ProRes RAW inside the phone it refuses to answer when it is told where the file
+    /// goes, so it is asked without the place, and last the app names codec and size itself. HEVC in Log 2 isn't on its list either,
+    /// although the encoder makes it: our own Log uses the same settings.
+    private func writerSettings(_ output: AVCaptureVideoDataOutput, mode: VideoMode, url: URL) throws -> [String: Any] {
+        let codec = mode.codec.avCodec
+        let offered = output.availableVideoCodecTypesForAssetWriter(writingTo: .mov).contains(codec)
+        if offered || mode.isRAW {
+            let withPlace = try? ObjC.catching("recommendedVideoSettings with URL") {
+                output.recommendedVideoSettings(forVideoCodecType: codec, assetWriterOutputFileType: .mov, outputFileURL: url)
+            }
+            if let settings = withPlace { return settings }
+            let withoutPlace = try? ObjC.catching("recommendedVideoSettings") {
+                output.recommendedVideoSettings(forVideoCodecType: codec, assetWriterOutputFileType: .mov)
+            }
+            if let settings = withoutPlace {
+                Log.info(.camera, "writer settings without the file's place", ["codec": codec.rawValue])
+                return settings
+            }
+        }
+        guard mode.isRAW || mode.codec == .hevc10 else { throw CameraError.layout("no settings for \(codec.rawValue)") }
+        Log.info(.camera, "writer settings made by the app", ["codec": codec.rawValue])
+        return OwnLogFrames.videoSettings(for: mode)
     }
 }

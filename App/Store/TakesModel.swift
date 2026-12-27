@@ -511,6 +511,14 @@ import UIKit
         await reload()
     }
 
+    /// Keeps another look for a clean take, for the next time it is opened and for its exports.
+    func setLook(_ look: Look?, of take: LibraryTake) async throws {
+        try await store.setLook(look, of: take)
+        guard let index = library.firstIndex(where: { $0.id == take.id }) else { return }
+        library[index].plan?.look = look
+        library[index].result?.plan.look = look
+    }
+
     /// `keepsCopies` deletes only the clean take. Its details stay with the finished copies.
     func delete(_ takes: [LibraryTake], keepsCopies: Bool = false) async throws {
         do {

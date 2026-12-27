@@ -86,7 +86,8 @@ actor CaptureEngine: CameraControlling {
         var snapshot = CameraSnapshot()
         let source = settings.value.defaultVideoSource
         // Only 4K comes as HEVC, which is what fits outside the fast space.
-        let codec: VideoCodec? = settings.value.recordPlace == .phone && source == .log2 ? .hevc10 : nil
+        let chosen = source == .log2 || source == .log2OpenGate ? settings.value.defaultVideoCodec : nil
+        let codec: VideoCodec? = settings.value.recordPlace == .phone && source == .log2 ? .hevc10 : chosen?.usesProStorage == false ? nil : chosen
         snapshot.mode = .video(FormatChoice.standardMode(source, rate: settings.value.defaultFrameRate, codec: codec))
         state = Broadcaster(snapshot)
         (eventStream, events) = AsyncStream.makeStream(of: CameraEvent.self)

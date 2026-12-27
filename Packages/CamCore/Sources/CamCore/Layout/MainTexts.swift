@@ -15,10 +15,10 @@ extension FrameRate {
 extension VideoMode.Source {
     public var title: String {
         switch self {
-        case .log2: "4K Log 2"
-        case .log2OpenGate: "Open gate small, Log 2"
-        case .rawOpenGate: "Open gate RAW"
-        case .ownLogOpenGate: "Open gate, own Log"
+        case .log2: "4K Log 2, 16:9"
+        case .log2OpenGate: "Small Log 2, 4:3"
+        case .rawOpenGate: "ProRes RAW, 4:3"
+        case .ownLogOpenGate: "Full sensor Log 2, 4:3"
         }
     }
 }
@@ -26,12 +26,17 @@ extension VideoMode.Source {
 extension VideoMode {
     /// The line under the timecode: "4K 24 Log 2".
     public var shortText: String {
-        let codecNote = codec == .hevc10 ? " HEVC" : ""
+        let codecNote = switch codec {
+        case .hevc10: " HEVC"
+        case .proRes422HQ: " HQ"
+        case .proRes422LT: " LT"
+        case .proRes422, .proResRAW: ""
+        }
         return switch source {
         case .log2: "\(height == 2160 ? "4K" : "\(height)p") \(rate.label) Log 2\(codecNote)"
-        case .log2OpenGate: "OG \(rate.label) Log 2\(codecNote)"
-        case .rawOpenGate: "OG \(rate.label) RAW"
-        case .ownLogOpenGate: "OG \(rate.label) own Log"
+        case .log2OpenGate: "4:3 \(rate.label) Log 2\(codecNote)"
+        case .rawOpenGate: "4:3 \(rate.label) RAW"
+        case .ownLogOpenGate: "4:3 \(rate.label) Full Log"
         }
     }
 }

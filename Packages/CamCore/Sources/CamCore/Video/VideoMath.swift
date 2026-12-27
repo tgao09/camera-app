@@ -12,6 +12,7 @@ public enum StorageEstimate {
         switch codec {
         case .proRes422HQ: 3.55
         case .proRes422: 2.36
+        case .proRes422LT: 1.65
         case .proResRAW: 3.8
         case .hevc10: 0.9
         }
@@ -44,6 +45,7 @@ extension FramingGuide {
         case .r239: 2.39
         case .r4x5: 4.0 / 5
         case .r1x1: 1
+        case .r4x3: 4.0 / 3
         }
     }
     /// Largest centred rectangle of this shape, sides rounded down to even numbers.

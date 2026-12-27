@@ -2,36 +2,43 @@ import CamCore
 import SwiftUI
 import UIKit
 
-/// All takes by day, newest first. Title and Done button come from the sheet around it.
+/// Photos and videos together by day, newest first. Title and Done button come from the sheet around it.
 struct LibraryScreen: View {
     let model: AppModel
 
+    @State private var filter = LibraryItem.Filter.all
+    @State private var isSelecting = false
     @State private var selection: Set<URL> = []
-    @State private var editMode = EditMode.inactive
+    @State private var showsPhoto = false
     @State private var played: LibraryTake?
     @State private var shared: SharedFiles?
     @State private var renamed: LibraryTake?
     @State private var newTitle = ""
     /// Empty = no question is open.
-    @State private var doomed: [LibraryTake] = []
+    @State private var doomed: [LibraryItem] = []
     @State private var problem: String?
-    @State private var copied: LibraryTake?
+    @State private var exported: LibraryTake?
     /// A take on a drive that was tapped.
     @State private var located: LibraryTake?
 
-    private struct Day: Identifiable {
-        var id: String
-        var takes: [LibraryTake]
-    }
-
     var body: some View {
-        list
-            .environment(\.editMode, $editMode)
-            .toolbar { toolbar }
+        let days = LibraryItem.days(photos: model.photo.photos, takes: model.takes.library, filter: filter)
+        grid(days)
+            .overlay { if days.isEmpty { empty } }
+            .toolbar { toolbar(days) }
             .task { await reload() }
             .refreshable { await reload() }
+            // A screen of its own: pushed, the swipe to the next photo would compete with the one back.
+            .fullScreenCover(isPresented: $showsPhoto) {
+                NavigationStack {
+                    PhotoViewer(model: model)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsPhoto = false } } }
+                }
+                .preferredColorScheme(.dark)
+            }
             .fullScreenCover(item: $played) { TakePlayerScreen(model: model, take: $0) }
-            .sheet(item: $copied) { MakeCopyScreen(model: model, take: $0) }
+            .sheet(item: $exported) { MakeCopyScreen(model: model, take: $0) }
             .sheet(item: $shared) { ShareFiles(urls: $0.urls).ignoresSafeArea() }
             .alert("Rename", isPresented: isPresented($renamed), presenting: renamed) { take in
                 TextField("Name", text: $newTitle)
@@ -41,14 +48,14 @@ struct LibraryScreen: View {
                 Text("The number, time and lens stay in front of the name.")
             }
             .alert(question, isPresented: Binding(get: { !doomed.isEmpty }, set: { if !$0 { doomed = [] } }),
-                   presenting: doomed.isEmpty ? nil : doomed) { takes in
-                Button("Delete", role: .destructive) { delete(takes, keepsCopies: false) }
-                if takes.contains(where: { $0.isCleanTake && !$0.copies.isEmpty }) {
-                    Button("Delete, but keep finished copies", role: .destructive) { delete(takes, keepsCopies: true) }
+                   presenting: doomed.isEmpty ? nil : doomed) { items in
+                Button("Delete", role: .destructive) { delete(items, keepsCopies: false) }
+                if items.contains(where: { if case .take(let take) = $0 { take.isCleanTake && !take.copies.isEmpty } else { false } }) {
+                    Button("Delete, but keep exported videos", role: .destructive) { delete(items, keepsCopies: true) }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { takes in
-                Text(consequence(of: takes))
+            } message: { items in
+                Text(consequence(of: items))
             }
             // The banner is under the sheet, so problems get an alert here.
             .alert("That didn’t work", isPresented: isPresented($problem)) {
@@ -56,80 +63,104 @@ struct LibraryScreen: View {
             } message: {
                 Text(problem ?? "")
             }
+            .background {
+                Color.clear.alert(located?.drive?.driveName ?? "", isPresented: isPresented($located), presenting: located) { _ in
+                    Button("OK", role: .cancel) {}
+                } message: { take in
+                    Text("This take isn’t on the phone. In the Files app or on a computer it is \(take.drive?.path ?? "").")
+                }
+            }
     }
 
     private func reload() async {
+        await model.photo.refresh()
         await model.takes.reload()
         if let reason = model.takes.loadProblem { problem = reason }
     }
 
-    // MARK: The list
+    // MARK: The grid
 
-    private var list: some View {
-        List(selection: $selection) {
-            FinishSection(model: model)
-            ForEach(days) { day in
-                Section(title(of: day.id)) {
-                    ForEach(day.takes) { take in row(take) }
+    private func grid(_ days: [LibraryItem.Day]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                Picker("Show", selection: $filter) {
+                    ForEach(LibraryItem.Filter.allCases) { Text($0.rawValue).tag($0) }
                 }
-            }
-            if !model.takes.library.isEmpty {
-                Section {} footer: { Text(spaceText).monospacedDigit() }
-            }
-        }
-        .overlay {
-            if model.takes.library.isEmpty {
-                if model.takes.isLoading {
-                    ProgressView()
-                } else {
-                    ContentUnavailableView("No takes yet", systemImage: "film.stack", description: Text(spaceText))
-                }
-            }
-        }
-        .alert(located?.drive?.driveName ?? "", isPresented: isPresented($located), presenting: located) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { take in
-            Text("This take isn’t on the phone. In the Files app or on a computer it is \(take.drive?.path ?? "").")
-        }
-    }
-
-    private func row(_ take: LibraryTake) -> some View {
-        TakeRow(take: take)
-            .contentShape(Rectangle())
-            // While selecting, the list handles the tap itself.
-            .gesture(TapGesture().onEnded { open(take) }, isEnabled: !editMode.isEditing)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if !editMode.isEditing { open(take) } }
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(take.drive == nil ? "Delete" : "Remove") { doomed = [take] }.tint(.red)
-                if take.drive == nil {
-                    Button("Rename") { askForName(take) }.tint(.gray)
-                    Button("Share") { share([take]) }.tint(.blue)
-                }
-            }
-            .contextMenu {
-                if take.drive == nil {
-                    Button("Share", systemImage: "square.and.arrow.up") { share([take]) }
-                    Button("Make finished copy", systemImage: "wand.and.stars") { copied = take }
-                    ForEach(take.finishedCopies) { copy in
-                        Menu(copy.copyName) {
-                            Button("Play", systemImage: "play") { played = copy }
-                            Button("Share", systemImage: "square.and.arrow.up") { share([copy]) }
-                        }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 360)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                FinishSection(model: model)
+                ForEach(days) { day in
+                    Text(title(of: day.id)).font(.system(size: 15, weight: .semibold)).padding(.top, 8)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 3)], spacing: 3) {
+                        ForEach(day.items) { cell($0) }
                     }
-                    Button("Rename", systemImage: "pencil") { askForName(take) }
                 }
-                Button(take.drive == nil ? "Delete" : "Remove", systemImage: "trash", role: .destructive) { doomed = [take] }
+                if !days.isEmpty {
+                    Text(spaceText).font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().padding(.vertical, 12)
+                }
             }
+            .padding(.horizontal, 12)
+        }
     }
 
-    private var days: [Day] {
-        var days: [Day] = []
-        for take in model.takes.library {
-            if days.last?.id == take.day { days[days.count - 1].takes.append(take) }
-            else { days.append(Day(id: take.day, takes: [take])) }
+    private var empty: some View {
+        Group {
+            if model.takes.isLoading {
+                ProgressView()
+            } else {
+                ContentUnavailableView(filter == .videos ? "No videos yet" : filter == .photos ? "No photos yet" : "Nothing here yet",
+                                       systemImage: "photo.on.rectangle.angled", description: Text(spaceText))
+            }
         }
-        return days
+        .allowsHitTesting(false)
+    }
+
+    private func cell(_ item: LibraryItem) -> some View {
+        Button { tapped(item) } label: {
+            LibraryCell(item: item, isSelecting: isSelecting, isSelected: selection.contains(item.id))
+        }
+        .buttonStyle(.plain)
+        .contextMenu { if !isSelecting { menu(item) } }
+    }
+
+    private func tapped(_ item: LibraryItem) {
+        guard !isSelecting else {
+            if selection.remove(item.id) == nil { selection.insert(item.id) }
+            return
+        }
+        switch item {
+        case .photo(let photo):
+            model.photo.viewedID = photo.id
+            showsPhoto = true
+        // The app has no lasting right to read a drive, so a take there is only located.
+        case .take(let take):
+            if take.drive == nil { played = take } else { located = take }
+        }
+    }
+
+    @ViewBuilder private func menu(_ item: LibraryItem) -> some View {
+        if let original = item.original {
+            Button("Share original", systemImage: "square.and.arrow.up") { shared = SharedFiles(urls: [original]) }
+        }
+        if !item.exports.isEmpty {
+            Button(item.exports.count == 1 ? "Share export" : "Share exports", systemImage: "wand.and.stars") {
+                shared = SharedFiles(urls: item.exports)
+            }
+        }
+        if case .take(let take) = item, take.drive == nil {
+            Button("Export…", systemImage: "square.and.arrow.down.on.square") { exported = take }
+            ForEach(take.finishedCopies) { copy in
+                Button("Play \(copy.copyName)", systemImage: "play") { played = copy }
+            }
+            Button("Rename", systemImage: "pencil") { askForName(take) }
+        }
+        Button("Select", systemImage: "checkmark.circle") {
+            isSelecting = true
+            selection = [item.id]
+        }
+        Button("Delete", systemImage: "trash", role: .destructive) { doomed = [item] }
     }
 
     /// "Saturday, December 26, 2026" for a folder called 2026-12-26, and the folder's name for any other.
@@ -142,7 +173,7 @@ struct LibraryScreen: View {
     }
 
     private var spaceText: String {
-        let used = "\(size(model.takes.totalBytes)) in takes"
+        let used = "\(size(model.takes.totalBytes)) in videos"
         return model.takes.freeBytes.map { "\(used), \(size($0)) free on the phone" } ?? used
     }
 
@@ -150,48 +181,53 @@ struct LibraryScreen: View {
 
     // MARK: Buttons
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button(editMode.isEditing ? "Cancel" : "Select") {
-                withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                selection = []
+    @ToolbarContentBuilder private func toolbar(_ days: [LibraryItem.Day]) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarLeading) {
+            Button(isSelecting ? "Cancel" : "Select") { endSelecting(!isSelecting) }
+                .disabled(days.isEmpty && !isSelecting)
+            if isSelecting {
+                Button("Select all") { selection = Set(days.flatMap(\.items).map(\.id)) }
             }
-            .disabled(model.takes.library.isEmpty)
         }
-        if editMode.isEditing {
+        if isSelecting {
+            let items = days.flatMap(\.items).filter { selection.contains($0.id) }
+            let originals = items.compactMap(\.original), exports = items.flatMap(\.exports)
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Share", systemImage: "square.and.arrow.up") { share(selected) }
-                    .disabled(selected.isEmpty || selected.contains { $0.drive != nil })
+                Menu("Share", systemImage: "square.and.arrow.up") {
+                    Button("Originals, \(originals.count)") { shared = SharedFiles(urls: originals) }.disabled(originals.isEmpty)
+                    Button("Exports, \(exports.count)") { shared = SharedFiles(urls: exports) }.disabled(exports.isEmpty)
+                }
+                .disabled(originals.isEmpty && exports.isEmpty)
                 Spacer()
-                Text(selected.isEmpty ? "Select takes" : "\(selected.count) selected").monospacedDigit()
+                Text(items.isEmpty ? "Tap what you want" : "\(items.count) selected").monospacedDigit()
                 Spacer()
-                Button("Delete", systemImage: "trash") { doomed = selected }.disabled(selected.isEmpty)
+                Button("Delete", systemImage: "trash") { doomed = items }.disabled(items.isEmpty)
             }
         }
     }
 
-    private var selected: [LibraryTake] { model.takes.library.filter { selection.contains($0.id) } }
+    private func endSelecting(_ isOn: Bool) {
+        isSelecting = isOn
+        selection = []
+    }
 
-    private var question: String { doomed.count == 1 ? "Delete “\(doomed[0].title)”?" : "Delete \(doomed.count) takes?" }
+    private var question: String {
+        doomed.count == 1 ? "Delete “\(doomed[0].title)”?" : "Delete \(doomed.count) items?"
+    }
 
     private func isPresented<Value: Sendable>(_ item: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 
-    /// The app has no lasting right to read a drive, so a take there is only located.
-    private func open(_ take: LibraryTake) {
-        if take.drive == nil { played = take } else { located = take }
+    private func consequence(of items: [LibraryItem]) -> String {
+        let takes = items.compactMap { if case .take(let take) = $0 { take } else { nil } }
+        let onDrive = takes.filter { $0.drive != nil }
+        let bytes = takes.filter { $0.drive == nil }.reduce(0) { $0 + $1.bytes }
+        var text = "Originals and exports are deleted from the phone for good."
+        if bytes > 0 { text += " The videos free \(size(bytes))." }
+        if !onDrive.isEmpty { text += " Movies on a drive stay there. Only their entries and details are removed." }
+        return text
     }
-
-    private func consequence(of takes: [LibraryTake]) -> String {
-        let onPhone = takes.filter { $0.drive == nil }
-        let frees = "This frees \(size(onPhone.reduce(0) { $0 + $1.bytes })) and can’t be undone."
-        let stays = "Movies on a drive stay there. Only their entries and details are removed."
-        if onPhone.isEmpty { return stays }
-        return onPhone.count == takes.count ? frees : "\(frees) \(stays)"
-    }
-
-    private func share(_ takes: [LibraryTake]) { shared = SharedFiles(urls: takes.map(\.movie)) }
 
     private func askForName(_ take: LibraryTake) {
         newTitle = TakeTitle.title(of: take.movie.lastPathComponent)
@@ -205,11 +241,18 @@ struct LibraryScreen: View {
         }
     }
 
-    private func delete(_ takes: [LibraryTake], keepsCopies: Bool) {
+    private func delete(_ items: [LibraryItem], keepsCopies: Bool) {
         Task {
-            do { try await model.takes.delete(takes, keepsCopies: keepsCopies) } catch { show(error) }
-            selection = []
-            editMode = .inactive
+            let takes = items.compactMap { if case .take(let take) = $0 { take } else { nil } }
+            for case .photo(let photo) in items { await model.photo.delete(photo) }
+            if let reason = model.photo.viewerProblem {
+                model.photo.viewerProblem = nil
+                problem = reason
+            }
+            if !takes.isEmpty {
+                do { try await model.takes.delete(takes, keepsCopies: keepsCopies) } catch { show(error) }
+            }
+            endSelecting(false)
         }
     }
 

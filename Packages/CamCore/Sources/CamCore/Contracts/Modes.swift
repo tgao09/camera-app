@@ -30,10 +30,17 @@ public struct FrameRate: Codable, Hashable, Sendable {
     /// Whole frames counted per timecode second: 24 for both 24 and 23.976.
     public var timecodeBase: Int { Int(value.rounded()) }
     public static let fps24 = FrameRate(frames: 24)
+
+    /// Ticks a second for a file at this rate. iOS often recommends 600, which rounds the camera's times by up to 1.7 ms.
+    /// 24000 holds every rate the app offers exactly, or for the 30s nearly so.
+    public func mediaTimeScale(recommended: Int32) -> Int32 {
+        guard recommended < 10_000 else { return recommended }
+        return frames > 1000 ? frames : frames * 1000
+    }
 }
 
 public enum VideoCodec: String, Codable, Sendable {
-    case proRes422HQ, proRes422, proResRAW, hevc10
+    case proRes422HQ, proRes422, proRes422LT, proResRAW, hevc10
 }
 
 public struct VideoMode: Codable, Hashable, Sendable {

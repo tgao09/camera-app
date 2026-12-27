@@ -78,7 +78,10 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         output.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
         output.metadata = metadata.isEmpty ? nil : metadata
         // After the codec, because support depends on the current settings.
-        if plan.usesProStorage, !output.isProVideoStorageSupported { throw RecordError.storageRefused }
+        if plan.usesProStorage, !output.isProVideoStorageSupported {
+            guard plan.mode.isRAW else { throw RecordError.storageRefused }
+            try reserveBeforeRAW(output, connection, codec: codec)
+        }
         if output.usesProVideoStorage != plan.usesProStorage {
             do {
                 try ObjC.catching("usesProVideoStorage") { output.usesProVideoStorage = plan.usesProStorage }
@@ -89,6 +92,22 @@ final class MovieFileRecorder: NSObject, TakeRecording, AVCaptureFileOutputRecor
         output.connection(with: .audio)?.isEnabled = plan.recordsAudio
         Log.info(.record, "movie file armed", ["mode": plan.mode.settingsKey, "proStorage": plan.usesProStorage,
                                                "settings": "\(output.outputSettings(for: connection))"])
+    }
+
+    /// iOS may only say yes to the reserved space while an ordinary ProRes is set, so it is turned on first and RAW comes after.
+    private func reserveBeforeRAW(_ output: AVCaptureMovieFileOutput, _ connection: AVCaptureConnection, codec: AVVideoCodecType) throws {
+        let helper = AVVideoCodecType.proRes422HQ
+        guard output.availableVideoCodecTypes.contains(helper) else { throw RecordError.storageRefused }
+        do {
+            try ObjC.catching("setOutputSettings 422") { output.setOutputSettings([AVVideoCodecKey: helper.rawValue], for: connection) }
+            guard output.isProVideoStorageSupported else { throw RecordError.storageRefused }
+            try ObjC.catching("usesProVideoStorage before RAW") { output.usesProVideoStorage = true }
+            try ObjC.catching("setOutputSettings RAW") { output.setOutputSettings([AVVideoCodecKey: codec.rawValue], for: connection) }
+        } catch {
+            Log.warning(.record, "RAW movie file without reserved space", ["error": "\(error)"])
+            throw RecordError.storageRefused
+        }
+        Log.info(.record, "RAW movie file, space first", ["supported": output.isProVideoStorageSupported, "uses": output.usesProVideoStorage])
     }
 
     /// Four times a second, from the length of the file and not from a clock.
