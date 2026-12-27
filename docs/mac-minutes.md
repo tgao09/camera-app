@@ -41,3 +41,4 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 30 | both | 8 | 140 | Green: exports end again, 250 of 250 tests. Install file `ProCam-30` until 10 January |
 | 27 Dec | App build 31 | both | 2 | 142 | Red: `PhotoModel.mode` is private, so the app didn't compile |
 | 27 Dec | App build 32 | both | 8 | 150 | Green: thin flares, photo crops, 252 of 252 tests. Install file `ProCam-32` until 10 January |
+| 27 Dec | App build 33 | both | 8 | 158 | Green: stabilization while recording, final flares, 256 of 256 tests. Install file `ProCam-33` until 10 January |
