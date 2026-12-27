@@ -24,3 +24,6 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 26 Dec | App build 13 | both | 1 | 48 | Red: two static lists of CFString in `DevelopFile.swift` (WP-32), which Swift 6 doesn't allow. The only errors with WP-23, 31, 32, 41 and 52 merged |
 | 26 Dec | App build 14 | both | 7 | 55 | Green: WP-23, 31, 32, 41, 42 and 52 merged, 218 of 218 tests passed |
 | 26 Dec | App build 15 | both | 8 | 63 | Green: WP-13 and WP-53 merged as well, 226 of 226 tests passed. This run holds the install file for the phone test |
+| 27 Dec | App build 16 | both | 1 | 64 | Stopped: a newer push replaced it |
+| 27 Dec | App build 17 | both | 1 | 65 | Red: `BakedLookFrames` (WP-51) called `FinishWork.settings`, which was in a private class |
+| 27 Dec | App build 18 | both | 8 | 73 | Green: phone test fixes, WP-60 and WP-61, 244 of 244 tests passed |
