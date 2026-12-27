@@ -24,6 +24,8 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     private var setup: RecorderSetup?
     private var writer: AVAssetWriter?
     private var isOnDrive = false
+    /// Nobody else watches the ordinary space while a take was meant for the reserved one.
+    private var watchesDisk = false
     private var video: AVAssetWriterInput?
     private var audio: TakeAudio?
     private var earlySound: [CMSampleBuffer] = []
@@ -123,7 +125,9 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             if writer.isProVideoStorageSupported {
                 try useProStorage(writer)
             } else if plan.mode.isRAW {
+                guard (DeviceInfo.freeBytes() ?? 0) > RecordGate.diskStartBytes else { throw RecordError.diskFull }
                 Log.warning(.record, "RAW goes to ordinary space, iOS refuses the reserved one")
+                watchesDisk = true
             } else {
                 throw RecordError.storageRefused
             }
@@ -189,6 +193,9 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             ? duration : CMTime(value: CMTimeValue(rate.seconds), timescale: rate.frames))
         if firstFrame == nil { firstFrame = frame.info }
         frames += 1
+        if watchesDisk, frames.isMultiple(of: rate.timecodeBase), (DeviceInfo.freeBytes() ?? 0) < RecordGate.diskStopBytes {
+            throw RecordError.diskFull
+        }
         sendProgress(rate)
     }
 

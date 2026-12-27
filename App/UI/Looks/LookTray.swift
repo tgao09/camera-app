@@ -67,7 +67,7 @@ struct LookTray: View {
                             changed[slider] = value
                             draft = changed
                             change(changed, false)
-                        }), onEnd: { if let draft { change(draft, true) } })
+                        }), onEnd: { if let kept = draft ?? look { change(kept, true) } })
                 }
             }
         }

@@ -142,6 +142,8 @@ extension CaptureEngine {
         missingPhotoModes[lens, default: []].subtract(judged)
         missingPhotoModes[lens, default: []].formUnion(Set(judged).subtracting(offered))
         guard offered.contains(wanted) else {
+            // Plain RAW's own setup has ProRAW switched off, so it can't say that ProRAW works.
+            if wanted == .bayer12, missingPhotoModes[lens]?.contains(.proRAW48) != true { offered.append(.proRAW48) }
             throw CameraError.photoNotOffered(wanted, nearest: FormatChoice.nearest(to: wanted, in: offered))
         }
     }

@@ -166,6 +166,7 @@ final class SettingsStore: Sendable {
             settings.makesFinishedCopies = false
             settings.finishesPhotos = false
             settings.desqueeze = 1
+            settings.framingGuides.removeAll { !FramingGuide.choices.contains($0) }     // 4:5 has no switch any more
         }
         settings.version = AppSettings.currentVersion
         return settings

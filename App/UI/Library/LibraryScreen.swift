@@ -28,7 +28,15 @@ struct LibraryScreen: View {
             .toolbar { toolbar(days) }
             .task { await reload() }
             .refreshable { await reload() }
-            .navigationDestination(isPresented: $showsPhoto) { PhotoViewer(model: model) }
+            // A screen of its own: pushed, the swipe to the next photo would compete with the one back.
+            .fullScreenCover(isPresented: $showsPhoto) {
+                NavigationStack {
+                    PhotoViewer(model: model)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsPhoto = false } } }
+                }
+                .preferredColorScheme(.dark)
+            }
             .fullScreenCover(item: $played) { TakePlayerScreen(model: model, take: $0) }
             .sheet(item: $exported) { MakeCopyScreen(model: model, take: $0) }
             .sheet(item: $shared) { ShareFiles(urls: $0.urls).ignoresSafeArea() }

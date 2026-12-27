@@ -119,6 +119,11 @@ struct MakeCopyScreen: View {
     }
 
     private var looks: [Look] { model.looks.looks(with: take.plan?.look) }
+    /// Also the shape that an older take was framed for.
+    private var crops: [FramingGuide] {
+        let own = take.plan?.framing ?? .none
+        return own == .none || FramingGuide.choices.contains(own) ? FramingGuide.choices : FramingGuide.choices + [own]
+    }
     private var canExport: Bool { model.finish.reasonAgainst(take) == nil && (kind == .log || look != nil) }
 
     var body: some View {
@@ -167,7 +172,7 @@ struct MakeCopyScreen: View {
             Section {
                 Picker("Crop", selection: $framing) {
                     Text("Full picture").tag(FramingGuide.none)
-                    ForEach(FramingGuide.choices, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(crops, id: \.self) { Text($0.label).tag($0) }
                 }
             } footer: {
                 Text("The recorded take stays untouched. ProCam exports while the app is open, and the file appears beside the take.")
