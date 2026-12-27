@@ -35,13 +35,17 @@ struct LookEditor: View {
     }
 
     private func slider(of look: Look) -> LookSlider {
-        look.sliders.contains(picked) && (!model.screen.isPhoto || picked.worksForPhotos) ? picked : .exposure
+        shown(look).contains(picked) ? picked : .exposure
+    }
+
+    private func shown(_ look: Look) -> [LookSlider] {
+        look.usefulSliders.filter { !model.screen.isPhoto || $0.worksForPhotos }
     }
 
     private func chips(_ look: Look) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 4) {
-                ForEach(look.sliders.filter { !model.screen.isPhoto || $0.worksForPhotos }, id: \.self) { slider in
+                ForEach(shown(look), id: \.self) { slider in
                     let value = model.looks.value(of: slider), isPicked = slider == self.slider(of: look)
                     Button {
                         picked = slider
@@ -64,6 +68,12 @@ struct LookEditor: View {
                     .accessibilityLabel(slider.title)
                     .accessibilityValue(slider.text(value))
                     .accessibilityAddTraits(isPicked ? .isSelected : [])
+                    // Films shot with such lenses are this wide, so the frame is one tap away.
+                    if slider == .anamorphic, value > 0 {
+                        ChoiceChip(title: FramingGuide.r239.label, isOn: model.settings.framingGuides.contains(.r239)) {
+                            model.settings.framingGuides.toggle(.r239)
+                        }
+                    }
                 }
             }
         }

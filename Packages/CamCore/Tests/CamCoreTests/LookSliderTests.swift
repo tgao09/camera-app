@@ -6,7 +6,7 @@ private let film = Look(id: "film.a", name: "A", kind: .film(FilmSettings(stockI
 private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .rec709))
 
 @Test func everySliderMovesItsOwnValue() throws {
-    #expect(film.sliders.count == 9 && lut.sliders.count == 7)
+    #expect(film.sliders.count == 11 && lut.sliders.count == 9)
     for look in [film, lut] {
         for slider in LookSlider.allCases {
             #expect((look[slider] != nil) == look.sliders.contains(slider))
@@ -61,4 +61,26 @@ private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", inpu
     #expect(SavedLookName.suggestion(for: "Day 250", taken: ["Day 250 copy"]) == "Day 250 copy 2")
     let name = TakeName(series: .photo, number: 1, hour: 15, minute: 30, stop: .mm24)
     #expect(name.finished(lookID: "mine.warm", existing: []) == "P0001_1530_24mm_LOOK-warm.heic")
+}
+
+@Test func aCoatingGoesOnceAroundTheColorWheel() {
+    #expect(LookEffects(flareTint: 0.5).flareHue == LookSlider.usualFlareHue)
+    let blue = LiveLookMath.coating(hue: LookSlider.usualFlareHue), red = LiveLookMath.coating(hue: 0)
+    #expect(blue.blue == 1 && blue.red < 0.13 && blue.green > 0.3 && blue.green < 0.5)
+    #expect(red.red == 1 && red.green < 0.13 && red.blue < 0.13)
+    let around = LiveLookMath.coating(hue: 1)
+    #expect(abs(around.red - red.red) < 1e-9 && abs(around.blue - red.blue) < 1e-9)
+    #expect(LookSlider.flareHue.text(LookSlider.usualFlareHue) == "Blue" && LookSlider.flareHue.text(1) == "Red")
+    // Plain effects stay as short in the file as before.
+    let plain = try? JSONEncoder().encode(LookEffects(halation: 1))
+    #expect(plain.map { !String(decoding: $0, as: UTF8.self).contains("flare") } == true)
+}
+
+@Test func flareSlidersShowOnlyWhenTheyDoSomething() {
+    var look = lut
+    #expect(!look.usefulSliders.contains(.flareTint) && look.usefulSliders.count == 7)
+    look[.anamorphic] = 0.5
+    #expect(look.usefulSliders.contains(.flareTint) && !look.usefulSliders.contains(.flareHue))
+    look[.flareTint] = 0.5
+    #expect(look.usefulSliders == look.sliders)
 }

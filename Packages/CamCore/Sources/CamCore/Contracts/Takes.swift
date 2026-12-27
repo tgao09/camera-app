@@ -106,6 +106,18 @@ public struct FilmSettings: Codable, Hashable, Sendable {
         get { anamorphicShare ?? 0 }
         set { anamorphicShare = newValue == 0 ? nil : newValue }
     }
+    var flareTintShare: Double?         // nil in files from before, and at 0
+    /// 0 = flares have the color of their lamp, 1 = that of the lens's coating.
+    public var flareTint: Double {
+        get { flareTintShare ?? 0 }
+        set { flareTintShare = newValue == 0 ? nil : newValue }
+    }
+    var flareHuePlace: Double?          // nil in files from before, and at the usual blue
+    /// The color of the coating, 0...1 around the color wheel.
+    public var flareHue: Double {
+        get { flareHuePlace ?? LookSlider.usualFlareHue }
+        set { flareHuePlace = newValue == LookSlider.usualFlareHue ? nil : newValue }
+    }
     public init(stockID: String, printID: String?) {
         self.stockID = stockID
         self.printID = printID
@@ -125,14 +137,28 @@ public struct LookEffects: Codable, Hashable, Sendable {
         get { anamorphicShare ?? 0 }
         set { anamorphicShare = newValue == 0 ? nil : newValue }
     }
+    var flareTintShare: Double?         // nil in files from before, and at 0
+    /// 0 = flares have the color of their lamp, 1 = that of the lens's coating.
+    public var flareTint: Double {
+        get { flareTintShare ?? 0 }
+        set { flareTintShare = newValue == 0 ? nil : newValue }
+    }
+    var flareHuePlace: Double?          // nil in files from before, and at the usual blue
+    /// The color of the coating, 0...1 around the color wheel.
+    public var flareHue: Double {
+        get { flareHuePlace ?? LookSlider.usualFlareHue }
+        set { flareHuePlace = newValue == LookSlider.usualFlareHue ? nil : newValue }
+    }
     public init(exposureEV: Double = 0, grain: Double = 0, halation: Double = 0, mist: Double = 0, vignette: Double = 0,
-                anamorphic: Double = 0) {
+                anamorphic: Double = 0, flareTint: Double = 0, flareHue: Double = LookSlider.usualFlareHue) {
         self.exposureEV = exposureEV
         self.grain = grain
         self.halation = halation
         self.mist = mist
         self.vignette = vignette
         anamorphicShare = anamorphic == 0 ? nil : anamorphic
+        flareTintShare = flareTint == 0 ? nil : flareTint
+        flareHuePlace = flareHue == LookSlider.usualFlareHue ? nil : flareHue
     }
 }
 

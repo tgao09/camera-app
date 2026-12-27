@@ -19,7 +19,7 @@ struct LookSections: View {
         }
         if let look {
             Section("\(look.name), \(look.family.title.lowercased())") {
-                ForEach(look.sliders, id: \.self) { slider in
+                ForEach(look.usefulSliders, id: \.self) { slider in
                     LookSliderRow(slider: slider, value: Binding(get: { self.look?[slider] ?? 0 }, set: { self.look?[slider] = $0 }))
                 }
             }
@@ -46,7 +46,8 @@ struct LookSliderRow: View {
             }
             .tint(.yellow)
             .accessibilityLabel(slider.title)
-            Text(slider.text(value)).font(.system(size: 15)).monospacedDigit().frame(width: 44, alignment: .trailing)
+            Text(slider.text(value)).font(.system(size: 15)).monospacedDigit()
+                .frame(width: slider == .flareHue ? 66 : 44, alignment: .trailing)
         }
     }
 }

@@ -66,7 +66,8 @@ final class FinishRenderer {
         if job.preset == .log {
             // Exposure, grain and vignette belong into the grade, so only what a grade can't make is added here: light from the lens and the film.
             let effects = LookEffects(halation: job.look.effects?.halation ?? 0, mist: job.look.effects?.mist ?? 0,
-                                      anamorphic: job.look.effects?.anamorphic ?? 0)
+                                      anamorphic: job.look.effects?.anamorphic ?? 0, flareTint: job.look.effects?.flareTint ?? 0,
+                                      flareHue: job.look.effects?.flareHue ?? LookSlider.usualFlareHue)
             light = (try LiveLookPasses(width: width, height: height, hasGlow: effects.halation > 0 || effects.mist > 0, hasGrain: false,
                                         hasStreaks: effects.anamorphic > 0),
                      LiveLookUniforms(colour: colour, effects: effects, focalLength35: Double(plan.stop.rawValue), isFilm: false,

@@ -65,7 +65,8 @@ struct LiveLookPlan: Equatable {
         self.look = look
         switch look.kind {
         case .film(var film):
-            effects = LookEffects(mist: film.mist, vignette: film.vignette, anamorphic: film.anamorphic)
+            effects = LookEffects(mist: film.mist, vignette: film.vignette, anamorphic: film.anamorphic,
+                                  flareTint: film.flareTint, flareHue: film.flareHue)
             if step >= .noTexture {
                 film.grain = 0
                 film.halation = 0

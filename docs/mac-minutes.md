@@ -38,3 +38,6 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 27 | tests | 7 | 123 | Probe: the reader's last sound buffers are empty and have no time |
 | 27 Dec | App build 28 | tests | 4 | 127 | Probe: a sound input that isn't marked as finished stops the picture |
 | 27 Dec | App build 29 | tests | 5 | 132 | Red on purpose: the new test for sound that ends early fails with the old code |
+| 27 Dec | App build 30 | both | 8 | 140 | Green: exports end again, 250 of 250 tests. Install file `ProCam-30` until 10 January |
+| 27 Dec | App build 31 | both | 2 | 142 | Red: `PhotoModel.mode` is private, so the app didn't compile |
+| 27 Dec | App build 32 | both | 8 | 150 | Green: thin flares, photo crops, 252 of 252 tests. Install file `ProCam-32` until 10 January |

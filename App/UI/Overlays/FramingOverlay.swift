@@ -8,8 +8,9 @@ struct FramingOverlay: View {
 
     var body: some View {
         let guides = model.settings.framingGuides
-        // Guides belong to takes. Without a picture there is nothing to frame.
-        if !guides.isEmpty, model.camera.snapshot.phase == .running, !model.screen.isPhoto {
+        // Without a picture there is nothing to frame.
+        if !guides.isEmpty, model.camera.snapshot.phase == .running,
+           !model.screen.isPhoto || model.photo.canBeCropped {
             FramingGuides(guides: guides)
                 .placed(layout.picture)
                 .accessibilityElement()

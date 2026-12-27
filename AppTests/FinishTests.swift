@@ -291,24 +291,48 @@ private struct Bench {
         #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
     }
 
-    @Test func anAnamorphicLampGetsABlueStreak() throws {
+    /// A flare takes its strength from the lamp, and its color from the lamp or from the lens's coating.
+    @Test(arguments: [(cb: 440, cr: 590), (cb: 590, cr: 440), (cb: 512, cr: 512)], [0.0, 1])
+    func aFlareIsAThinLineInTheChosenColor(lamp: (cb: Int, cr: Int), tint: Double) throws {
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
         let picture = try makePicture { x, y in
-            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 12
-            return .init(y: isLamp ? 900 : 200, cb: 512, cr: 512)
+            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 24
+            return isLamp ? .init(y: 760, cb: UInt16(lamp.cb), cr: UInt16(lamp.cr)) : .init(y: 200, cb: 512, cr: 512)
         }
-        func make(_ amount: Double) throws -> CVPixelBuffer {
-            let job = FinishJob(takeID: UUID(), look: .log(LookEffects(anamorphic: amount)), preset: .log, seed: 7)
+        func make(_ effects: LookEffects) throws -> CVPixelBuffer {
+            let job = FinishJob(takeID: UUID(), look: .log(effects), preset: .log, seed: 7)
             let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
                                               luts: LUTFiles(folders: .temporary()))
             return try renderer.finish(renderer.start(makeFrame(picture)))
         }
-        let before = try make(0), after = try make(1), middle = (x: width / 2, y: height / 2)
-        // Beside the lamp, far along its row, and nothing as far above it.
-        let (dark, streak) = (try pixel(of: before, x: middle.x + 100, y: middle.y), try pixel(of: after, x: middle.x + 100, y: middle.y))
-        #expect(streak.y > dark.y + 8 && streak.cb > dark.cb + 8, "\(streak), \(dark)")
-        let above = try pixel(of: after, x: middle.x, y: middle.y - 100)
-        #expect(abs(Int(above.y) - Int(dark.y)) <= 2, "\(above)")
+        let after = try make(LookEffects(anamorphic: 1, flareTint: tint)), middle = (x: width / 2, y: height / 2), dark = 200
+        let (left, right) = (try pixel(of: after, x: middle.x - 100, y: middle.y), try pixel(of: after, x: middle.x + 100, y: middle.y))
+        // The usual coating is blue.
+        let wanted = tint > 0 ? (cb: 60, cr: -50) : (cb: lamp.cb - 512, cr: lamp.cr - 512)
+        for flare in [left, right] {
+            #expect(Int(flare.y) > dark + 60, "\(flare)")
+            for (got, wanted) in [(Int(flare.cb) - 512, wanted.cb), (Int(flare.cr) - 512, wanted.cr)] {
+                #expect(wanted == 0 ? abs(got) <= 3 : got * wanted.signum() > 15, "\(flare), lamp \(lamp)")
+            }
+        }
+        #expect(left.y != right.y)
+        // The lamp is 48 rows high, its flare isn't, and nothing glows around the lamp.
+        for down in [-12, 12] { #expect(try Int(pixel(of: after, x: middle.x + 100, y: middle.y + down).y) < dark + 35) }
+        #expect(try abs(Int(pixel(of: after, x: middle.x, y: middle.y - 60).y) - dark) <= 2)
+    }
+
+    /// A window is as bright as a lamp, but it would lay a band over the whole picture.
+    @Test func aWindowMakesNoFlare() throws {
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let picture = try makePicture { x, y in .init(y: x < 260 && y > 60 && y < 300 ? 760 : 200, cb: 512, cr: 512) }
+        let job = FinishJob(takeID: UUID(), look: .log(LookEffects(anamorphic: 1)), preset: .log, seed: 7)
+        let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                          luts: LUTFiles(folders: .temporary()))
+        let after = try renderer.finish(renderer.start(makeFrame(picture)))
+        for y in [70, 120, 180, 240, 290] {
+            let seen = try pixel(of: after, x: 340, y: y)
+            #expect(abs(Int(seen.y) - 200) <= 4, "row \(y): \(seen)")
+        }
     }
 
     @Test func aSteadyFrameComesFromWhereThePlanSays() throws {

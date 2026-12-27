@@ -75,6 +75,8 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
 
     // MARK: State
 
+    /// Apple's own HEIF is a finished file, which the app doesn't crop.
+    var canBeCropped: Bool { mode != .heif48 }
     private var mode: PhotoMode? { if case .photo(let mode) = camera.snapshot.mode { mode } else { nil } }
 
     /// Why the shutter is off, in plain words. nil = ready.
@@ -164,6 +166,8 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
             time.end()
         }
         let look = self.look, stop = camera.snapshot.stop, files = self.files
+        // Apple's own HEIF is finished already.
+        let framing = mode == .heif48 ? .none : settings.framingGuides.main
         let wantsFinished = mode != .heif48 && settings.finishesPhotos
         // Beside the exposure, so that looking into the folder doesn't hold up the shutter.
         let reserving = Task.detached(priority: .userInitiated) { try files.reserve(stop) }
@@ -172,7 +176,8 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
             warnAboutExposure(of: photo)
             let saving = Task.detached(priority: .userInitiated) {
                 let place = try await reserving.value
-                return SavedPhoto(id: place.sidecar, sidecar: try files.save(photo, at: place, look: look, wantsFinished: wantsFinished))
+                return SavedPhoto(id: place.sidecar, sidecar: try files.save(photo, at: place, look: look, framing: framing,
+                                                                               wantsFinished: wantsFinished))
             }
             let small = await Task.detached(priority: .userInitiated) { PhotoPictures.small(from: photo.fileData) }.value
             unsaved += 1
@@ -345,6 +350,17 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
         guard photo.isRAW, !photo.sidecar.wantsFinished || photo.sidecar.look != look || problems[photo.id] != nil else { return }
         if await change(photo, { sidecar, _ in
             sidecar.look = look
+            sidecar.wantsFinished = true
+        }) { finisher?.photoChanged(photo.id) }
+    }
+
+    /// Crops the finished picture. The RAW file stays as it is, so every crop can be undone.
+    func setFraming(_ framing: FramingGuide, of photo: SavedPhoto) async {
+        let framing = framing == .none ? nil : framing
+        // The same one again is another try after a failure, as with looks.
+        guard photo.isRAW, !photo.sidecar.wantsFinished || photo.sidecar.framing != framing || problems[photo.id] != nil else { return }
+        if await change(photo, { sidecar, _ in
+            sidecar.framing = framing
             sidecar.wantsFinished = true
         }) { finisher?.photoChanged(photo.id) }
     }

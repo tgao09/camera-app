@@ -107,6 +107,8 @@ struct MakeCopyScreen: View {
     @State private var halation = 1.0
     @State private var mist = 0.0
     @State private var anamorphic = 0.0
+    @State private var flareTint = 0.0
+    @State private var flareHue = LookSlider.usualFlareHue
     @State private var holdsStill = false
     @State private var straighten = 0.0
     @Environment(\.dismiss) private var dismiss
@@ -168,6 +170,10 @@ struct MakeCopyScreen: View {
                     LookSliderRow(slider: .halation, value: $halation)
                     LookSliderRow(slider: .mist, value: $mist)
                     LookSliderRow(slider: .anamorphic, value: $anamorphic)
+                    if anamorphic > 0 {
+                        LookSliderRow(slider: .flareTint, value: $flareTint)
+                        if flareTint > 0 { LookSliderRow(slider: .flareHue, value: $flareHue) }
+                    }
                 }
             } else {
                 LookSections(looks: looks, look: $look)
@@ -197,7 +203,11 @@ struct MakeCopyScreen: View {
 
     private func export() {
         switch kind {
-        case .log: model.finish.add(take, look: .log(LookEffects(halation: halation, mist: mist, anamorphic: anamorphic)), preset: .log, framing: framing, holdsStill: holdsStill, straighten: straighten)
+        case .log:
+            let effects = LookEffects(halation: halation, mist: mist, anamorphic: anamorphic,
+                                      flareTint: anamorphic > 0 ? flareTint : 0, flareHue: flareHue)
+            model.finish.add(take, look: .log(effects), preset: .log, framing: framing, holdsStill: holdsStill,
+                             straighten: straighten)
         case .graded:
             if let look { model.finish.add(take, look: look, preset: preset, framing: framing, holdsStill: holdsStill,
                                              straighten: straighten) }

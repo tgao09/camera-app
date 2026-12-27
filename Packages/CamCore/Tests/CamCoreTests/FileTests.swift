@@ -238,6 +238,11 @@ private func photoSidecar(_ mode: PhotoMode = .proRAW48, wantsFinished: Bool = t
     #expect(record.needsFinishing)
     record.finished?.isHalfSize = false
     #expect(!record.needsFinishing)
+    // A crop picked in the viewer, and then the full picture again.
+    record.framing = .r239
+    #expect(record.needsFinishing)
+    record.framing = nil
+    #expect(!record.needsFinishing)
     // Another look picked in the viewer, which must survive a restart.
     record.look = nil
     #expect(record.needsFinishing)

@@ -85,6 +85,7 @@ struct PhotoViewer: View {
                     if isFinal { Task { await model.photo.setLook(look, of: photo) } }
                 }
                 .id(photo.id)
+                crops(photo)
             } else {
                 Text("Apple’s finished picture. Looks need a RAW photo.").font(.system(size: 14)).frame(height: MainLayout.touch)
             }
@@ -95,6 +96,20 @@ struct PhotoViewer: View {
         .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
         .padding(.horizontal, 64)       // free of the Dynamic Island
         .padding(.bottom, 21)           // and of the home indicator
+    }
+
+    /// The export's shape. One tap each, as in the camera.
+    private func crops(_ photo: SavedPhoto) -> some View {
+        let framing = photo.sidecar.framing ?? .none
+        return HStack(spacing: 6) {
+            Text("Crop").font(.system(size: 13)).foregroundStyle(.white.opacity(0.8))
+            ForEach([FramingGuide.none] + FramingGuide.choices, id: \.self) { choice in
+                ChoiceChip(title: choice == .none ? "Full" : choice.label, isOn: framing == choice) {
+                    Task { await model.photo.setFraming(choice, of: photo) }
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private var isDeleting: Binding<Bool> {

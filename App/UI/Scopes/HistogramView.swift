@@ -52,7 +52,7 @@ struct HistogramView: View {
     /// Says when the numbers aren't those of the file.
     private var source: String? {
         switch reading?.kind {
-        case .photoPreview: "preview"
+        case .photoPreview: "preview, RAW keeps more"
         case .rawPreviewYCbCr: "estimated"
         case .log2YCbCr, .bayer12, nil: nil
         }
@@ -63,7 +63,7 @@ struct HistogramView: View {
             label("−8", at: -8, width: geometry.size.width)
             label("0", at: 0, width: geometry.size.width)
             if let clipStops { label("clip", at: clipStops, width: geometry.size.width, colour: .red) }
-            if clipStops == nil, let white { label("white", at: white, width: geometry.size.width, colour: .orange) }
+            if clipStops == nil, let white { label("clips", at: white, width: geometry.size.width, colour: .orange) }
             // From about 4.5 stops up, the two would touch.
             if (clipStops ?? 0) < 4 { label("+7", at: 7, width: geometry.size.width) }
         }

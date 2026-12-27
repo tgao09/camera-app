@@ -11,8 +11,21 @@ public enum LiveLookMath {
     /// Pictures of this width get one noise value per pixel, and glow as wide as the blur was designed for.
     public static let designWidth = 1920.0
 
-    /// The simulated anamorphic lens at its full setting: how much light a streak adds, and how far the picture bends.
-    public static let streakStart = 1.5, streakShare = 0.5, bend = 0.09
+    /// The simulated anamorphic lens at its full setting: how far the picture bends, which share of a lamp's strength its
+    /// flare gets, and how strong the two lines beside it are.
+    public static let bend = 0.09, flareShare = 0.06, secondShare = 0.24
+    /// How wide a flare is spread, in quarters of a pixel row 1600 wide.
+    public static let flareSteps = [3.0, 9, 27, 60]
+    public static let lensWidth = 1600.0
+
+    /// The color a lens coating gives to flares, as linear light. `hue` runs once around the color wheel from red.
+    public static func coating(hue: Double) -> (red: Double, green: Double, blue: Double) {
+        func channel(_ offset: Double) -> Double {
+            let place = ((hue * 6 + offset).truncatingRemainder(dividingBy: 6) + 6).truncatingRemainder(dividingBy: 6)
+            return 1 - 0.88 * max(0, min(place, 4 - place, 1))
+        }
+        return (channel(5), channel(3), channel(1))
+    }
 
     /// Where the lens takes the light for a place in the picture. Both are -1...1 from the middle to the edges.
     /// Corners stay corners, so no black edge shows, and lines away from the middle bow outward, more so along the width.

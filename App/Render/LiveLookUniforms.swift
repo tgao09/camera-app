@@ -19,6 +19,8 @@ struct LiveLookUniforms {
     var firstRow: UInt32 = 0
     /// 0...1, the simulated anamorphic lens.
     var anamorphic: Float
+    /// The coating's color, and in w how much of it the flares take.
+    var flare: SIMD4<Float>
 
     init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
         decode = FrameDecode(colour)
@@ -28,6 +30,8 @@ struct LiveLookUniforms {
         grain = Float(effects.grain * LiveLookMath.grainAmplitude)
         vignette = Float(effects.vignette)
         anamorphic = Float(effects.anamorphic)
+        let coating = LiveLookMath.coating(hue: effects.flareHue)
+        flare = SIMD4(Float(coating.red), Float(coating.green), Float(coating.blue), Float(effects.flareTint))
         cornerTangent = Float(LiveLookMath.cornerTangent(focalLength35: focalLength35))
         clipsBlack = isFilm ? 1 : 0
         grainScale = UInt32(LiveLookMath.grainScale(width: width))
