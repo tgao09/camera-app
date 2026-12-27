@@ -112,14 +112,15 @@ import UIKit
     return view.subviews.contains { showsPicture($0) }
 }
 
-/// Shows the screen in a window of its own and adds a picture of it to the test result.
+/// Shows the screen, or `other`, in a window of its own and adds a picture of it to the test result.
 @MainActor func screenshot(_ model: AppModel, _ name: String,
-                                   orientation: UIInterfaceOrientationMask = .landscapeRight) async throws {
+                                   orientation: UIInterfaceOrientationMask = .landscapeRight,
+                                   other: AnyView? = nil) async throws {
     func scene() -> UIWindowScene? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
     try await eventually { scene() != nil }
     let windowScene = try #require(scene())
     let window = UIWindow(windowScene: windowScene)
-    window.rootViewController = UIHostingController(rootView: MainScreen(model: model).preferredColorScheme(.dark))
+    window.rootViewController = UIHostingController(rootView: other ?? AnyView(MainScreen(model: model).preferredColorScheme(.dark)))
     window.isHidden = false
     defer {
         window.isHidden = true
