@@ -48,10 +48,12 @@ struct FinishSection: View {
 
     var body: some View {
         if !model.finish.queue.jobs.isEmpty {
-            Section("Exports") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Exporting").font(.system(size: 15, weight: .semibold))
                 ForEach(model.finish.queue.jobs) { job in FinishJobRow(finish: model.finish, job: job) }
-                    .selectionDisabled()
             }
+            .padding(12)
+            .background(.white.opacity(0.08), in: .rect(cornerRadius: 12))
         }
     }
 }

@@ -6,14 +6,23 @@ struct ZoomView: UIViewRepresentable {
     let image: CGImage
     /// Another photo starts unzoomed. A better picture of the same one keeps its place.
     let photo: URL
+    var onTap: () -> Void = {}
+    /// True: the finger moved left, to what comes after.
+    var onSwipe: (Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> ZoomUIView { ZoomUIView() }
-    func updateUIView(_ view: ZoomUIView, context: Context) { view.show(image, of: photo) }
+    func updateUIView(_ view: ZoomUIView, context: Context) {
+        view.onTap = onTap
+        view.onSwipe = onSwipe
+        view.show(image, of: photo)
+    }
 }
 
 final class ZoomUIView: UIScrollView, UIScrollViewDelegate {
     private let picture = UIImageView()
     private var photo: URL?
+    var onTap: () -> Void = {}
+    var onSwipe: (Bool) -> Void = { _ in }
 
     init() {
         super.init(frame: .zero)
@@ -27,6 +36,14 @@ final class ZoomUIView: UIScrollView, UIScrollViewDelegate {
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.require(toFail: doubleTap)
+        addGestureRecognizer(tap)
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+            swipe.direction = direction
+            addGestureRecognizer(swipe)
+        }
     }
 
     @available(*, unavailable)
@@ -48,6 +65,13 @@ final class ZoomUIView: UIScrollView, UIScrollViewDelegate {
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+
+    @objc private func tapped() { onTap() }
+
+    /// Zoomed in, a finger moves the picture instead.
+    @objc private func swiped(_ recognizer: UISwipeGestureRecognizer) {
+        if zoomScale <= 1 { onSwipe(recognizer.direction == .left) }
+    }
 
     @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
         guard zoomScale == 1 else { return setZoomScale(1, animated: true) }

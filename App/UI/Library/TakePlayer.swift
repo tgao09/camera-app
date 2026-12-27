@@ -15,6 +15,8 @@ import QuartzCore
     private(set) var seconds = 0.0
     private(set) var isPlaying = false
     private(set) var problem: String?
+    /// What the picture is shown with. The movie itself stays Log.
+    private(set) var look: Look?
 
     @ObservationIgnored let player: AVPlayer
     /// nil = Apple's player shows the picture.
@@ -29,6 +31,7 @@ import QuartzCore
     init(take: LibraryTake, environment: AppEnvironment) {
         self.take = take
         duration = take.result?.durationSeconds ?? 0
+        look = take.plan?.look
         let item = AVPlayerItem(url: take.movie)
         if take.isCleanTake, let plan = take.plan, !plan.bakesLook, !plan.mode.isRAW, let output = Self.makeOutput() {
             item.add(output)
@@ -59,6 +62,12 @@ import QuartzCore
                 AVVideoAllowWideColorKey: true,
             ])
         }
+    }
+
+    /// Seen at the next frame, also while the player stands still.
+    func show(_ look: Look?) {
+        self.look = look
+        renderer?.update(PreviewSettings(look: look, calibration: nil, showsZebras: false, desqueeze: take.plan?.desqueeze ?? 1))
     }
 
     func open() async {

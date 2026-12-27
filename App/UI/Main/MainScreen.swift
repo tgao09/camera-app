@@ -182,7 +182,7 @@ private struct SheetFrame: View {
         switch sheet {
         case .modes: "Recording format"
         case .library: "Library"
-        case .photos: model.photo.viewed.map { "\(TakeName(fileName: $0.sidecar.fileName)?.stem ?? "Photo"), \($0.sidecar.mode.title)" } ?? "Photos"
+        case .photos: "Photos"      // the viewer puts the photo's name there
         case .settings: "Settings"
         }
     }

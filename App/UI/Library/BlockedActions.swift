@@ -6,7 +6,7 @@ struct LibraryRow: View {
     let model: AppModel
 
     var body: some View {
-        DrawerRow(model: model, title: "Library", icon: "film.stack") {
+        DrawerRow(model: model, title: "Library", icon: "photo.on.rectangle.angled") {
             if model.screen.isTakeRunning {
                 model.banner.show("The library opens after the take.")
             } else {

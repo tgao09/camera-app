@@ -62,17 +62,6 @@ struct PhotoThumbnail: View {
     }
 }
 
-/// The way to the photos in the drawer, while in photo mode.
-struct PhotosRow: View {
-    let model: AppModel
-
-    var body: some View {
-        if model.screen.isPhoto {
-            DrawerRow(model: model, title: "Photos", icon: "photo.on.rectangle") { model.screen.openPhotos() }
-        }
-    }
-}
-
 /// In Settings.
 struct PhotoSettingsRow: View {
     let model: AppModel

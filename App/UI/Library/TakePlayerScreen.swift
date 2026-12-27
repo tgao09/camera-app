@@ -13,7 +13,7 @@ struct TakePlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let player { PlayerControls(player: player) }
+            if let player { PlayerControls(model: model, player: player) }
         }
         .preferredColorScheme(.dark)
         .persistentSystemOverlays(.hidden)
@@ -23,8 +23,11 @@ struct TakePlayerScreen: View {
 
 /// The picture with the controls over it. A tap hides them.
 private struct PlayerControls: View {
+    let model: AppModel
     let player: TakePlayer
     @State private var showsControls = true
+    @State private var showsLooks = false
+    @State private var exported: LibraryTake?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -55,6 +58,20 @@ private struct PlayerControls: View {
         .foregroundStyle(.white)
         .task { await player.open() }
         .onDisappear { player.close() }
+        .sheet(item: $exported) { MakeCopyScreen(model: model, take: $0) }
+    }
+
+    /// The take with the look it has now, which the library may not know yet.
+    private var current: LibraryTake {
+        var take = player.take
+        take.plan?.look = player.look
+        return take
+    }
+
+    private func keep(_ look: Look?) {
+        Task {
+            do { try await model.takes.setLook(look, of: player.take) } catch { player.show(error.localizedDescription) }
+        }
     }
 
     private var controls: some View {
@@ -63,22 +80,45 @@ private struct PlayerControls: View {
                 iconButton("xmark", label: "Close") { dismiss() }
                 VStack(alignment: .leading) {
                     Text(player.take.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                    if let look = player.take.plan?.look, player.renderer != nil {
-                        Text(look.name).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
-                    }
+                    Text(current.facts).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 Spacer()
+                if player.renderer != nil {
+                    iconButton("camera.filters", label: "Look for the preview and for exports") { withAnimation { showsLooks.toggle() } }
+                }
+                if player.take.isCleanTake {
+                    iconButton("square.and.arrow.down.on.square", label: "Export") { exported = current }
+                }
+                ShareLink(item: player.take.movie) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: MainLayout.touch, height: MainLayout.touch)
+                        .background(.black.opacity(0.35), in: .circle)
+                }
+                .accessibilityLabel(player.take.isCleanTake ? "Share the original" : "Share this export")
             }
             Spacer()
+            if showsLooks {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Only how it looks here and in a graded export. The recorded file stays Log 2.")
+                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+                    LookTray(looks: model.looks.looks(with: player.take.plan?.look), look: player.look) { look, isFinal in
+                        player.show(look)
+                        if isFinal { keep(look) }
+                    }
+                }
+                .padding(10)
+                .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
+            }
             HStack(spacing: 12) {
                 iconButton(player.isPlaying ? "pause.fill" : "play.fill", label: player.isPlaying ? "Pause" : "Play") {
                     player.togglePlay()
                 }
-                Text(TakeRow.length(player.seconds))
+                Text(TakeLength.text(player.seconds))
                 Slider(value: Binding(get: { min(player.seconds, end) }, set: { player.seek(to: $0) }), in: 0...end)
                     .tint(.yellow)
                     .accessibilityLabel("Position")
-                Text(TakeRow.length(player.duration))
+                Text(TakeLength.text(player.duration))
             }
             .font(.system(size: 14))
             .monospacedDigit()

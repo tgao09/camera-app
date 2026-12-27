@@ -1,9 +1,11 @@
 import CamCore
 import SwiftUI
 
-/// The last photos, large, with everything that can be done to them. Title and Done button come from the sheet around it.
+/// The photos one by one over the whole screen. A tap hides everything but the picture, a swipe goes to the next one.
+/// The Done button comes from the sheet around it.
 struct PhotoViewer: View {
     let model: AppModel
+    @State private var showsControls = true
     /// The best picture of the photo so far.
     @State private var picture: (photo: URL, image: CGImage)?
     /// The one whose trash button was pressed, whatever the viewer shows by then.
@@ -19,7 +21,11 @@ struct PhotoViewer: View {
                 ContentUnavailableView("No photos", systemImage: "photo", description: Text("Take one, and it shows up here."))
             }
         }
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea()
+        .navigationTitle(photos.viewed.map { "\(TakeName(fileName: $0.sidecar.fileName)?.stem ?? "Photo"), \($0.sidecar.mode.title)" } ?? "Photos")
+        .toolbar(showsControls ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .statusBarHidden(!showsControls)
         .task { await model.photo.refresh() }
         .alert("That didn’t work", isPresented: Binding(get: { photos.viewerProblem != nil },
                                                         set: { if !$0 { photos.viewerProblem = nil } })) {
@@ -31,40 +37,64 @@ struct PhotoViewer: View {
 
     private func content(_ photo: SavedPhoto) -> some View {
         let shown = [model.photo.preview, picture].compactMap { $0 }.first { $0.photo == photo.id }?.image
-        return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                step(to: neighbour(of: photo, by: -1), icon: "chevron.left", label: "Newer photo")
-                ZStack {
-                    if let shown { ZoomView(image: shown, photo: photo.id) } else { ProgressView().tint(.white) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                step(to: neighbour(of: photo, by: 1), icon: "chevron.right", label: "Older photo")
+        let newer = neighbour(of: photo, by: -1), older = neighbour(of: photo, by: 1)
+        return ZStack {
+            if let shown {
+                ZoomView(image: shown, photo: photo.id, onTap: { withAnimation(.easeOut(duration: 0.2)) { showsControls.toggle() } },
+                         onSwipe: { forward in if let next = forward ? older : newer { model.photo.viewedID = next.id } })
+            } else {
+                ProgressView().tint(.white)
             }
-            VStack(spacing: 4) {
-                Text(details(of: photo)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                if photo.isRAW {
-                    LookStrip(model: model, photo: photo)
-                } else {
-                    Text("Apple’s finished picture. Looks need a RAW photo.").font(.system(size: 14)).frame(height: MainLayout.touch)
+            if showsControls {
+                HStack {
+                    step(to: newer, icon: "chevron.left", label: "Newer photo")
+                    Spacer()
+                    step(to: older, icon: "chevron.right", label: "Older photo")
+                }
+                .padding(.horizontal, 8)
+                VStack(spacing: 6) {
+                    Spacer()
+                    controls(photo)
                 }
             }
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.top, 4)
-            .padding(.bottom, 21)       // free of the home indicator
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
+                if model.screen.sheet == .photos {
+                    Button("Library", systemImage: "square.grid.2x2") { model.screen.sheet = .library }
+                }
                 share(photo)
                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = photo }
                     .confirmationDialog("Delete this photo?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting) { photo in
                         Button("Delete photo", role: .destructive) { Task { await model.photo.delete(photo) } }
                     } message: { _ in
-                        Text("The original and the finished picture are deleted for good.")
+                        Text("The original and its export are deleted for good.")
                     }
             }
         }
         .task(id: PictureKey(photo, isWaiting: model.photo.isWaiting(photo))) { await load(photo) }
+    }
+
+    private func controls(_ photo: SavedPhoto) -> some View {
+        VStack(spacing: 4) {
+            Text(details(of: photo)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+            if photo.isRAW {
+                LookTray(looks: model.looks.looks(with: photo.sidecar.look), look: photo.sidecar.look,
+                         keepsRAWOnly: (!photo.sidecar.wantsFinished, { Task { await model.photo.keepRAWOnly(photo) } })) { look, isFinal in
+                    // Developing takes seconds, so it starts when the finger has let go.
+                    if isFinal { Task { await model.photo.setLook(look, of: photo) } }
+                }
+                .id(photo.id)
+            } else {
+                Text("Apple’s finished picture. Looks need a RAW photo.").font(.system(size: 14)).frame(height: MainLayout.touch)
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .padding(10)
+        .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 64)       // free of the Dynamic Island
+        .padding(.bottom, 21)           // and of the home indicator
     }
 
     private var isDeleting: Binding<Bool> {
@@ -113,9 +143,9 @@ struct PhotoViewer: View {
             Image(systemName: icon)
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.white)
-                .frame(width: MainLayout.touch)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
+                .frame(width: MainLayout.touch, height: MainLayout.touch)
+                .background(.black.opacity(0.4), in: .circle)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .opacity(photo == nil ? 0 : 1)
@@ -137,32 +167,8 @@ struct PhotoViewer: View {
 
     private func share(_ photo: SavedPhoto) -> some View {
         Menu("Share", systemImage: "square.and.arrow.up") {
-            if let finished = photo.finished { ShareLink("Finished photo", item: finished) }
-            ShareLink(photo.isRAW ? "RAW file" : "Photo", item: photo.original)
+            if let finished = photo.finished { ShareLink("Export with the look", item: finished) }
+            ShareLink(photo.isRAW ? "RAW file, for Lightroom" : "Photo", item: photo.original)
         }
     }
-}
-
-/// RAW only, the normal view, and every look.
-private struct LookStrip: View {
-    let model: AppModel
-    let photo: SavedPhoto
-
-    var body: some View {
-        let sidecar = photo.sidecar
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                LookChip(name: "RAW only", isActive: !sidecar.wantsFinished) { Task { await model.photo.keepRAWOnly(photo) } }
-                LookChip(name: "None", isActive: sidecar.wantsFinished && sidecar.look == nil) { pick(nil) }
-                ForEach(model.looks.looks) { look in
-                    LookChip(name: look.name, isActive: sidecar.wantsFinished && sidecar.look?.id == look.id,
-                             isChanged: model.looks.isChanged(look)) { pick(look) }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    private func pick(_ look: Look?) { Task { await model.photo.setLook(look, of: photo) } }
 }

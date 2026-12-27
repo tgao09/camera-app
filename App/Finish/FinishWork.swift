@@ -75,6 +75,32 @@ enum FinishWork {
     }
 }
 
+extension FinishWork {
+    /// For the writer. Takes with the look in the file use them too.
+    static func settings(_ preset: FinishPreset, width: Int, height: Int, fps: Double) -> [String: Any] {
+        var settings: [String: Any] = [
+            AVVideoCodecKey: preset.codec.avCodec.rawValue,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+        ]
+        // With ordinary color properties the encoder would convert a Log picture. Its tags come from the frames.
+        if preset == .log { settings[AVVideoColorPropertiesKey] = nil }
+        if preset == .share {
+            settings[AVVideoCompressionPropertiesKey] = [
+                AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
+                AVVideoAverageBitRateKey: FinishPreset.hevcBitsPerSecond(width: width, height: height, fps: fps),
+                AVVideoExpectedSourceFrameRateKey: Int(fps.rounded(.up)),
+            ] as [String: Any]
+        }
+        return settings
+    }
+}
+
 /// The work of one copy. It stays on the queue of `FinishWork`.
 private final class FinishCopy {
     private let order: FinishOrder
@@ -233,7 +259,7 @@ private final class FinishCopy {
         if let free = order.freeBytes(), free < bytes + RecordGate.diskStartBytes { throw FinishError.noSpace }
 
         let writer = try AVAssetWriter(outputURL: order.partial, fileType: .mov)
-        let settings = Self.settings(order.job.preset, width: width, height: height, fps: fps)
+        let settings = FinishWork.settings(order.job.preset, width: width, height: height, fps: fps)
         let video = try ObjC.catching("finished picture") { AVAssetWriterInput(mediaType: .video, outputSettings: settings) }
         video.expectsMediaDataInRealTime = false
         if source.timeScale > 0 { try ObjC.catching("mediaTimeScale") { video.mediaTimeScale = source.timeScale } }
@@ -260,29 +286,6 @@ private final class FinishCopy {
                                            "look": order.job.look.id, "colour": "\(frame.colour)",
                                            "frames": progress.totalFrames, "soundTracks": sound.count])
         return (renderer, input)
-    }
-
-    static func settings(_ preset: FinishPreset, width: Int, height: Int, fps: Double) -> [String: Any] {
-        var settings: [String: Any] = [
-            AVVideoCodecKey: preset.codec.avCodec.rawValue,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            ],
-        ]
-        // With ordinary color properties the encoder would convert a Log picture. Its tags come from the frames.
-        if preset == .log { settings[AVVideoColorPropertiesKey] = nil }
-        if preset == .share {
-            settings[AVVideoCompressionPropertiesKey] = [
-                AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,
-                AVVideoAverageBitRateKey: FinishPreset.hevcBitsPerSecond(width: width, height: height, fps: fps),
-                AVVideoExpectedSourceFrameRateKey: Int(fps.rounded(.up)),
-            ] as [String: Any]
-        }
-        return settings
     }
 
     private func add(_ input: AVAssetWriterInput, to writer: AVAssetWriter) throws {

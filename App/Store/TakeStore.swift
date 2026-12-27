@@ -190,6 +190,14 @@ actor TakeStore {
         return new
     }
 
+    /// The look a clean take is shown and exported with. The movie isn't touched.
+    func setLook(_ look: Look?, of take: LibraryTake) throws {
+        guard take.isCleanTake, let sidecar = take.sidecar, var record = read(sidecar) else { throw CocoaError(.fileNoSuchFile) }
+        record.plan.look = look
+        record.result?.plan.look = look
+        try save(record, to: sidecar)
+    }
+
     /// Only for the delete button. The details go last, so a failure in between leaves a take that can still be seen.
     func delete(_ files: [URL]) throws {
         for file in files where exists(file) { try FileManager.default.removeItem(at: file) }

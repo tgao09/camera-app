@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 /// One photo on disk.
-struct SavedPhoto: Identifiable, Equatable, Sendable {
+struct SavedPhoto: Identifiable, Hashable, Sendable {
     let id: URL             // of its sidecar
     var sidecar: PhotoSidecar
 
@@ -21,8 +21,8 @@ struct SavedPhoto: Identifiable, Equatable, Sendable {
 @MainActor @Observable final class PhotoModel {
     /// A ProRAW file has up to 100 MB, and all of them are in memory until they are saved.
     static let mostInProgress = 3
-    /// The viewer goes back this far. Older ones are in the Files app.
-    private static let mostListed = 200
+    /// The library goes back this far. Older ones are in the Files app.
+    private static let mostListed = 2000
 
     /// From the press on the shutter until the file is on disk.
     private(set) var inProgress = 0
