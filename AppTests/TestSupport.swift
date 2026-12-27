@@ -45,7 +45,7 @@ final class FrameCollector: FrameConsumer {
     }
 }
 
-/// The 10-bit values at one place of an x420 frame.
+/// The 10-bit values at one place of an x420 or x422 frame.
 func pixel(of buffer: CVPixelBuffer, x: Int, y: Int) throws -> FakePattern.Pixel {
     struct NoAddress: Error {}
     CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -53,7 +53,8 @@ func pixel(of buffer: CVPixelBuffer, x: Int, y: Int) throws -> FakePattern.Pixel
     guard let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
           let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { throw NoAddress() }
     let lumaRow = luma + y * CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-    let chromaRow = chroma + y / 2 * CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+    let row = CVPixelBufferGetHeightOfPlane(buffer, 1) < CVPixelBufferGetHeight(buffer) ? y / 2 : y
+    let chromaRow = chroma + row * CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
     return FakePattern.Pixel(y: lumaRow.load(fromByteOffset: x * 2, as: UInt16.self) >> 6,
                              cb: chromaRow.load(fromByteOffset: x / 2 * 4, as: UInt16.self) >> 6,
                              cr: chromaRow.load(fromByteOffset: x / 2 * 4 + 2, as: UInt16.self) >> 6)
