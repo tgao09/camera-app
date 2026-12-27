@@ -32,3 +32,9 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 21 | both | 8 | 90 | Red: the new picture of the export screen waited for a camera picture that screen doesn’t have. Meanwhile the Simulator’s encoder stood still for 30 seconds in two tests |
 | 27 Dec | App build 22 | both | 8 | 98 | Red: the same again, with another export test |
 | 27 Dec | App build 23 | both | 8 | 106 | Green: WP-62 complete, 249 of 249 tests passed. This run holds the install file for the next phone test, `ProCam-23` until 10 January |
+| 27 Dec | App build 24 | tests | 4 | 110 | Probe for the exports that stop on the phone: the Simulator can't encode ProRes |
+| 27 Dec | App build 25 | tests | 1 | 111 | Stopped: a newer push replaced it |
+| 27 Dec | App build 26 | tests | 5 | 116 | Probe: crashed, the test made its adaptor too late |
+| 27 Dec | App build 27 | tests | 7 | 123 | Probe: the reader's last sound buffers are empty and have no time |
+| 27 Dec | App build 28 | tests | 4 | 127 | Probe: a sound input that isn't marked as finished stops the picture |
+| 27 Dec | App build 29 | tests | 5 | 132 | Red on purpose: the new test for sound that ends early fails with the old code |
