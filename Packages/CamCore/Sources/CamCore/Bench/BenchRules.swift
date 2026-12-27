@@ -3,6 +3,8 @@ import Foundation
 /// What counts as a pass on the test bench. `scripts/read_report.py` checks a report against the same numbers.
 public enum BenchRules {
     public static let mostGapErrorMs = 1.0
+    /// iOS writes its own recordings with 600 ticks a second, so their times are rounded by up to 1.7 ms.
+    public static let mostMovieFileGapErrorMs = 1.7
     public static let mostCloseSeconds = 10.0
     public static let mostPreviewMs = 12.0
     /// Of 24 frames each second.
@@ -42,7 +44,7 @@ public enum BenchRules {
             problems.append("The picture is \(file.width)x\(file.height) instead of \(mode.width)x\(mode.height).")
         }
         if !codecs(for: mode.codec).contains(file.codec) { problems.append("The file is \(file.codec).") }
-        if file.gapWorstErrorMs > mostGapErrorMs {
+        if file.gapWorstErrorMs > (take.layout == "movieFile" ? mostMovieFileGapErrorMs : mostGapErrorMs) {
             problems.append("The frames are up to \(rounded(file.gapWorstErrorMs)) ms off their time.")
         }
         if !mode.isRAW, file.logTransfer != "AppleLog2" || file.matrix != "ITU_R_2020" {
@@ -56,6 +58,7 @@ public enum BenchRules {
         switch codec {
         case .proRes422HQ: ["apch"]
         case .proRes422: ["apcn"]
+        case .proRes422LT: ["apcs"]
         case .proResRAW: ["aprn", "aprh"]
         case .hevc10: ["hvc1", "hev1"]
         }

@@ -382,7 +382,7 @@ struct BenchTools: Sendable {
         settings.change { settings in
             for verdict in verdicts {
                 guard let layout = CaptureLayout(rawValue: verdict.layout) else { continue }
-                settings.remember(layout, for: verdict.mode, iosBuild: build, works: verdict.works)
+                settings.remember(layout, for: verdict.mode, iosBuild: DeviceInfo.layoutKey, works: verdict.works)
             }
             if let engine { settings.usesFilmEngineLive = engine == "yes" }
             settings.benchIOSBuild = build

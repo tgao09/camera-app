@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import os
@@ -26,7 +27,19 @@ actor PhotoPictures {
             Log.info(.files, "RAW not developed for the viewer, memory is short")
             return nil
         }
+        // Of a RAW file, ImageIO may hand out the small preview inside it instead of the photo.
+        if isRAW, let picture = developed(url) { return picture }
         return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { Self.picture($0, longSide: Self.longSide, isMadeNew: true) }
+    }
+
+    /// Apple's own development, with its colors and its tone curve, the right way up.
+    private func developed(_ url: URL) -> CGImage? {
+        guard let raw = CIRAWFilter(imageURL: url) else { return nil }
+        let side = max(raw.nativeSize.width, raw.nativeSize.height)
+        guard side > 0 else { return nil }
+        raw.scaleFactor = Float(min(1, Double(Self.longSide) / side))
+        guard let image = raw.outputImage, !image.extent.isInfinite, let space = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
+        return CIContext(options: [.cacheIntermediates: false]).createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: space)
     }
 
     private static func picture(_ source: CGImageSource, longSide: Int, isMadeNew: Bool) -> CGImage? {

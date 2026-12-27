@@ -19,6 +19,8 @@ struct AppSettings: Codable, Hashable, Sendable {
 
     var version = currentVersion
     var defaultVideoSource = VideoMode.Source.log2
+    /// The last ProRes or HEVC chosen for Apple's Log 2. nil = ProRes 422 LT.
+    var defaultVideoCodec: VideoCodec?
     var defaultFrameRate = FrameRate.fps24
     var defaultPhotoMode = PhotoMode.proRAW48
     var recordsSound = true

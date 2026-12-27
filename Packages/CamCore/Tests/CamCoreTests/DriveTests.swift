@@ -28,7 +28,7 @@ private func record(_ pixelFormat: String, _ width: Int, _ height: Int, max: Dou
 }
 
 @Test func aFastDriveTakeKeepsEnoughRoom() {
-    let mode = FormatChoice.standardMode(.log2, rate: FrameRate(frames: 120))
+    let mode = FormatChoice.standardMode(.log2, rate: FrameRate(frames: 120), codec: .proRes422HQ)
     let rate = StorageEstimate.bytesPerSecond(mode)
     let none = ProStorageState(status: .unsupported, initialBytes: 0, remainingBytes: 0)
     func gate(_ seconds: Double, recording: Bool = false) -> RecordGate {
@@ -56,7 +56,7 @@ private func record(_ pixelFormat: String, _ width: Int, _ height: Int, max: Dou
 @Test func theModeSheetNamesTheDrive() {
     let none = ProStorageState(status: .unsupported, initialBytes: 0, remainingBytes: 0)
     func text(_ free: Int64?) -> String {
-        FormatChoice.standardMode(.log2).spaceText(storage: none, freeDiskBytes: free, measuredBytesPerSecond: nil, onDrive: true)
+        FormatChoice.standardMode(.log2, codec: .proRes422HQ).spaceText(storage: none, freeDiskBytes: free, measuredBytesPerSecond: nil, onDrive: true)
     }
     #expect(text(40_000_000_000) == "5.3 GB a minute, 7 min on the drive")
     #expect(text(1_000_000_000) == "5.3 GB a minute. The drive is almost full.")

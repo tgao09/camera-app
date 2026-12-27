@@ -16,6 +16,9 @@ struct DeviceInfo: Codable, Hashable, Sendable {
     static let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? systemValue("hw.machine")
     /// Changes with every iOS update, betas included. Layout results and calibrations are tied to it.
     static let iosBuild = systemValue("kern.osversion")
+    /// What the app remembers about ways of recording belongs to an iOS build and to how the app records.
+    /// Raise the number when a way of recording is fixed, so that phones where it failed try it again.
+    static let layoutKey = iosBuild + "/2"
 
     @MainActor static func current() -> DeviceInfo {
         let device = UIDevice.current

@@ -196,7 +196,9 @@ struct PhotosCheck: BenchCheck {
         guard let source = CGImageSourceCreateWithData(file as CFData, nil),
               let facts = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
               let width = facts[kCGImagePropertyPixelWidth] as? Int, let height = facts[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        return (width, height, facts[kCGImagePropertyOrientation] as? Int ?? 1)
+        // In a DNG with a preview, the primary picture is the preview. The file itself knows the photo's size.
+        let real = TIFFPhotoSize.largest(in: file) ?? (width, height)
+        return (real.0, real.1, facts[kCGImagePropertyOrientation] as? Int ?? 1)
     }
 
     /// How bright the middle of the photo becomes when it is developed, and how much light the camera let in for it.

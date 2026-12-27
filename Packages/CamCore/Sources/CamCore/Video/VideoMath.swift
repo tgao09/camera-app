@@ -12,6 +12,7 @@ public enum StorageEstimate {
         switch codec {
         case .proRes422HQ: 3.55
         case .proRes422: 2.36
+        case .proRes422LT: 1.65
         case .proResRAW: 3.8
         case .hevc10: 0.9
         }

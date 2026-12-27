@@ -296,8 +296,8 @@ private func expectTheLamp(_ calibration: LensCalibration) {
 
 /// A lamp that is too weak never gets past aiming, and cancelling brings everything back.
 @MainActor @Test(arguments: [
-    (VideoMode(source: .log2, width: 3840, height: 2160, rate: FrameRate(frames: 25), codec: .proRes422HQ), FocalStop.mm48),
-    (VideoMode(source: .log2OpenGate, width: 1920, height: 1440, rate: .fps24, codec: .proRes422HQ), .mm24),
+    (VideoMode(source: .log2, width: 3840, height: 2160, rate: FrameRate(frames: 25), codec: .proRes422LT), FocalStop.mm48),
+    (VideoMode(source: .log2OpenGate, width: 1920, height: 1440, rate: .fps24, codec: .proRes422LT), .mm24),
 ])
 func cancellingPutsTheCameraBack(video: VideoMode, stop: FocalStop) async throws {
     let camera = LampCamera(light: 4)

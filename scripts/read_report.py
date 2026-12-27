@@ -10,7 +10,7 @@ import sys
 
 MOST_GAP_ERROR_MS, MOST_CLOSE_SECONDS, MOST_PREVIEW_MS = 1.0, 10.0, 12.0
 LEAST_DRAWN, MOST_DEVELOP_MS, MOST_EXPOSURE_ERROR = 23.0, 30.0, 0.05
-CODECS = {"proRes422HQ": ["apch"], "proRes422": ["apcn"], "proResRAW": ["aprn", "aprh"], "hevc10": ["hvc1", "hev1"]}
+CODECS = {"proRes422HQ": ["apch"], "proRes422": ["apcn"], "proRes422LT": ["apcs"], "proResRAW": ["aprn", "aprh"], "hevc10": ["hvc1", "hev1"]}
 NAMES = {1: "Formats", 2: "Controls", 3: "Layouts", 4: "Lenses", 5: "Pro Video Storage", 6: "ProRes Log 2",
          7: "ProRes, fallback", 8: "HEVC Log 2", 9: "Open gate", 10: "Preview", 11: "Clip point", 12: "Own Log speed",
          13: "Photos", 14: "Film engine", 15: "Interruption"}

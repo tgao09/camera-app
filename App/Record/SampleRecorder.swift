@@ -118,8 +118,15 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             self.audio = audio
         }
         if plan.usesProStorage, !writer.usesProVideoStorage {
-            guard writer.isProVideoStorageSupported else { throw RecordError.storageRefused }
-            try useProStorage(writer)
+            // RAW may still be written to the phone's ordinary space. The disk is fast enough for a while, and the file is safe
+            // if it isn't: the take then ends with the reason.
+            if writer.isProVideoStorageSupported {
+                try useProStorage(writer)
+            } else if plan.mode.isRAW {
+                Log.warning(.record, "RAW goes to ordinary space, iOS refuses the reserved one")
+            } else {
+                throw RecordError.storageRefused
+            }
         }
         guard try ObjC.catching("startWriting", { writer.startWriting() }) else { throw RecordError.system(writer.error) }
         try ObjC.catching("startSession") { writer.startSession(atSourceTime: start) }

@@ -11,6 +11,7 @@ extension VideoCodec {
         switch self {
         case .proRes422HQ: .proRes422HQ
         case .proRes422: .proRes422
+        case .proRes422LT: .proRes422LT
         case .proResRAW: .proResRAW
         case .hevc10: .hevc
         }
