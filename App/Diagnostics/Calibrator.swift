@@ -103,6 +103,7 @@ final class Calibrator: FrameConsumer {
 
     @MainActor private func measure() async throws -> CalibrationRecord {
         // Steps 1 and 2: mode, focus, white balance and the widest iris.
+        try await camera.set(steadiness: .off)
         try await camera.apply(.video(FormatChoice.standardMode(.log2)), layout: nil)
         try await camera.select(lens.baseStop)
         try await wait(seconds: 3) { $0?.stop.lens == self.lens && $0?.capabilities?.lens == self.lens && $0?.phase == .running }
@@ -181,6 +182,7 @@ final class Calibrator: FrameConsumer {
                     return false
                 }
             }
+            _ = await attempt("stabilization") { try await camera.set(steadiness: before.steadiness) }
             // The old mode may not exist on this lens, and every lens has Log 2. So the lens goes back first.
             if before.stop.lens != lens {
                 _ = await attempt("Log 2") { try await camera.apply(.video(FormatChoice.standardMode(.log2)), layout: nil) }

@@ -138,6 +138,8 @@ import Synchronization
     /// A layout that doesn't start is noted as broken.
     func setUp(_ mode: CaptureMode, layout: CaptureLayout? = nil, stop: FocalStop = .mm24) async throws {
         guard try await eventually(10, { snapshot.phase == .running }) else { throw BenchProblem("The camera isn’t running.") }
+        // Every check measures what the sensor saw. `restore` turns it on again.
+        try await camera { try await $0.set(steadiness: .off) }
         do {
             try await camera { try await $0.apply(mode, layout: layout) }
         } catch {
@@ -168,6 +170,7 @@ import Synchronization
 
     /// After the test. A white balance held "as it is" is long gone, so it goes back as a number.
     func restore(_ before: CameraSnapshot, setsUpAgain: Bool) async {
+        await attempt("stabilization") { try await $0.set(steadiness: before.steadiness) }
         if setsUpAgain { await attempt("new setup") { try await $0.apply(.photo(.proRAW48), layout: nil) } }
         if before.stop.lens != .wide24 { await attempt("lens") { try await $0.select(before.stop.lens.baseStop) } }
         if var mode = before.mode {

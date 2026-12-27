@@ -43,7 +43,7 @@ extension CaptureEngine {
             let setup = try recorderSetup(for: plan, layout: layout, url: url)
             videoOutput?.alwaysDiscardsLateVideoFrames = false
             // Before `start`, so the first frame after it isn't missed. An idle recorder ignores what it gets.
-            hub.setRecorder(recorder, recordsAudio: plan.recordsAudio)
+            hub.setRecorder(recorder, recordsAudio: plan.recordsAudio, from: steadying == nil ? nil : frameClock.time)
             follow(recorder, of: plan.id)
             try await recorder.start(plan, to: url, setup: setup)
         } catch {
@@ -69,12 +69,25 @@ extension CaptureEngine {
         guard let take else { throw CameraError.noTake }
         defer { clearTake() }
         state.update { $0.recording = .finishing }
+        if !reason.hasPrefix("error") { await waitForSteadiedFrames() }
         // Sound keeps flowing until `stop` returns, so the last words aren't cut.
         let result = try await take.recorder.stop(reason: reason)
         if namedLayout == nil, result.durationSeconds >= 2, result.failedAppends == 0, !result.endReason.hasPrefix("error") {
             remember(take.layout, for: .video(take.plan.mode), works: true)
         }
         return result
+    }
+
+    /// The clock of the frames.
+    private var frameClock: CMClock { session.synchronizationClock ?? CMClockGetHostTimeClock() }
+
+    /// iOS looks ahead to steady a picture, so the last ones before the button arrive up to a second after it.
+    private func waitForSteadiedFrames() async {
+        guard steadying != nil, session.isRunning, !session.isInterrupted else { return }
+        hub.endTake(at: frameClock.time)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !hub.hasPassedEnd, session.isRunning, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        if !hub.hasPassedEnd { Log.warning(.camera, "the last steadied frames didn't come") }
     }
 
     private func clearTake() {
@@ -155,6 +168,12 @@ extension CaptureEngine {
     private func fallBack(from layout: CaptureLayout, plan: TakePlan) async {
         // A layout named by the test bench is being tested. A baked look and our own Log have nothing to fall back to.
         guard namedLayout == nil, !plan.bakesLook, plan.mode.source != .ownLogOpenGate, let mode = state.value.mode else { return }
+        if steadying != nil {
+            // The layout may be fine without it.
+            giveUpSteadiness(in: mode, "Recording with stabilization failed, so it's off in this format. Try again.")
+            isConfigured = false
+            return await bringUpWanted()
+        }
         remember(layout, for: mode, works: false)
         isConfigured = false
         await bringUpWanted()

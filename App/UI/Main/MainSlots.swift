@@ -37,6 +37,7 @@ import SwiftUI
         DrawerRow(model: model, title: "Recording format", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
         RecordPlaceRow(model: model)
+        SteadinessRow(model: model)
         FramingRow(model: model)
         BakedLookRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }

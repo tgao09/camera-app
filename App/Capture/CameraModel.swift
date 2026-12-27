@@ -69,6 +69,10 @@ import Observation
         do { try await camera.apply(mode, layout: layout) } catch { banner.show(error) }
     }
 
+    func set(steadiness: Steadiness) async {
+        do { try await camera.set(steadiness: steadiness) } catch { banner.show(error) }
+    }
+
     private func changeExposure(_ change: (inout ExposureRequest) -> Void) {
         change(&wantedExposure)
         let request = wantedExposure

@@ -71,6 +71,7 @@ actor LampCamera: CameraControlling {
             $0.capabilities = Self.capabilities(of: stop.lens)
         }
     }
+    func set(steadiness: Steadiness) { state.update { $0.steadiness = steadiness } }
     func set(exposure wanted: ExposureRequest) {
         let now = state.value
         guard let readout = now.readout else { return }

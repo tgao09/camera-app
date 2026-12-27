@@ -130,7 +130,7 @@ As built:
 3. Guides: 4:3, 16:9, 2.39:1, 9:16, 1:1, drawn from `FramingGuide.rect` on the picture rectangle. Outside the frame the picture is dimmed by 45%, with a thin white line. Two guides can be on at once.
    The screen uses `FramingGuide.frame(in:)`, which works from the picture as shown and so fits a desqueezed one too. With two guides, only what is outside both is dimmed. They are switched on in the drawer, kept in `AppSettings.framingGuides`, and hidden in photo mode.
 4. The chosen guide goes into the sidecar. With two, it is the one that was switched on first, `settings.framingGuides.main`, which WP-25 puts into `TakePlan.framing`. The file always keeps the full picture.
-5. Stabilization stays off in every mode. Set `preferredVideoStabilizationMode = .off` on each connection.
+5. Stabilization is off unless it is chosen in the drawer, and always off in RAW. See WP-64.
 
 **Done when:** screenshots show each guide on 16:9 and 4:3 pictures in the right place. *Phone:* check 9 and a RAW take that opens in an editor.
 

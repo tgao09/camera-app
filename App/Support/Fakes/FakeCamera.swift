@@ -65,10 +65,19 @@ actor FakeCamera: CameraControlling {
         state.update {
             $0.mode = mode
             $0.layout = chosen
+            $0.isSteadied = $0.steadiness != .off && mode.canBeSteadied
             if case .photo = mode { $0.photoReadiness = .ready } else { $0.photoReadiness = .off }
             if !mode.allowsCropStops { $0.stop = $0.stop.lens.baseStop }
         }
         set(exposure: state.value.exposure)
+    }
+
+    func set(steadiness: Steadiness) throws {
+        guard recorder == nil else { throw FakeCameraError("The stabilization can't change during a take.") }
+        state.update {
+            $0.steadiness = steadiness
+            $0.isSteadied = steadiness != .off && $0.mode?.canBeSteadied == true
+        }
     }
 
     func select(_ stop: FocalStop) throws {

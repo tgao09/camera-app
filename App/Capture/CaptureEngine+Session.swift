@@ -15,8 +15,9 @@ extension CaptureEngine {
         var last: (any Error)?
         for layout in candidates {
             // A stutter must not switch a layout off until the next iOS update, so it gets a second chance.
-            for attempt in 1...2 {
+            for attempt in 1...(steadies(mode, layout: layout) ? 3 : 2) {
                 var isConfiguredAnew = false
+                let isSteady = steadies(mode, layout: layout)
                 do {
                     // From the second try on it takes long enough to say something, and what was in the way may be gone.
                     if last != nil {
@@ -26,6 +27,7 @@ extension CaptureEngine {
                     try configure(mode, stop: stop, layout: layout)
                     isConfiguredAnew = true
                     try await runSession()
+                    checkSteadiness()
                     return
                 } catch {
                     last = error
@@ -37,11 +39,34 @@ extension CaptureEngine {
                     Log.error(.camera, "layout didn't start", ["layout": layout.rawValue, "mode": "\(mode)",
                                                                "attempt": attempt, "error": "\(error)"])
                     guard CameraError.isLayoutFault(error) else { throw error }
+                    // Recording matters more, and the layout may be fine without it.
+                    if isSteady { giveUpSteadiness(in: mode, "Stabilization doesn't work in this format, so it's off.") }
                 }
             }
             if named == nil { remember(layout, for: mode, works: false) }
         }
         throw last ?? CameraError.hidden
+    }
+
+    /// Only with frames of our own, and never for the test bench, which names its layout.
+    private func steadies(_ mode: CaptureMode, layout: CaptureLayout) -> Bool {
+        state.value.steadiness != .off && mode.canBeSteadied && layout == .singleStream && namedLayout == nil
+            && !refusedSteadiness.contains(mode)
+    }
+
+    func giveUpSteadiness(in mode: CaptureMode, _ text: String) {
+        refusedSteadiness.insert(mode)
+        say(text)
+    }
+
+    /// iOS may leave the picture as it is without a word.
+    private func checkSteadiness() {
+        guard steadying != nil else { return state.update { $0.isSteadied = false } }
+        let active = videoOutput?.connection(with: .video)?.activeVideoStabilizationMode ?? .off
+        let preview = previewOutput?.connection(with: .video)?.activeVideoStabilizationMode ?? .off
+        Log.info(.camera, "stabilization", ["file": FormatCatalog.name(of: active), "screen": FormatCatalog.name(of: preview),
+                                            "wanted": state.value.steadiness.rawValue])
+        state.update { $0.isSteadied = active != .off }
     }
 
     func failedLayouts(of mode: CaptureMode) -> Set<CaptureLayout> {
@@ -91,6 +116,12 @@ extension CaptureEngine {
               camera.formats.indices.contains(index) else { throw CameraError.noFormat }
         let format = camera.formats[index]
 
+        let offered = formatRecords(of: stop.lens, camera: camera)[index].stabilization
+        let steadiness = steadies(mode, layout: layout) ? state.value.steadiness : .off
+        steadying = steadiness.recordingMode(offered: offered).flatMap(FormatCatalog.stabilizationMode).map {
+            SteadyModes(recording: $0, preview: steadiness.previewMode(offered: offered).flatMap(FormatCatalog.stabilizationMode) ?? .off)
+        }
+
         isConfigured = false
         acceptsControls = false
         stopObservingDevice()
@@ -105,7 +136,7 @@ extension CaptureEngine {
             try setUpPhotoOutput(for: format, mode: mode)
             // The lists may be incomplete until the commit, so a miss here isn't final.
             _ = try choosePixelFormats(layout: layout, format: format)
-            settleConnections()
+            try settleConnections()
             configureButton(for: camera, format: format, mode: mode, stop: stop, layout: layout)
         }
         try inConfiguration {
@@ -113,6 +144,7 @@ extension CaptureEngine {
                 throw CameraError.layout("the output doesn't offer the format's own pixels")
             }
             if let video = mode.video { try chooseMovieCodec(for: video) }
+            try settleConnections()
             try setUpPhotoOutput(for: format, mode: mode)       // ProRAW may only be offered now
         }
         if case .photo(let photo) = mode { try checkPhotoModes(wanted: photo, lens: stop.lens, format: format) }
@@ -189,7 +221,9 @@ extension CaptureEngine {
 
         switch layout {
         case .singleStream:
-            videoOutput = try addVideoOutput(kind: .log2YCbCr, isRecorded: true, isPreviewSized: false)
+            // Steadied frames are up to a second old, so the screen can't use them.
+            videoOutput = try addVideoOutput(kind: .log2YCbCr, isRecorded: true, isPreviewSized: false, isShown: steadying == nil)
+            if steadying != nil { previewOutput = try addVideoOutput(kind: .log2YCbCr, isRecorded: false, isPreviewSized: true) }
         case .rawDual:
             videoOutput = try addVideoOutput(kind: .bayer12, isRecorded: true, isPreviewSized: false)
             previewOutput = try addVideoOutput(kind: .rawPreviewYCbCr, isRecorded: false, isPreviewSized: true)
@@ -225,9 +259,9 @@ extension CaptureEngine {
         }
     }
 
-    func addVideoOutput(kind: FrameKind, isRecorded: Bool, isPreviewSized: Bool) throws -> AVCaptureVideoDataOutput {
+    func addVideoOutput(kind: FrameKind, isRecorded: Bool, isPreviewSized: Bool, isShown: Bool = true) throws -> AVCaptureVideoDataOutput {
         let output = AVCaptureVideoDataOutput()
-        let tap = FrameTap(hub: hub, kind: kind, isRecorded: isRecorded)
+        let tap = FrameTap(hub: hub, kind: kind, isRecorded: isRecorded, isShown: isShown)
         output.setSampleBufferDelegate(tap, queue: mediaQueue)
         output.alwaysDiscardsLateVideoFrames = true         // off during a take
         try add(output)
@@ -261,10 +295,17 @@ extension CaptureEngine {
         }
     }
 
-    /// The picture is never rotated or steadied: RAW can't be, and the angle goes into the file as a note.
-    private func settleConnections() {
+    /// The picture is never rotated: RAW can't be, and the angle goes into the file as a note.
+    private func settleConnections() throws {
         for connection in session.connections where connection.videoPreviewLayer == nil {
-            if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .off }
+            if connection.isVideoStabilizationSupported {
+                let mode: AVCaptureVideoStabilizationMode = switch connection.output {
+                case .some(let output) where output === videoOutput: steadying?.recording ?? .off
+                case .some(let output) where output === previewOutput: steadying?.preview ?? .off
+                default: .off
+                }
+                try ObjC.catching("preferredVideoStabilizationMode") { connection.preferredVideoStabilizationMode = mode }
+            }
             if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
         }
     }
@@ -377,10 +418,10 @@ extension CaptureEngine {
     func runSession() async throws {
         hub.resetCounts()
         if !session.isRunning { try ObjC.catching("startRunning") { session.startRunning() } }
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + .seconds(steadying == nil ? 3 : 6)
         while !isDelivering {
             if session.isInterrupted { throw CameraError.interrupted }
-            guard ContinuousClock.now < deadline else { throw CameraError.layout("no frames after 3 seconds") }
+            guard ContinuousClock.now < deadline else { throw CameraError.layout("no frames in time") }
             try await Task.sleep(for: .milliseconds(20))
         }
         applyWantedControls()

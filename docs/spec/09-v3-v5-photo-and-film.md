@@ -355,3 +355,13 @@ tony asked for this after the first long phone test. Where it differs from a sec
 2. The orange mark in the photo histogram is where the preview turns white, and it says *clips*. The RAW file keeps more above it, and the histogram says so.
 3. `AVAssetReader` ends a sound track with an empty buffer without a time. `CMTime` sorts that behind everything, so `FinishSound` must leave it out, and it must mark the writer's sound input as finished as soon as the track has ended. Otherwise `AVAssetWriter` holds the picture back and the export stops with *The copy stopped moving* (builds 15 to 23).
 4. When the anamorphic slider is above zero, a chip beside it switches the 2.39:1 frame.
+
+## WP-64 Stabilization while recording
+
+1. The drawer has *Stabilization*: Off (default), Standard and Strong, for Apple Log in 16:9 and open gate. `Steadiness` in CamCore picks Apple's mode from what the format offers: `standard`, or the first of `cinematicExtendedEnhanced`, `cinematicExtended` and `cinematic`. The app has no stabilizer of its own for this. RAW and photos are never steadied.
+2. Apple looks ahead, so steadied frames arrive late. The session then has a second, preview-sized output for the screen and the scopes, in Apple's `previewOptimized` mode. tony's report lists that mode for 24 and 100 mm but not for 13 mm, where the screen uses `standard` and shows more than the file.
+3. A take has the frames from the button to the button, not the ones that arrive in between. `FrameHub` leaves out older frames at the start, and at the stop the engine waits up to 3 seconds for the last ones. `SampleRecorder` keeps 3 seconds of early sound for the same reason, so sound and picture stay together.
+4. If the session doesn't start or record with it, stabilization goes off for that mode and the layout gets its normal tries. It must never mark a layout as broken.
+5. The test bench and the calibration always run without it, and turn it on again at the end.
+6. *Hold still* (WP-62) works on steadied takes too, but the two crops add up. For a locked-off shot, record with Off and hold it still in the export.
+7. *Verify on phone:* the log line *stabilization* names the modes that iOS really runs. Whether the screen shows the same edges as the file. How long a take needs to start and stop. Sound against a hand clap. Dropped frames and heat with 422 HQ at 30 frames.

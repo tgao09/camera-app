@@ -18,7 +18,7 @@ struct ModeSheet: View {
             }
             if !offers.isEmpty {
                 Section {} footer: {
-                    Text("What the \(snapshot.stop.lens.name) camera offers. Stabilization is off in every mode.")
+                    Text("What the \(snapshot.stop.lens.name) camera offers. Stabilization is in the drawer, and RAW has none.")
                 }
             }
         }

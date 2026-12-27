@@ -262,3 +262,24 @@ private struct Bench {
         #expect(own is OwnLogRecorder)
     }
 }
+
+/// Steadied frames arrive late: old ones after the start, and the last ones after the stop.
+@Test func aSteadiedTakeHasTheFramesBetweenTheButtons() async throws {
+    let hub = FrameHub(), recorder = FakeRecorder()
+    let plan = TakePlan(mode: FormatChoice.standardMode(.log2), stop: .mm24, fileName: "a.mov", usesProStorage: false, recordsAudio: false)
+    let frames = try (0..<10).map { try makeFrame($0) }
+    try await recorder.start(plan, to: .temporaryDirectory, setup: RecorderSetup(videoSettings: [:], metadata: [], timeScale: 0,
+                                                                                 rotationDegrees: 0, movieOutput: nil))
+    hub.setRecorder(recorder, from: frames[3].sampleBuffer.presentationTimeStamp)
+    for frame in frames[..<6] { hub.deliver(frame, isRecorded: true, isShown: false) }
+    hub.endTake(at: frames[7].sampleBuffer.presentationTimeStamp)
+    hub.deliver(frames[6], isRecorded: true, isShown: false)
+    #expect(!hub.hasPassedEnd)
+    // The live picture is ahead, and says nothing about the recorded frames.
+    hub.deliver(frames[9], isRecorded: false, isShown: true)
+    #expect(!hub.hasPassedEnd)
+    for frame in frames[7...] { hub.deliver(frame, isRecorded: true, isShown: false) }
+    #expect(hub.hasPassedEnd)
+    let result = try await recorder.stop(reason: "user")
+    #expect(result.videoFrames == 4 && hub.counts.frames == 10)
+}

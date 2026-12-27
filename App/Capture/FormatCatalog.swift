@@ -75,6 +75,14 @@ enum FormatCatalog {
         }
     }
 
+    static func stabilizationMode(named name: String) -> AVCaptureVideoStabilizationMode? {
+        stabilizationModes.first { $0.name == name }?.mode
+    }
+
+    static func name(of mode: AVCaptureVideoStabilizationMode) -> String {
+        stabilizationModes.first { $0.mode == mode }?.name ?? "unknown \(mode.rawValue)"
+    }
+
     private static let stabilizationModes: [(mode: AVCaptureVideoStabilizationMode, name: String)] = [
         (.off, "off"), (.standard, "standard"), (.cinematic, "cinematic"),
         (.cinematicExtended, "cinematicExtended"), (.previewOptimized, "previewOptimized"),

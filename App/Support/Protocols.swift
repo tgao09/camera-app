@@ -36,6 +36,8 @@ struct CameraSnapshot: Sendable, Equatable {
     var requestedExposure = ExposureRequest() // the request that the two above answer
     var focus: FocusRequest = .continuous
     var whiteBalance: WhiteBalanceRequest = .auto
+    var steadiness = Steadiness.off       // what was asked for
+    var isSteadied = false                // whether iOS steadies the recorded frames now. Never in RAW and photos
     var readout: CameraReadout?
     var thermal: ThermalLevel = .nominal
     /// When the newest exposure request reached the frames, on their own clock (`FrameInfo.ptsSeconds`).
@@ -85,6 +87,8 @@ protocol CameraControlling: Actor {
     func set(exposure: ExposureRequest)
     func set(focus: FocusRequest)
     func set(whiteBalance: WhiteBalanceRequest)
+    /// Off for the test bench and the calibration, which measure what the sensor saw.
+    func set(steadiness: Steadiness) async throws
     func setConsumers(_ consumers: [any FrameConsumer])
     /// `url` is the final place of the file. WP-25 picks it, or iOS does on an external drive (WP-52).
     func startRecording(_ plan: TakePlan, to url: URL) async throws
