@@ -130,7 +130,7 @@ import UIKit
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
     #expect(window.bounds.width > window.bounds.height)
     // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
-    if model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
+    if other == nil, model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
        model.screen.sheet == nil {       // a sheet covers the picture
         try await eventually { showsPicture(window) }
     }
