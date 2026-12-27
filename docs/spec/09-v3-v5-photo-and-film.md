@@ -367,3 +367,11 @@ tony asked for this after the first long phone test. Where it differs from a sec
 5. The test bench and the calibration always run without it, and turn it on again at the end.
 6. *Hold still* (WP-62) works on steadied takes too, but the two crops add up. For a locked-off shot, record with Off and hold it still in the export.
 7. *Verify on phone:* the log line *stabilization* names the modes that iOS really runs. Whether the screen shows the same edges as the file. How long a take needs to start and stop. Sound against a hand clap. Dropped frames and heat with 422 HQ at 30 frames.
+
+## WP-65 Where exports go
+
+tony, 27 Dec: "where does procam export to? i dont see it in my camera even though the progress bar went to 100% and the job disappeared?"
+
+1. An export lies beside its take, in *Takes* and the folder of the day. It never goes into Photos by itself.
+2. When it is done, it stays on top of the library under *Finished exports* with its place in the Files app and its name, and with *Play*, *Share* and *Save to Photos*, until it is taken off the list or its file is gone. The queue file keeps the last ten.
+3. *Save to Photos* asks only for the right to add. A refusal is shown at the export, with the way to Settings, and never only in the log.

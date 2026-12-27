@@ -556,9 +556,11 @@ private struct Bench {
         var environment = AppEnvironment.fake(folders: folders)
         environment.takeTools = TakeTools(freeBytes: { 100_000_000_000 }, inspect: { _ in MovieFacts(seconds: 2, frames: frameCount) })
         let model = AppModel(environment: environment), photosAreBusy = Broadcaster(true)
+        let mayAdd = Broadcaster(false)
         // Not the app's own queue, so that the test decides when photos are waiting.
         let finish = FinishModel(environment: environment, settings: model.settings, camera: model.camera, takes: model.takes,
-                                 photosAreBusy: photosAreBusy, banner: model.banner)
+                                 photosAreBusy: photosAreBusy, banner: model.banner,
+                                 saveToPhotos: { _ in if mayAdd.value { return } else { throw PhotosProblem.notAllowed } })
         model.sceneChanged(to: .active)
         finish.appBecameActive()
         defer {
@@ -594,5 +596,16 @@ private struct Bench {
         #expect(copy.lastPathComponent.hasSuffix("_24mm_LOOK-neutral709.mov"), "\(copy.lastPathComponent)")
         let contents = try await Contents(of: copy)
         #expect(contents.times.count == frameCount)
+
+        // It says where it is, and why it isn't in Photos.
+        let export = try #require(finish.done.first)
+        #expect(finish.done.count == 1 && export.fileName == copy.lastPathComponent && finish.movie(of: export)?.movie == copy)
+        await finish.addToPhotos(export)
+        #expect(finish.saveProblems[export.id] == .notAllowed && finish.done.first?.isInPhotos == false)
+        mayAdd.send(true)
+        await finish.addToPhotos(export)
+        #expect(finish.saveProblems.isEmpty && finish.done.first?.isInPhotos == true)
+        finish.dismiss(export)
+        #expect(finish.done.isEmpty && FileManager.default.fileExists(atPath: copy.path))
     }
 }
