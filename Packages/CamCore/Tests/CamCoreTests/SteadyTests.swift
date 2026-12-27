@@ -50,16 +50,20 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     #expect(tracker.losses == 0)
 }
 
-@Test func aBlackFrameLosesNothingButItself() {
+@Test func aBlackFrameLosesNothing() {
     var tracker = SteadyTracker()
     _ = tracker.follow(scene())
     let before = tracker.follow(scene(SteadyMotion(degrees: 0, growth: 1, x: 0.01, y: 0)))
     let black = SteadyPicture(width: SteadyPicture.width, height: 270, values: [Float](repeating: 0, count: SteadyPicture.width * 270))
     #expect(tracker.follow(black) == before)
     #expect(tracker.losses == 1)
-    _ = tracker.follow(scene())
-    let after = tracker.follow(scene(SteadyMotion(degrees: 0, growth: 1, x: 0.01, y: 0)))
-    #expect(abs(after.x - before.x - 0.01) < 0.0005)
+    // The camera has moved on meanwhile, and that still counts from the first frame.
+    let after = tracker.follow(scene(SteadyMotion(degrees: 0, growth: 1, x: 0.025, y: 0.01)))
+    #expect(abs(after.x - 0.025) < 0.0002 && abs(after.y - 0.01) < 0.0002, "\(after)")
+
+    var late = SteadyTracker()
+    #expect(late.follow(black) == .none && late.follow(scene()) == .none)
+    #expect(abs(late.follow(scene(SteadyMotion(degrees: 0, growth: 1, x: 0.01, y: 0))).x - 0.01) < 0.0002)
 }
 
 @Test func aHandHeldShotStandsStillAndShowsNoEdge() {
@@ -91,6 +95,8 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     let steps = zip(places.dropFirst(), places).map { $0 - $1 }.dropFirst(60).dropLast(60)
     #expect(steps.allSatisfy { abs($0 + 0.004) < 0.0004 }, "\(steps.prefix(4))")
     #expect(SteadyPlan(motions: [], fps: 24, height: 0.5625, crop: (1, 0.5625)).frames.isEmpty)
+    let corner = SteadyPlan.straightened(x: 0.5, y: 0.28, amount: 1), middle = SteadyPlan.straightened(x: 0, y: 0, amount: 1)
+    #expect(corner.x < 0.46 && corner.x > 0.44 && middle == (0, 0))
     let still = SteadyPlan(motions: [.none, .none], fps: 24, height: 0.5625, crop: (1, 0.5625))
     #expect(still.zoom == 1 && still.frames == [.none, .none])
 }

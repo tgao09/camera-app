@@ -53,11 +53,14 @@ public struct FinishJob: Codable, Hashable, Identifiable, Sendable {
     public var starts = 0
     /// The shot is made to stand still. nil in queues from before.
     public var holdsStill: Bool?
+    /// 0...1: lines that a wide lens has bent are made straight. nil = not at all.
+    public var straighten: Double?
     /// Why it couldn't be made, in plain words. It then waits for tony.
     public var problem: String?
 
     public init(id: UUID = UUID(), takeID: UUID, look: Look, preset: FinishPreset, framing: FramingGuide = .none,
-                seed: UInt32, holdsStill: Bool? = nil, addedAt: Date = Date()) {
+                seed: UInt32, holdsStill: Bool? = nil, straighten: Double? = nil,
+                addedAt: Date = Date()) {
         self.id = id
         self.takeID = takeID
         self.look = look
@@ -65,6 +68,7 @@ public struct FinishJob: Codable, Hashable, Identifiable, Sendable {
         self.framing = framing
         self.seed = seed
         self.holdsStill = holdsStill
+        self.straighten = straighten
         self.addedAt = addedAt
     }
 }

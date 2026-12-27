@@ -127,7 +127,7 @@ As built:
 
 1. The mode sheet lists what this lens and phone really offer, from `LensCapabilities`: `4K Log 2`, `Open gate small, Log 2, 1920 x 1440`, `Open gate RAW, 4224 x 3024`, each with frame rates, codec, gigabytes a minute and how long the reserved space lasts.
 2. Choosing RAW explains three things once: it needs grading in an editor that reads ProRes RAW, there is no stabilization, and 48 and 200 mm are off. The picker for the opening mode in Settings asks too.
-3. Guides: 16:9, 9:16, 2.39, 4:5, 1:1, drawn from `FramingGuide.rect` on the picture rectangle. Outside the frame the picture is dimmed by 45%, with a thin white line. Two guides can be on at once.
+3. Guides: 4:3, 16:9, 2.39:1, 9:16, 1:1, drawn from `FramingGuide.rect` on the picture rectangle. Outside the frame the picture is dimmed by 45%, with a thin white line. Two guides can be on at once.
    The screen uses `FramingGuide.frame(in:)`, which works from the picture as shown and so fits a desqueezed one too. With two guides, only what is outside both is dimmed. They are switched on in the drawer, kept in `AppSettings.framingGuides`, and hidden in photo mode.
 4. The chosen guide goes into the sidecar. With two, it is the one that was switched on first, `settings.framingGuides.main`, which WP-25 puts into `TakePlan.framing`. The file always keeps the full picture.
 5. Stabilization stays off in every mode. Set `preferredVideoStabilizationMode = .off` on each connection.

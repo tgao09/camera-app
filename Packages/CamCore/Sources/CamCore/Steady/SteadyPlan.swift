@@ -6,6 +6,17 @@ public struct SteadyPlan: Hashable, Sendable {
     /// More would cost too much sharpness.
     public static let stillZoom = 1.2, smoothZoom = 1.12
 
+    /// Lines near the edges of a wide lens bow outward. At the full setting this takes the picture from this much further in
+    /// at a place one width from the middle, so a corner of 16:9 moves by a tenth.
+    public static let mostBend = 0.3
+
+    /// Where the lens has put a place that belongs to `x` and `y`, in widths from the middle. It only ever looks further in,
+    /// so no edge shows.
+    public static func straightened(x: Double, y: Double, amount: Double) -> (x: Double, y: Double) {
+        let scale = 1 - mostBend * amount * (x * x + y * y)
+        return (x * scale, y * scale)
+    }
+
     /// For every frame: from a place of the exported picture to the place in the recorded one, in widths of the recorded one.
     public private(set) var frames: [SteadyMotion]
     public private(set) var zoom: Double

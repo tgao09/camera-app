@@ -45,11 +45,18 @@ public struct SteadyTracker {
         var levels: [[Point]]       // from small to large
         var contrast: Float         // how much its points differ
         var motion: SteadyMotion    // of this picture since the first frame
+
+        var canFollow: Bool { (levels.last?.count ?? 0) >= fewest }
     }
 
     private var start: Start?
     private var last: SteadyPicture?
     private var lastMotion = SteadyMotion.none
+    private var missed = 0
+    /// How many frames in a row may show nothing before the search starts anew.
+    private static let patience = 48
+    /// With fewer edges than this, the result is a guess.
+    private static let fewest = 60
     /// How often there was nothing to follow: a dark lens, or a jump.
     public private(set) var losses = 0
 
@@ -57,36 +64,44 @@ public struct SteadyTracker {
 
     /// Where the picture is since the first frame.
     public mutating func follow(_ picture: SteadyPicture) -> SteadyMotion {
-        defer { last = picture }
         let levels = Self.levels(of: picture)
-        guard let start else {
-            begin(at: levels, motion: .none)
-            return .none
+        guard let start, start.canFollow else {
+            // The first frame, or until now there was only darkness.
+            if start != nil { losses += 1 }
+            return keep(Self.start(at: levels, motion: lastMotion), picture)
         }
         if let found = Self.compare(start, with: levels, near: lastMotion.after(start.motion.back)) {
-            lastMotion = found.motion.after(start.motion)
+            lastMotion = found.after(start.motion)
             // Before too little of the start is left in the picture.
-            if hypot(found.motion.x, found.motion.y) > 0.2 || abs(found.motion.growth - 1) > 0.2 { begin(at: levels, motion: lastMotion) }
-            return lastMotion
+            let isFar = hypot(found.x, found.y) > 0.2 || abs(found.growth - 1) > 0.2
+            return keep(isFar ? Self.start(at: levels, motion: lastMotion) : start, picture)
         }
-        // The camera has turned away from the start. The frame before is the next best.
+        // The camera has turned away from the start. The last good frame is the next best.
         if let last {
-            begin(at: Self.levels(of: last), motion: lastMotion)
-            if let start = self.start, let found = Self.compare(start, with: levels, near: .none) {
-                lastMotion = found.motion.after(start.motion)
-                return lastMotion
+            let next = Self.start(at: Self.levels(of: last), motion: lastMotion)
+            if let found = Self.compare(next, with: levels, near: .none) {
+                lastMotion = found.after(next.motion)
+                return keep(next, picture)
             }
         }
+        // A flash, or a hand before the lens. The start may well be there again in a moment.
         losses += 1
-        begin(at: levels, motion: lastMotion)
+        missed += 1
+        return missed > Self.patience ? keep(Self.start(at: levels, motion: lastMotion), picture) : lastMotion
+    }
+
+    private mutating func keep(_ start: Start, _ picture: SteadyPicture) -> SteadyMotion {
+        self.start = start
+        last = picture
+        missed = 0
         return lastMotion
     }
 
-    private mutating func begin(at levels: [SteadyPicture], motion: SteadyMotion) {
+    private static func start(at levels: [SteadyPicture], motion: SteadyMotion) -> Start {
         let points = levels.map(Self.points), values = (points.last ?? []).map(\.value).sorted()
         let middle = values.isEmpty ? 0 : values[values.count / 2]
         let contrast = values.map { abs($0 - middle) }.sorted()
-        start = Start(levels: points, contrast: contrast.isEmpty ? 0 : contrast[contrast.count / 2] * 1.48, motion: motion)
+        return Start(levels: points, contrast: contrast.isEmpty ? 0 : contrast[contrast.count / 2] * 1.48, motion: motion)
     }
 
     private static func levels(of picture: SteadyPicture) -> [SteadyPicture] {
@@ -128,10 +143,11 @@ public struct SteadyTracker {
 
     /// Lucas and Kanade's way, the inverse one: the slopes belong to the start and are made once.
     /// nil when the pictures don't show the same.
-    private static func compare(_ start: Start, with levels: [SteadyPicture], near guess: SteadyMotion) -> (motion: SteadyMotion, share: Double)? {
+    private static func compare(_ start: Start, with levels: [SteadyPicture], near guess: SteadyMotion) -> SteadyMotion? {
         var motion = guess, spread: Float = 0.05, misfit: Float = 1, share = 0.0
         for (points, picture) in zip(start.levels, levels) {
-            guard points.count >= 60 else { return nil }
+            // A soft picture may have too few edges left when it is small.
+            guard points.count >= fewest else { continue }
             var bias: Float = 0
             for step in 0..<12 {
                 guard let round = Self.round(points, picture, motion, bias: bias, spread: step == 0 ? 1 : spread) else { return nil }
@@ -147,7 +163,7 @@ public struct SteadyTracker {
             guard abs(motion.x) < 0.45, abs(motion.y) < 0.45, 0.6...1.6 ~= motion.growth else { return nil }
         }
         // Something plain, like a hand before the lens, fits everywhere and yet shows nothing of the start.
-        return share > 0.35 && misfit < start.contrast * 0.5 ? (motion, share) : nil
+        return share > 0.35 && misfit < start.contrast * 0.5 ? motion : nil
     }
 
     /// One step of least squares. Places that fit badly count less, those that fit very badly not at all.

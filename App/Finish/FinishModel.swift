@@ -98,13 +98,14 @@ import Observation
         add(take, look: look, preset: preset, framing: crops ? take.plan?.framing ?? .none : .none)
     }
 
-    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, framing: FramingGuide, holdsStill: Bool = false) {
+    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, framing: FramingGuide, holdsStill: Bool = false,
+             straighten: Double = 0) {
         guard let plan = take.plan else { return }
         // Small enough that counting frames up from it never overflows.
         let seed = UInt32.random(in: 0..<1_000_000_000)
         change {
             $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: framing, seed: seed,
-                             holdsStill: holdsStill ? true : nil))
+                             holdsStill: holdsStill ? true : nil, straighten: straighten > 0 ? straighten : nil))
         }
         work()
     }
@@ -317,7 +318,12 @@ import Observation
 
     /// Reports come through tasks, which may overtake each other.
     private func show(_ progress: FinishProgress, of id: UUID) {
-        guard runningID == id, progress.frames >= self.progress?.frames ?? 0 else { return }
+        guard runningID == id else { return }
+        if let old = self.progress {
+            // The first reading of a steady export counts to the end, and then the export starts at 0.
+            guard old.isMeasuring || !progress.isMeasuring else { return }
+            guard old.isMeasuring != progress.isMeasuring || progress.frames >= old.frames else { return }
+        }
         self.progress = progress
     }
 }

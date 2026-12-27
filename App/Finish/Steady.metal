@@ -7,6 +7,8 @@ struct SteadyUniforms {
     float2 move;            // in widths
     float height;           // of the picture, in widths
     float chromaOffset;     // where chroma sits beside the middle of its pixel, in widths
+    float straighten;       // how much the lens bent lines outward, `SteadyPlan.straightened`
+    float padding;
 };
 
 /// The weights of a sharp cubic (Catmull-Rom) for the four pixels around `f`, which counts from the second one.
@@ -26,6 +28,8 @@ kernel void steadyPlane(texture2d<float, access::read> input [[texture(0)]],
     float2 widths = float2(1.0, u.height);
     float2 to = ((float2(place) + 0.5) / size - 0.5) * widths + float2(u.chromaOffset, 0.0);
     float2 from = float2(u.turn.x * to.x - u.turn.y * to.y, u.turn.y * to.x + u.turn.x * to.y) + u.move;
+    // The lens bends around its own middle, so this comes after the movement.
+    from *= 1.0 - u.straighten * dot(from, from);
     float2 at = ((from - float2(u.chromaOffset, 0.0)) / widths + 0.5) * size - 0.5;
     float2 corner = floor(at);
     float4 across = steadyWeights(at.x - corner.x), down = steadyWeights(at.y - corner.y);

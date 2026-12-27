@@ -39,6 +39,7 @@ final class FinishRenderer {
     private let look: (any MTLTexture)?
     private let staysLog: Bool
     private let steadyPlan: SteadyPlan?
+    private let straighten: Double
     private var steady: SteadyPasses?
     private var count = 0
 
@@ -46,7 +47,10 @@ final class FinishRenderer {
     /// usually comes from the look.
     init(job: FinishJob, plan: TakePlan, width: Int, height: Int, colour: FrameColour, luts: LUTFiles, weave: GateWeave? = nil,
          steady: SteadyPlan? = nil) throws {
-        steadyPlan = steady
+        let straighten = min(max(job.straighten ?? 0, 0), 1)
+        self.straighten = straighten
+        // Straight lines need the same step, only without movement.
+        steadyPlan = steady ?? (straighten > 0 ? SteadyPlan(motions: [], fps: 1, height: 1, crop: (1, 1)) : nil)
         takeWidth = width
         takeHeight = height
         let width = Anamorphic.width(width, stretchedBy: plan.desqueeze)
@@ -94,7 +98,7 @@ final class FinishRenderer {
         let planes = try passes.planes(of: output)
         var (luma, chroma) = (source.luma, source.chroma)
         if let steadyPlan {
-            let steady = try steady ?? SteadyPasses(plan: steadyPlan, luma: luma, chroma: chroma)
+            let steady = try steady ?? SteadyPasses(plan: steadyPlan, straighten: straighten, luma: luma, chroma: chroma)
             self.steady = steady
             try steady.encode(commands, luma: luma, chroma: chroma, index: count)
             (luma, chroma) = (steady.luma, steady.chroma)

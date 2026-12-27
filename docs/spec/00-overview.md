@@ -8,7 +8,7 @@ This spec turns the [build plan](https://claude.ai/artifact/WZPsBeL53xy55ZNa7mmR
 
 A private camera app for one phone, tony’s iPhone 18 Pro. Working name: ProCam. It has two modes on one screen.
 
-- **Video:** records clean Apple Log 2 in ProRes 422 HQ through Pro Video Storage, or full-size open gate ProRes RAW. The screen shows a LUT or film look and zebras that match the sensor’s real clip point. The file stays untouched, and a finished copy with the look is rendered afterwards.
+- **Video:** records clean Apple Log 2 in ProRes 422 LT (HQ on request) through Pro Video Storage, or full-size open gate ProRes RAW. The screen shows a LUT or film look and zebras that match the sensor’s real clip point. The file stays untouched, and a finished copy with the look is rendered afterwards.
 - **Photo:** saves 48MP ProRAW or HEIF, or 12MP plain Bayer RAW, plus a finished picture with a film look. Nothing goes to the camera roll unless tony shares it there.
 - **Controls:** iris, shutter, ISO, focus and white balance by hand, each with an auto setting.
 - **Files:** land in the app’s own folder, visible in the Files app and in Apple Devices on Windows.
@@ -42,7 +42,7 @@ These are settled for building. tony is away and asked for as much as possible t
 | Log | Apple Log 2 only | One curve and one gamut to get right |
 | Film model | Reuse the Apache-2.0 film engine Vogel from `fotufilm-engine`, behind our own protocol | It already does everything the plan wanted to write by hand, for live video and stills. See **Film engine** |
 | Other outside code | Copied in small, credited files from MIT projects. No package dependencies in v1 or v2 | See **Reuse register** |
-| Stabilization | Off in every Log and RAW mode in v1 and v2 | It crops, and it hides measurement errors |
+| Stabilization | Off while recording. Exports can hold still (WP-62) | It crops, and it hides measurement errors |
 | Repo | `tgao09/camera-app`, private | tony’s choice |
 | Apple account (*tony’s call*) | Free Apple ID through Sideloadly for v1 | Costs nothing. The first build shows whether Pro Video Storage works with it |
 | Default photo (*tony’s call*) | 48MP ProRAW | tony asked for full resolution |

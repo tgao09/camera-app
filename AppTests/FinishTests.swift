@@ -329,6 +329,26 @@ private struct Bench {
         }
     }
 
+    @Test func bentLinesGetStraight() throws {
+        // A bright upright line near the right edge, bent the way `SteadyPlan.straightened` says a lens bends it.
+        let line = 0.4
+        let picture = try makePicture { x, y in
+            let seen = (x: (Double(x) + 0.5) / Double(width) - 0.5, y: (Double(y) + 0.5 - Double(height) / 2) / Double(width))
+            let bent = SteadyPlan.straightened(x: line, y: seen.y, amount: 1).x
+            return .init(y: abs(seen.x - bent) < 0.01 ? 600 : 64, cb: 512, cr: 512)
+        }
+        let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, seed: 7, straighten: 1)
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                          luts: LUTFiles(folders: .temporary()))
+        let made = try renderer.finish(renderer.start(makeFrame(picture)))
+        let places = try [20, height / 2, height - 20].map { row in
+            let codes = try (width / 2..<width).map { Double(try pixel(of: made, x: $0, y: row).y) - 64 }
+            return zip(codes.indices, codes).reduce(0) { $0 + Double($1.0) * $1.1 } / codes.reduce(0, +)
+        }
+        #expect(abs(places[0] - places[1]) < 1.5 && abs(places[2] - places[1]) < 1.5, "\(places)")
+    }
+
     @Test func theSmallPictureShowsTheFrame() throws {
         let small = try #require(try SteadyPicture(makePicture()))
         #expect(small.width == 480 && small.height == 270)
