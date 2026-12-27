@@ -312,6 +312,8 @@ import Observation
             banner.show("Export finished. It’s in the library, not in Photos.")
             Log.info(.finish, "copy finished", ["frames": done.frames, "seconds": done.workedSeconds,
                                                 "bytes": TakeRules.fileBytes(file), "preset": job.preset.rawValue])
+            // One that has already begun may have read the folder too early.
+            while takes.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
             await takes.reload()        // does nothing during a take, and the library reads the folder again when it opens
         } catch {
             await store.remove(partial)

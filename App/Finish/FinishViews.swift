@@ -90,6 +90,7 @@ private struct FinishedExportRow: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 Button("Take off the list", systemImage: "xmark") { finish.dismiss(export) }
+                    .disabled(finish.savingID == export.id)
                     .labelStyle(.iconOnly)
                     .frame(minWidth: MainLayout.touch, minHeight: MainLayout.touch)
             }

@@ -73,8 +73,6 @@ public struct FinishJob: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// The finished copies in the order they are made. A job leaves the queue only when its file is complete or tony removes it,
-/// so one that was interrupted starts again by itself.
 /// An export that is done, so the library can say where it went.
 public struct FinishedExport: Codable, Hashable, Sendable, Identifiable {
     /// That of its job.
@@ -97,6 +95,8 @@ public struct FinishedExport: Codable, Hashable, Sendable, Identifiable {
     public var place: String { "On My iPhone > ProCam > Takes > \(folder)" }
 }
 
+/// The finished copies in the order they are made. A job leaves the queue only when its file is complete or tony removes it,
+/// so one that was interrupted starts again by itself.
 public struct FinishQueue: Codable, Hashable, Sendable {
     public static let currentVersion = 1
     /// A file that ends the app would do so at every launch.
@@ -154,7 +154,14 @@ public struct FinishQueue: Codable, Hashable, Sendable {
 
     public mutating func finished(_ id: UUID, pixelsPerSecond: Double?, export: FinishedExport? = nil) {
         remove(id)
-        if let export { doneExports = Array(([export] + done).prefix(Self.mostDone)) }
+        guard let export else { return keep(pixelsPerSecond) }
+        // An older one with this name was deleted, or the name would have been taken.
+        let others = done.filter { $0.folder != export.folder || $0.fileName != export.fileName }
+        doneExports = Array(([export] + others).prefix(Self.mostDone))
+        keep(pixelsPerSecond)
+    }
+
+    private mutating func keep(_ pixelsPerSecond: Double?) {
         if let pixelsPerSecond, pixelsPerSecond.isFinite, pixelsPerSecond > 0 { self.pixelsPerSecond = pixelsPerSecond }
     }
 
