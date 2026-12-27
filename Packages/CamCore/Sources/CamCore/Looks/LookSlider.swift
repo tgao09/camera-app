@@ -121,6 +121,41 @@ extension Look {
     }
 }
 
+extension Look {
+    /// What kind of thing this is, in the words of the screen.
+    public enum Family: String, Sendable {
+        case effects        // no film and no LUT, only grain, glow and the like
+        case film           // the app's own simulation of film layers, grain and print
+        case lut            // a color table
+
+        public var title: String {
+            switch self {
+            case .effects: "No film"
+            case .film: "Film simulation"
+            case .lut: "LUT"
+            }
+        }
+    }
+
+    /// Comes with the app: Apple's normal picture, with the sliders for grain, halation and mist.
+    public static let effectsOnlyID = "cube.neutral709"
+
+    public var family: Family {
+        if id == Self.effectsOnlyID { return .effects }
+        // A film look whose LUT stands in for the engine keeps its ID, and is still a film to the person.
+        return id.hasPrefix("film.") ? .film : { if case .film = kind { .film } else { .lut } }()
+    }
+
+    /// What a Log 2 export adds to the picture. It has no look, because the file stays Log.
+    public static func log(_ effects: LookEffects) -> Look {
+        var names: [String] = []
+        if effects.halation > 0 { names.append("halation") }
+        if effects.mist > 0 { names.append("mist") }
+        return Look(id: (["log2"] + names).joined(separator: "-"), name: (["Log 2"] + names).joined(separator: " + "),
+                    kind: .cube(file: "bundle:neutral709.cube", input: .appleLog2), effects: effects)
+    }
+}
+
 /// The names and IDs of looks that a person saves.
 public enum SavedLookName {
     public static let prefix = "mine."

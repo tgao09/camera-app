@@ -11,7 +11,7 @@ struct SettingsScreen: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                Picker("Video mode", selection: $settings.defaultVideoSource) {
+                Picker("Recording format", selection: $settings.defaultVideoSource) {
                     ForEach(sources, id: \.self) { Text($0.title).tag($0) }
                 }
                 Picker("Frame rate", selection: $settings.defaultFrameRate) {
@@ -23,9 +23,9 @@ struct SettingsScreen: View {
             } header: {
                 Text("When the app opens")
             }
-            Section("Takes") {
+            Section("Video") {
                 Toggle("Record sound", isOn: $settings.recordsSound)
-                Toggle("Make a finished copy with the look", isOn: $settings.makesFinishedCopies)
+                Toggle("Export every take with its preview look", isOn: $settings.makesFinishedCopies)
             }
             Section("Tools") {
                 MainSlots.settingsRows(model)

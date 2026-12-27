@@ -180,7 +180,7 @@ private struct SheetFrame: View {
 
     private var title: String {
         switch sheet {
-        case .modes: "Mode"
+        case .modes: "Recording format"
         case .library: "Library"
         case .photos: model.photo.viewed.map { "\(TakeName(fileName: $0.sidecar.fileName)?.stem ?? "Photo"), \($0.sidecar.mode.title)" } ?? "Photos"
         case .settings: "Settings"

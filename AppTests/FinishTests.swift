@@ -261,6 +261,35 @@ private struct Bench {
         }
     }
 
+    @Test func aLogExportStaysLogAndGetsHalation() throws {
+        func make(_ effects: LookEffects, _ picture: CVPixelBuffer) throws -> CVPixelBuffer {
+            let job = FinishJob(takeID: UUID(), look: .log(effects), preset: .log, seed: 7)
+            let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+            let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                              luts: LUTFiles(folders: .temporary()))
+            return try renderer.finish(renderer.start(makeFrame(picture)))
+        }
+        // Nothing added: every patch comes out as it went in.
+        let plain = try make(LookEffects(), makePicture())
+        #expect(CVPixelBufferGetPixelFormatType(plain) == kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange)
+        #expect(CVBufferCopyAttachment(plain, kCVImageBufferLogTransferFunctionKey, nil) as? String
+            == kCVImageBufferLogTransferFunction_AppleLog2 as String)
+        for (index, patch) in patches.enumerated() {
+            let got = try pixel(of: plain, x: index % 4 * 160 + 80, y: index / 4 * 180 + 90)
+            compare(got, (Double(patch.y), Double(patch.cb), Double(patch.cr)), within: 3, "patch \(index)")
+        }
+        // The dark beside a lamp turns red, far away it doesn't, and exposure or grain never get in.
+        let picture = try makePicture { x, y in
+            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 60
+            return .init(y: isLamp ? 880 : 200, cb: 512, cr: 512)
+        }
+        let before = try make(LookEffects(exposureEV: 1, grain: 1), picture), after = try make(LookEffects(halation: 1), picture)
+        let near = (x: width / 2 + 66, y: height / 2), far = (x: 4, y: 4)
+        #expect(try pixel(of: after, x: near.x, y: near.y).cr > pixel(of: before, x: near.x, y: near.y).cr + 4)
+        let (one, two) = (try pixel(of: before, x: far.x, y: far.y), try pixel(of: after, x: far.x, y: far.y))
+        #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
+    }
+
     private func makeRenderer(squeeze: Double? = nil, framing: FramingGuide = .none, weave: GateWeave? = nil) throws -> FinishRenderer {
         let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, framing: framing, seed: 7)
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true, squeeze: squeeze)
@@ -393,6 +422,9 @@ private struct Bench {
         }
         try await eventually(20) { model.takes.library.count == 1 && !model.takes.isLoading && model.takes.status == .idle }
         let take = try #require(model.takes.library.first)
+        finish.takeFinished(take)
+        #expect(finish.queue.jobs.isEmpty)      // exports are made by hand, unless the settings say otherwise
+        model.settings.makesFinishedCopies = true
         finish.takeFinished(take)
         let job = try #require(finish.queue.jobs.first)
         #expect(job.takeID == take.plan?.id && job.look == neutral && job.preset == .share && job.framing == .none)

@@ -11,7 +11,7 @@ struct FramingRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 12) {
                     Image(systemName: "crop").font(.system(size: 16)).frame(width: 24)
-                    Text("Framing guides").font(.system(size: 16))
+                    Text("Aspect ratio guides").font(.system(size: 16))
                 }
                 .frame(minHeight: 32)
                 HStack(spacing: 6) {

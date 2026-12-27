@@ -28,13 +28,16 @@ final class FinishRenderer {
     private let seed: Int
     private let weave: GateWeave?
     private var firstTime: Double?
-    private let pipeline: LiveLookPipeline
+    private let pipeline: LiveLookPipeline?
+    /// For a file that stays Log 2: no look, only light.
+    private let light: (passes: LiveLookPasses, uniforms: LiveLookUniforms)?
     private let passes: FinishPasses
     private let sourceCache: CVMetalTextureCache
     private let buffers: BayerOutputPool
     /// As big as the take, but as wide as an anamorphic one is when stretched. The look is drawn at that size, as in the
     /// preview, so grain and glow stay round. One is enough, because the GPU works through the frames of a queue in order.
-    private let look: any MTLTexture
+    private let look: (any MTLTexture)?
+    private let staysLog: Bool
     private var count = 0
 
     /// Takes a while: the look is prepared here. `width` and `height` are those of the take. `weave` is for tests, and
@@ -45,19 +48,31 @@ final class FinishRenderer {
         let width = Anamorphic.width(width, stretchedBy: plan.desqueeze)
         crop = job.framing.rect(width: width, height: height)
         seed = Int(job.seed)
-        self.weave = weave ?? GateWeave(look: job.look, seed: job.seed)
-        // Its own pipeline and queue, so the preview never waits for a copy.
-        pipeline = LiveLookPipeline(cube: CubeRenderer(files: luts), film: FilmEngine.makeRenderer(.finish), quality: .finish)
-        pipeline.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue)))
-
+        self.weave = job.preset == .log ? nil : weave ?? GateWeave(look: job.look, seed: job.seed)
         guard let sourceCache = PreviewTextures.makeCache() else { throw FinishError.metal("There is no memory left.") }
         self.sourceCache = sourceCache
-        let codec: VideoCodec = job.preset == .share ? .hevc10 : .proRes422HQ
-        passes = try FinishPasses(crop: crop, codec: codec)
+        let codec = job.preset.codec
+        passes = try FinishPasses(crop: crop, codec: codec, staysLog: job.preset == .log)
         buffers = try BayerOutputPool(width: crop.width, height: crop.height, codec: codec)
 
-        look = try FinishPasses.makeLook(width: width, height: height)
-        try pipeline.prepareLive(width: width, height: height, look: job.look, colour: colour)
+        if job.preset == .log {
+            // Exposure, grain and vignette belong into the grade, so only what a grade can't make is added here.
+            let effects = LookEffects(halation: job.look.effects?.halation ?? 0, mist: job.look.effects?.mist ?? 0)
+            light = (try LiveLookPasses(width: width, height: height, hasGlow: effects.halation > 0 || effects.mist > 0, hasGrain: false),
+                     LiveLookUniforms(colour: colour, effects: effects, focalLength35: Double(plan.stop.rawValue), isFilm: false,
+                                      width: width, frameIndex: 0))
+            pipeline = nil
+            look = nil
+        } else {
+            // Its own pipeline and queue, so the preview never waits for a copy.
+            let pipeline = LiveLookPipeline(cube: CubeRenderer(files: luts), film: FilmEngine.makeRenderer(.finish), quality: .finish)
+            pipeline.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue)))
+            look = try FinishPasses.makeLook(width: width, height: height)
+            try pipeline.prepareLive(width: width, height: height, look: job.look, colour: colour)
+            self.pipeline = pipeline
+            light = nil
+        }
+        staysLog = job.preset == .log
     }
 
     /// Hands one frame to the GPU. Call it for every frame in order, because the grain changes with the count.
@@ -71,18 +86,26 @@ final class FinishRenderer {
         guard let commands = GPU.workQueue.makeCommandBuffer() else { throw FinishError.metal("There is no command buffer.") }
         let output = try buffers.next()
         let planes = try passes.planes(of: output)
-        try pipeline.encodeLive(commands, luma: source.luma, chroma: source.chroma, output: look, frameIndex: seed + count)
+        let drawn: any MTLTexture
+        if let light {
+            drawn = try light.passes.encodeLight(commands, luma: source.luma, chroma: source.chroma, uniforms: light.uniforms)
+        } else if let pipeline, let look {
+            try pipeline.encodeLive(commands, luma: source.luma, chroma: source.chroma, output: look, frameIndex: seed + count)
+            drawn = look
+        } else {
+            throw FinishError.metal("There is nothing to draw with.")
+        }
         var shift: (x: Double, y: Double)?
         if let weave {
             let first = firstTime ?? frame.info.ptsSeconds
             firstTime = first
             shift = weave.shift(at: frame.info.ptsSeconds - first)
         }
-        try passes.encode(commands, look: look, into: planes, shift: shift)
+        try passes.encode(commands, look: drawn, into: planes, shift: shift)
         commands.commit()
         count += 1
         if count.isMultiple(of: 60) { CVMetalTextureCacheFlush(sourceCache, 0) }
-        FinishPasses.tag(output)
+        if staysLog { BayerDeveloper.tagAsLog2(output) } else { FinishPasses.tag(output) }
         return Frame(output: output, commands: commands, source: source, planes: planes.owners)
     }
 
@@ -108,6 +131,10 @@ struct FinishUniforms {
     var shift = SIMD2<Float>(0, 0)
     var shrink = Float(1 / GateWeave.zoom)
     var padding: Float = 0
+
+    /// The column vectors of the matrix from linear Rec.2020 to Apple's wide gamut.
+    static let rec2020ToWideGamut = FrameDecode(FrameColour(transfer: .appleLog, primaries: .rec2020, matrix: .bt2020,
+                                                            isFullRange: false, bitDepth: 10)).toWideGamut
 
     init(crop: PixelRect, chromaRows: UInt32) {
         func column(_ v: (Double, Double, Double)) -> SIMD3<Float> {

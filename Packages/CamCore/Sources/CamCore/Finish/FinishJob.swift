@@ -3,9 +3,26 @@ import Foundation
 public enum FinishPreset: String, Codable, CaseIterable, Sendable {
     case share      // HEVC, small enough to send
     case master     // ProRes 422 HQ, for more editing
+    case log        // stays Apple Log 2, with nothing but light effects added, for grading
 
-    public var title: String { self == .share ? "Share" : "Master" }
-    public var details: String { self == .share ? "HEVC 10-bit" : "ProRes 422 HQ" }
+    /// The ones that show a look. Automatic exports are always one of these.
+    public static let graded: [FinishPreset] = [.share, .master]
+
+    public var title: String {
+        switch self {
+        case .share: "Share"
+        case .master: "Master"
+        case .log: "Log 2"
+        }
+    }
+    public var details: String { codec == .hevc10 ? "HEVC 10-bit" : codec.title }
+    public var codec: VideoCodec {
+        switch self {
+        case .share: .hevc10
+        case .master: .proRes422HQ
+        case .log: .proRes422LT
+        }
+    }
 
     /// For HEVC. 60 Mbit/s for 4K, less for smaller pictures, more above 30 frames a second.
     public static func hevcBitsPerSecond(width: Int, height: Int, fps: Double) -> Int {
@@ -17,7 +34,7 @@ public enum FinishPreset: String, Codable, CaseIterable, Sendable {
     public func estimatedBytes(width: Int, height: Int, fps: Double, seconds: Double) -> Int64 {
         let bits = switch self {
         case .share: Double(Self.hevcBitsPerSecond(width: width, height: height, fps: fps))
-        case .master: Double(width * height) * fps * StorageEstimate.bitsPerPixel(.proRes422HQ)
+        case .master, .log: Double(width * height) * fps * StorageEstimate.bitsPerPixel(codec)
         }
         return Int64(min(max(0, bits * seconds / 8), 1e15))
     }

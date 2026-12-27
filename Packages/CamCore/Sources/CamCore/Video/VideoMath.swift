@@ -45,6 +45,7 @@ extension FramingGuide {
         case .r239: 2.39
         case .r4x5: 4.0 / 5
         case .r1x1: 1
+        case .r4x3: 4.0 / 3
         }
     }
     /// Largest centred rectangle of this shape, sides rounded down to even numbers.

@@ -45,11 +45,11 @@ struct TakeRow: View {
         var parts: [String] = []
         if let seconds = take.result?.durationSeconds, seconds > 0 { parts.append(TakeRow.length(seconds)) }
         if take.isCleanTake, let plan = take.plan { parts.append(plan.mode.shortText) }
-        if !take.isCleanTake { parts.append("Finished copy") }
+        if !take.isCleanTake { parts.append("Export") }
         if take.bytes > 0 { parts.append(take.bytes.formatted(.byteCount(style: .file))) }
         if let drive = take.drive { parts.append("On \(drive.driveName)") }
         if let plan = take.plan, let look = plan.look { parts.append(plan.bakesLook ? "\(look.name) in the file" : look.name) }
-        if take.isCleanTake, !take.copies.isEmpty { parts.append(take.copies.count == 1 ? "1 copy" : "\(take.copies.count) copies") }
+        if take.isCleanTake, !take.copies.isEmpty { parts.append(take.copies.count == 1 ? "1 export" : "\(take.copies.count) exports") }
         return parts.joined(separator: " · ")
     }
 

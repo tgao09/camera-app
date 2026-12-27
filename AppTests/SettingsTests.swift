@@ -57,6 +57,15 @@ import Testing
     #expect(!SettingsStore(folders: folders).wasReset)
 }
 
+@Test func theOldDefaultsOfATestBuildAreChangedOnce() throws {
+    let old = Data(#"{"version": 1, "makesFinishedCopies": true, "finishesPhotos": true, "desqueeze": 1.33, "showsGrid": true}"#.utf8)
+    let settings = try SettingsStore.decode(old)
+    #expect(!settings.makesFinishedCopies && !settings.finishesPhotos && settings.desqueeze == 1 && settings.showsGrid)
+    // From then on the person's choice stays.
+    let new = Data(#"{"version": 2, "makesFinishedCopies": true, "finishesPhotos": true}"#.utf8)
+    #expect(try SettingsStore.decode(new).makesFinishedCopies && SettingsStore.decode(new).finishesPhotos)
+}
+
 @MainActor @Test func screensAndQueuesShareTheSettings() async throws {
     let store = SettingsStore(folders: .temporary())
     let model = SettingsModel(store: store)

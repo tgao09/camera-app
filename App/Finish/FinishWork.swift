@@ -99,7 +99,7 @@ private final class FinishCopy {
         self.source = source
         self.gate = gate
         self.report = report
-        codec = order.job.preset == .share ? .hevc10 : .proRes422HQ
+        codec = order.job.preset.codec
     }
 
     func run() throws -> FinishProgress {
@@ -264,7 +264,7 @@ private final class FinishCopy {
 
     static func settings(_ preset: FinishPreset, width: Int, height: Int, fps: Double) -> [String: Any] {
         var settings: [String: Any] = [
-            AVVideoCodecKey: preset == .share ? AVVideoCodecType.hevc.rawValue : AVVideoCodecType.proRes422HQ.rawValue,
+            AVVideoCodecKey: preset.codec.avCodec.rawValue,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoColorPropertiesKey: [
@@ -273,6 +273,8 @@ private final class FinishCopy {
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
         ]
+        // With ordinary color properties the encoder would convert a Log picture. Its tags come from the frames.
+        if preset == .log { settings[AVVideoColorPropertiesKey] = nil }
         if preset == .share {
             settings[AVVideoCompressionPropertiesKey] = [
                 AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String,

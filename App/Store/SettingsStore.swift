@@ -15,7 +15,7 @@ struct LayoutRecord: Codable, Hashable, Sendable {
 /// To add a setting, add a `var` with a default here. An older file without it then still loads.
 /// That works for this struct only: a type used inside it must handle its own missing fields.
 struct AppSettings: Codable, Hashable, Sendable {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version = currentVersion
     var defaultVideoSource = VideoMode.Source.log2
@@ -26,13 +26,14 @@ struct AppSettings: Codable, Hashable, Sendable {
     var recordsSound = true
     /// The person's choice. Where a take really goes also depends on the codec and on the drive being there.
     var recordPlace = RecordPlace.fast
-    var makesFinishedCopies = true
+    /// Off, because most Log takes are graded elsewhere, and the look is only for the preview.
+    var makesFinishedCopies = false
     var finishPreset = FinishPreset.share
     /// Crops finished copies to the framing guide of their take.
     var cropsFinishedCopies = false
     /// The iOS build that couldn't read a ProRes RAW take. Another one gets a new try.
     var rawUnreadableIOSBuild: String?
-    var finishesPhotos = true           // RAW photos also get a finished picture, with the look
+    var finishesPhotos = false          // RAW photos also get a finished picture, with the look. Off: only when a look is picked
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view
     var photoLookID: String?
@@ -159,6 +160,13 @@ final class SettingsStore: Sendable {
         else { throw NotAnObject() }
         let merged = defaults.merging(saved) { _, saved in saved }
         var settings = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: merged))
+        // Version 2 follows tony's way of working: clean Log and ProRAW, looks for the preview, exports by hand, and
+        // no anamorphic lens. The old defaults are in his file, so they are changed once.
+        if settings.version < 2 {
+            settings.makesFinishedCopies = false
+            settings.finishesPhotos = false
+            settings.desqueeze = 1
+        }
         settings.version = AppSettings.currentVersion
         return settings
     }

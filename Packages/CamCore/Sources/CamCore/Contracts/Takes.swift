@@ -31,7 +31,7 @@ public struct ProStorageState: Codable, Hashable, Sendable {
 }
 
 public enum FramingGuide: String, Codable, CaseIterable, Sendable {
-    case none, r16x9, r9x16, r239, r4x5, r1x1
+    case none, r16x9, r9x16, r239, r4x5, r1x1, r4x3
 }
 
 public struct TakePlan: Codable, Hashable, Sendable {

@@ -12,7 +12,7 @@ private func record(_ pixelFormat: String, _ width: Int, _ height: Int, max: Dou
     let formats = [record("x422", 3840, 2160, max: 30), record("x422", 3840, 2160, max: 120), record("btp2", 4224, 3024, max: 60),
                    record("x420", 3840, 2160, max: 120)]
     let modes = FormatChoice.driveModes(in: formats)
-    #expect(modes.map(\.shortText) == ["4K 60 Log 2", "4K 100 Log 2", "4K 120 Log 2", "OG 60 RAW"])
+    #expect(modes.map(\.shortText) == ["4K 60 Log 2 LT", "4K 100 Log 2 LT", "4K 120 Log 2 LT", "4:3 60 RAW"])
     #expect(modes.allSatisfy { $0.needsDrive })
     #expect(FormatChoice.driveModes(in: [formats[0], formats[3]]).isEmpty)
     // Nothing for the phone alone changes.

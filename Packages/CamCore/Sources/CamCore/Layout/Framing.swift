@@ -5,16 +5,17 @@ import Foundation
 
 extension FramingGuide {
     /// What the drawer offers, in this order.
-    public static let choices: [FramingGuide] = [.r16x9, .r9x16, .r239, .r4x5, .r1x1]
+    public static let choices: [FramingGuide] = [.r4x3, .r16x9, .r239, .r9x16, .r1x1]
 
     public var label: String {
         switch self {
         case .none: "None"
         case .r16x9: "16:9"
         case .r9x16: "9:16"
-        case .r239: "2.39"
+        case .r239: "2.39:1"
         case .r4x5: "4:5"
         case .r1x1: "1:1"
+        case .r4x3: "4:3"
         }
     }
 

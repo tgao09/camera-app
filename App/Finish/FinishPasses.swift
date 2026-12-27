@@ -20,14 +20,14 @@ final class FinishPasses {
     private var count = 0
 
     /// `crop` is the part of the look that goes into the file. Takes a while, because the shaders are made here.
-    init(crop: PixelRect, codec: VideoCodec) throws {
+    init(crop: PixelRect, codec: VideoCodec, staysLog: Bool = false) throws {
         let library = try GPU.device.makeDefaultLibrary(bundle: .main)
         func pipelineState(_ name: String) throws -> any MTLComputePipelineState {
             guard let function = library.makeFunction(name: name) else { throw FinishError.metal("\(name) is missing.") }
             return try GPU.device.makeComputePipelineState(function: function)
         }
-        lumaPipeline = try pipelineState("finishLuma")
-        chromaPipeline = try pipelineState("finishChroma")
+        lumaPipeline = try pipelineState(staysLog ? "finishLogLuma" : "finishLuma")
+        chromaPipeline = try pipelineState(staysLog ? "finishLogChroma" : "finishChroma")
 
         var made: CVMetalTextureCache?
         let usage = MTLTextureUsage([.shaderRead, .shaderWrite]).rawValue
@@ -35,6 +35,7 @@ final class FinishPasses {
         guard let made else { throw FinishError.metal("There is no memory left.") }
         cache = made
         uniforms = FinishUniforms(crop: crop, chromaRows: codec == .hevc10 ? 2 : 1)
+        if staysLog { uniforms.p3To709 = FinishUniforms.rec2020ToWideGamut }
     }
 
     /// What the look is drawn into.

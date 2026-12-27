@@ -6,8 +6,9 @@ struct LooksButton: View {
     let model: AppModel
 
     var body: some View {
-        let title = model.screen.isPhoto ? "Looks" : "LUT"
         let baked = model.takes.bakedLook
+        // In video the look is only seen, never recorded, unless "Record the look" is on.
+        let title = model.screen.isPhoto ? "Look" : model.takes.bakesLook ? "Recorded look" : "Preview look"
         let name = (baked ?? model.looks.active)?.name ?? "None"
         let isChanged = (baked ?? model.looks.active).map(model.looks.isChanged) ?? false
         Button {

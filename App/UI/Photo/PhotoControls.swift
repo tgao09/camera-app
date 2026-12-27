@@ -79,7 +79,7 @@ struct PhotoSettingsRow: View {
 
     var body: some View {
         @Bindable var settings = model.settings
-        Toggle("Finish RAW photos with the look", isOn: $settings.finishesPhotos)
+        Toggle("Export every RAW photo with its look", isOn: $settings.finishesPhotos)
     }
 }
 
