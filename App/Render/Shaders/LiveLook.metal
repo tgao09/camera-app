@@ -194,13 +194,18 @@ kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
         output.write(float4(0.0), place);
         return;
     }
-    float peak = light.a;
-    for (int tap = 1; tap <= 12; tap++) {
+    float peak = light.a, darkestAbove = light.a, darkestBelow = light.a;
+    for (int tap = 1; tap <= 18; tap++) {
         float2 away = u.blurStep * float(tap);
-        peak = max(peak, max(beam.sample(s, uv + away, level(0.0)).a, beam.sample(s, uv - away, level(0.0)).a));
+        float below = beam.sample(s, uv + away, level(0.0)).a, above = beam.sample(s, uv - away, level(0.0)).a;
+        if (tap <= 12) { peak = max(peak, max(above, below)); }
+        darkestAbove = min(darkestAbove, above);
+        darkestBelow = min(darkestBelow, below);
     }
-    float large = smoothstep(0.45, 0.8, seen.sample(s, uv, level(0.0)).a);
-    output.write(float4(light.rgb * (pow(light.a / peak, 60.0) * (1.0 - large)), 1.0), place);
+    // It has to get darker both above and below. Along the side of a window every row would be a peak.
+    float lamp = smoothstep(0.05, 0.4, 1.0 - max(darkestAbove, darkestBelow) / peak);
+    lamp *= 1.0 - smoothstep(0.45, 0.8, seen.sample(s, uv, level(0.0)).a);
+    output.write(float4(light.rgb * (pow(light.a / peak, 60.0) * lamp), 1.0), place);
 }
 
 /// Last step. The wide parts of a flare are drawn at another scale about the middle, and stronger towards the right, so

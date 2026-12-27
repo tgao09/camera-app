@@ -71,6 +71,12 @@ extension Look {
         }
     }
 
+    /// Without those that would do nothing now: a flare needs the lens, and its color some tint.
+    public var usefulSliders: [LookSlider] {
+        let hasFlares = (self[.anamorphic] ?? 0) > 0, isTinted = (self[.flareTint] ?? 0) > 0
+        return sliders.filter { !$0.isForFlares || hasFlares && ($0 == .flareTint || isTinted) }
+    }
+
     /// nil for a slider that this look doesn't have. Setting one of those changes nothing.
     public subscript(slider: LookSlider) -> Double? {
         get {

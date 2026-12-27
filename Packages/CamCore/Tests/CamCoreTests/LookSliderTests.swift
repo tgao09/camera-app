@@ -75,3 +75,12 @@ private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", inpu
     let plain = try? JSONEncoder().encode(LookEffects(halation: 1))
     #expect(plain.map { !String(decoding: $0, as: UTF8.self).contains("flare") } == true)
 }
+
+@Test func flareSlidersShowOnlyWhenTheyDoSomething() {
+    var look = lut
+    #expect(!look.usefulSliders.contains(.flareTint) && look.usefulSliders.count == 7)
+    look[.anamorphic] = 0.5
+    #expect(look.usefulSliders.contains(.flareTint) && !look.usefulSliders.contains(.flareHue))
+    look[.flareTint] = 0.5
+    #expect(look.usefulSliders == look.sliders)
+}

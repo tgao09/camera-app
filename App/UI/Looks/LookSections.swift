@@ -19,7 +19,7 @@ struct LookSections: View {
         }
         if let look {
             Section("\(look.name), \(look.family.title.lowercased())") {
-                ForEach(look.sliders, id: \.self) { slider in
+                ForEach(look.usefulSliders, id: \.self) { slider in
                     LookSliderRow(slider: slider, value: Binding(get: { self.look?[slider] ?? 0 }, set: { self.look?[slider] = $0 }))
                 }
             }

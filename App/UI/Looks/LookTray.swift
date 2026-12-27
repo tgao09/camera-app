@@ -59,7 +59,7 @@ struct LookTray: View {
     private func sliders(_ shown: Look) -> some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 20)], spacing: 2) {
-                ForEach(shown.sliders.filter { keepsRAWOnly == nil || $0.worksForPhotos }, id: \.self) { slider in
+                ForEach(shown.usefulSliders.filter { keepsRAWOnly == nil || $0.worksForPhotos }, id: \.self) { slider in
                     LookSliderRow(slider: slider, value: Binding(
                         get: { (draft ?? shown)[slider] ?? 0 },
                         set: { value in

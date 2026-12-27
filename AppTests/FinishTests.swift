@@ -321,6 +321,20 @@ private struct Bench {
         #expect(try abs(Int(pixel(of: after, x: middle.x, y: middle.y - 60).y) - dark) <= 2)
     }
 
+    /// A window is as bright as a lamp, but it would lay a band over the whole picture.
+    @Test func aWindowMakesNoFlare() throws {
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let picture = try makePicture { x, y in .init(y: x < 260 && y > 60 && y < 300 ? 760 : 200, cb: 512, cr: 512) }
+        let job = FinishJob(takeID: UUID(), look: .log(LookEffects(anamorphic: 1)), preset: .log, seed: 7)
+        let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                          luts: LUTFiles(folders: .temporary()))
+        let after = try renderer.finish(renderer.start(makeFrame(picture)))
+        for y in [70, 120, 180, 240, 290] {
+            let seen = try pixel(of: after, x: 340, y: y)
+            #expect(abs(Int(seen.y) - 200) <= 4, "row \(y): \(seen)")
+        }
+    }
+
     @Test func aSteadyFrameComesFromWhereThePlanSays() throws {
         let picture = try makePicture(lamp(across: 60, down: 60))
         // The camera has moved, so the lamp sits beside the middle, and the plan brings it back there.
