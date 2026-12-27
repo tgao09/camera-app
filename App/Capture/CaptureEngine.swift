@@ -56,8 +56,12 @@ actor CaptureEngine: CameraControlling {
     }
     /// What the session is set up for. nil = the frames come as the sensor saw them, and at once.
     var steadying: SteadyModes?
-    /// Modes that didn't run or record with stabilization. Forgotten when it is set again.
-    var refusedSteadiness: Set<CaptureMode> = []
+    /// What didn't run or record with stabilization. Forgotten when it is set again.
+    struct SteadyCase: Hashable {
+        var mode: CaptureMode
+        var lens: Lens
+    }
+    var refusedSteadiness: Set<SteadyCase> = []
 
     // MARK: Controls
 

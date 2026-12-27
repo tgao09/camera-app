@@ -15,9 +15,8 @@ extension CaptureEngine {
         var last: (any Error)?
         for layout in candidates {
             // A stutter must not switch a layout off until the next iOS update, so it gets a second chance.
-            for attempt in 1...(steadies(mode, layout: layout) ? 3 : 2) {
+            for attempt in 1...(steadies(mode, lens: stop.lens, layout: layout) ? 3 : 2) {
                 var isConfiguredAnew = false
-                let isSteady = steadies(mode, layout: layout)
                 do {
                     // From the second try on it takes long enough to say something, and what was in the way may be gone.
                     if last != nil {
@@ -40,7 +39,7 @@ extension CaptureEngine {
                                                                "attempt": attempt, "error": "\(error)"])
                     guard CameraError.isLayoutFault(error) else { throw error }
                     // Recording matters more, and the layout may be fine without it.
-                    if isSteady { giveUpSteadiness(in: mode, "Stabilization doesn't work in this format, so it's off.") }
+                    if isConfiguredAnew || !isConfigured, steadying != nil { giveUpSteadiness(in: mode, lens: stop.lens, "Stabilization doesn't work in this format, so it's off.") }
                 }
             }
             if named == nil { remember(layout, for: mode, works: false) }
@@ -49,19 +48,22 @@ extension CaptureEngine {
     }
 
     /// Only with frames of our own, and never for the test bench, which names its layout.
-    private func steadies(_ mode: CaptureMode, layout: CaptureLayout) -> Bool {
+    private func steadies(_ mode: CaptureMode, lens: Lens, layout: CaptureLayout) -> Bool {
         state.value.steadiness != .off && mode.canBeSteadied && layout == .singleStream && namedLayout == nil
-            && !refusedSteadiness.contains(mode)
+            && !refusedSteadiness.contains(SteadyCase(mode: mode, lens: lens))
     }
 
-    func giveUpSteadiness(in mode: CaptureMode, _ text: String) {
-        refusedSteadiness.insert(mode)
+    func giveUpSteadiness(in mode: CaptureMode, lens: Lens, _ text: String) {
+        refusedSteadiness.insert(SteadyCase(mode: mode, lens: lens))
         say(text)
     }
 
     /// iOS may leave the picture as it is without a word.
     private func checkSteadiness() {
-        guard steadying != nil else { return state.update { $0.isSteadied = false } }
+        guard steadying != nil else {
+            state.update { $0.isSteadied = false }
+            return
+        }
         let active = videoOutput?.connection(with: .video)?.activeVideoStabilizationMode ?? .off
         let preview = previewOutput?.connection(with: .video)?.activeVideoStabilizationMode ?? .off
         Log.info(.camera, "stabilization", ["file": FormatCatalog.name(of: active), "screen": FormatCatalog.name(of: preview),
@@ -117,7 +119,7 @@ extension CaptureEngine {
         let format = camera.formats[index]
 
         let offered = formatRecords(of: stop.lens, camera: camera)[index].stabilization
-        let steadiness = steadies(mode, layout: layout) ? state.value.steadiness : .off
+        let steadiness = steadies(mode, lens: stop.lens, layout: layout) ? state.value.steadiness : .off
         steadying = steadiness.recordingMode(offered: offered).flatMap(FormatCatalog.stabilizationMode).map {
             SteadyModes(recording: $0, preview: steadiness.previewMode(offered: offered).flatMap(FormatCatalog.stabilizationMode) ?? .off)
         }

@@ -270,8 +270,11 @@ private struct Bench {
     let frames = try (0..<10).map { try makeFrame($0) }
     try await recorder.start(plan, to: .temporaryDirectory, setup: RecorderSetup(videoSettings: [:], metadata: [], timeScale: 0,
                                                                                  rotationDegrees: 0, movieOutput: nil))
-    hub.setRecorder(recorder, from: frames[3].sampleBuffer.presentationTimeStamp)
-    for frame in frames[..<6] { hub.deliver(frame, isRecorded: true, isShown: false) }
+    // Nothing counts until the recorder is ready for sound too.
+    hub.setRecorder(recorder, from: .positiveInfinity)
+    hub.deliver(frames[0], isRecorded: true, isShown: false)
+    hub.beginTake(at: frames[3].sampleBuffer.presentationTimeStamp)
+    for frame in frames[1..<6] { hub.deliver(frame, isRecorded: true, isShown: false) }
     hub.endTake(at: frames[7].sampleBuffer.presentationTimeStamp)
     hub.deliver(frames[6], isRecorded: true, isShown: false)
     #expect(!hub.hasPassedEnd)

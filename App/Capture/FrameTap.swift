@@ -42,6 +42,8 @@ final class FrameHub: Sendable {
         }
     }
 
+    func beginTake(at time: CMTime) { state.withLock { $0.from = time } }
+
     /// The recorder gets no frames from after this moment. `hasPassedEnd` says when it has all of them.
     func endTake(at time: CMTime) { state.withLock { $0.until = time } }
 

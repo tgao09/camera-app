@@ -43,9 +43,11 @@ extension CaptureEngine {
             let setup = try recorderSetup(for: plan, layout: layout, url: url)
             videoOutput?.alwaysDiscardsLateVideoFrames = false
             // Before `start`, so the first frame after it isn't missed. An idle recorder ignores what it gets.
-            hub.setRecorder(recorder, recordsAudio: plan.recordsAudio, from: steadying == nil ? nil : frameClock.time)
+            // Steadied frames only count from the moment the recorder also takes sound.
+            hub.setRecorder(recorder, recordsAudio: plan.recordsAudio, from: steadying == nil ? nil : .positiveInfinity)
             follow(recorder, of: plan.id)
             try await recorder.start(plan, to: url, setup: setup)
+            if steadying != nil { hub.beginTake(at: frameClock.time) }
         } catch {
             Log.error(.camera, "take didn't start", ["layout": layout.rawValue, "error": "\(error)"])
             let blamesLayout = saysSomethingAboutLayout(error)
@@ -86,7 +88,7 @@ extension CaptureEngine {
         guard steadying != nil, session.isRunning, !session.isInterrupted else { return }
         hub.endTake(at: frameClock.time)
         let deadline = ContinuousClock.now + .seconds(3)
-        while !hub.hasPassedEnd, session.isRunning, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        while !hub.hasPassedEnd, session.isRunning, !session.isInterrupted, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         if !hub.hasPassedEnd { Log.warning(.camera, "the last steadied frames didn't come") }
     }
 
@@ -137,7 +139,8 @@ extension CaptureEngine {
         await beginExclusive()
         defer { endExclusive() }
         guard let failed = take, failed.plan.id == id else { return }
-        let isEarly = failed.startedAt.duration(to: .now) < .seconds(2)
+        // The first steadied frame comes a second or two after the start.
+        let isEarly = failed.startedAt.duration(to: .now) < .seconds(steadying == nil ? 2 : 5)
         let blamesLayout = isEarly && nothingElseIsWrong
         Log.error(.camera, "take failed", ["layout": failed.layout.rawValue, "early": isEarly, "error": message])
         // iOS closes a movie file by itself when a call comes in, and that may be heard of here first.
@@ -166,14 +169,15 @@ extension CaptureEngine {
 
     /// The take isn't started again by itself: the moment has passed, and the person should know that it failed.
     private func fallBack(from layout: CaptureLayout, plan: TakePlan) async {
+        if steadying != nil, namedLayout == nil, let now = state.value.mode {
+            // The layout may be fine without it.
+            giveUpSteadiness(in: now, lens: plan.stop.lens, "Recording with stabilization failed, so it's off in this format. Try again.")
+            isConfigured = false
+            await bringUpWanted()
+            return
+        }
         // A layout named by the test bench is being tested. A baked look and our own Log have nothing to fall back to.
         guard namedLayout == nil, !plan.bakesLook, plan.mode.source != .ownLogOpenGate, let mode = state.value.mode else { return }
-        if steadying != nil {
-            // The layout may be fine without it.
-            giveUpSteadiness(in: mode, "Recording with stabilization failed, so it's off in this format. Try again.")
-            isConfigured = false
-            return await bringUpWanted()
-        }
         remember(layout, for: mode, works: false)
         isConfigured = false
         await bringUpWanted()
