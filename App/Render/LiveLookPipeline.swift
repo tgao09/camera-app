@@ -58,13 +58,14 @@ struct LiveLookPlan: Equatable {
 
     var isFilm: Bool { if case .film = look.kind { true } else { false } }
     var hasGlow: Bool { effects.mist > 0 || effects.halation > 0 }
-    var changesLight: Bool { hasGlow || effects.vignette > 0 || effects.exposureEV != 0 }
+    var hasStreaks: Bool { effects.anamorphic > 0 }
+    var changesLight: Bool { hasGlow || hasStreaks || effects.vignette > 0 || effects.exposureEV != 0 }
 
     init(_ look: Look, step: LookStep = .full, usesEngine: Bool = true) {
         self.look = look
         switch look.kind {
         case .film(var film):
-            effects = LookEffects(mist: film.mist, vignette: film.vignette)
+            effects = LookEffects(mist: film.mist, vignette: film.vignette, anamorphic: film.anamorphic)
             if step >= .noTexture {
                 film.grain = 0
                 film.halation = 0
@@ -230,11 +231,11 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
             let old = lock.withLock { ready?.passes }
             // A slider that moves mustn't make new textures for every value.
             if let old, old.width == request.width, old.height == request.height, old.hasGlow == plan.hasGlow,
-               old.hasGrain == hasGrain {
+               old.hasGrain == hasGrain, old.hasStreaks == plan.hasStreaks {
                 passes = old
             } else {
                 passes = try LiveLookPasses(width: request.width, height: request.height, hasGlow: plan.hasGlow,
-                                            hasGrain: hasGrain)
+                                            hasGrain: hasGrain, hasStreaks: plan.hasStreaks)
             }
         }
         try renderer.prepareLive(width: request.width, height: request.height, look: plan.look, colour: request.colour)

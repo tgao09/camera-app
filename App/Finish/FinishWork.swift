@@ -115,6 +115,7 @@ private final class FinishCopy {
     private var inFlight: [(frame: FinishRenderer.Frame, time: CMTime)] = []
     private var progress = FinishProgress(totalFrames: 0, pixelsPerFrame: 0)
     private var paused = Duration.zero
+    private var steady: (motions: [SteadyMotion], fps: Double)?
 
     /// Two frames keep the GPU busy while the encoder takes the one before.
     private static let framesInFlight = 2
@@ -131,6 +132,7 @@ private final class FinishCopy {
     func run() throws -> FinishProgress {
         try? FileManager.default.removeItem(at: order.partial)      // from a run that ended with the app
         _ = try gate.pass()
+        if order.job.holdsStill == true { try measure() }
         let frames = try readPicture()
         let began = ContinuousClock.now
         var lastReport = began
@@ -176,6 +178,45 @@ private final class FinishCopy {
         for reader in readers where reader.status == .reading { reader.cancelReading() }
         if let writer, writer.status == .writing { writer.cancelWriting() }
         try? FileManager.default.removeItem(at: order.partial)
+    }
+
+    // MARK: Standing still
+
+    /// Reads the take once, only to see how the picture moves.
+    private func measure() throws {
+        let frames = try readPicture(), began = ContinuousClock.now
+        let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
+        var tracker = SteadyTracker(), motions: [SteadyMotion] = [], lastReport = began
+        var progress = FinishProgress(totalFrames: Int((source.range.duration.seconds * fps).rounded()), pixelsPerFrame: 0)
+        progress.isMeasuring = true
+        while try autoreleasepool(invoking: { () throws -> Bool in
+            _ = try gate.pass()
+            guard let sample = frames.copyNextSampleBuffer() else { return false }
+            guard let buffer = sample.imageBuffer else { return true }
+            guard let picture = SteadyPicture(buffer) else { throw FinishError.reading("The picture has an unknown format.") }
+            motions.append(tracker.follow(picture))
+            progress.frames = motions.count
+            let now = ContinuousClock.now
+            if now - lastReport > .milliseconds(250) {
+                lastReport = now
+                report(progress)
+            }
+            return true
+        }) {}
+        guard let reader = readers.first, reader.status == .completed else { throw unreadable(readers.first?.error) }
+        readers = []
+        steady = (motions, fps)
+        Log.info(.finish, "picture followed", ["frames": motions.count, "losses": tracker.losses,
+                                               "seconds": (ContinuousClock.now - began) / .seconds(1)])
+    }
+
+    private func steadyPlan(width: Int, height: Int) -> SteadyPlan? {
+        guard let steady, !steady.motions.isEmpty else { return nil }
+        let crop = order.job.framing.rect(width: width, height: height), wide = Double(width)
+        let plan = SteadyPlan(motions: steady.motions, fps: steady.fps, height: Double(height) / wide,
+                              crop: (Double(crop.width) / wide, Double(crop.height) / wide))
+        Log.info(.finish, "steady plan", ["zoom": plan.zoom, "still": plan.isStill])
+        return plan
     }
 
     // MARK: Reading
@@ -246,8 +287,9 @@ private final class FinishCopy {
         if !order.plan.mode.isRAW, frame.colour != .appleLog2 {
             Log.warning(.finish, "the take isn't read as Apple Log 2", ["colour": "\(frame.colour)"])
         }
-        let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: CVPixelBufferGetWidth(frame.pixelBuffer),
-                                          height: CVPixelBufferGetHeight(frame.pixelBuffer), colour: frame.colour, luts: order.luts)
+        let wide = CVPixelBufferGetWidth(frame.pixelBuffer), high = CVPixelBufferGetHeight(frame.pixelBuffer)
+        let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: wide, height: high, colour: frame.colour,
+                                          luts: order.luts, steady: steadyPlan(width: wide, height: high))
         let width = renderer.crop.width, height = renderer.crop.height
         let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
         progress = FinishProgress(totalFrames: Int((source.range.duration.seconds * fps).rounded()),

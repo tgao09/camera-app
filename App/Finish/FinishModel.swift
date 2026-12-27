@@ -98,12 +98,13 @@ import Observation
         add(take, look: look, preset: preset, framing: crops ? take.plan?.framing ?? .none : .none)
     }
 
-    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, framing: FramingGuide) {
+    func add(_ take: LibraryTake, look: Look, preset: FinishPreset, framing: FramingGuide, holdsStill: Bool = false) {
         guard let plan = take.plan else { return }
         // Small enough that counting frames up from it never overflows.
         let seed = UInt32.random(in: 0..<1_000_000_000)
         change {
-            $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: framing, seed: seed))
+            $0.add(FinishJob(takeID: plan.id, look: look, preset: preset, framing: framing, seed: seed,
+                             holdsStill: holdsStill ? true : nil))
         }
         work()
     }

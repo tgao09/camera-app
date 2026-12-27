@@ -5,6 +5,8 @@ public struct FinishProgress: Hashable, Sendable {
     public var frames = 0
     public var totalFrames: Int
     public var pixelsPerFrame: Int
+    /// The first reading of a shot that is made to stand still. The export itself comes after it.
+    public var isMeasuring = false
     /// Time spent on it, without pauses.
     public var workedSeconds = 0.0
     /// From the last copy, until this one has a speed of its own.
@@ -31,6 +33,7 @@ public struct FinishProgress: Hashable, Sendable {
 
     /// "42%, about 3 min left"
     public var text: String {
+        if isMeasuring { return "Following the picture, \(Int(fraction * 100))%" }
         let percent = "\(Int(fraction * 100))%"
         guard let secondsLeft, secondsLeft.isFinite else { return percent }
         if secondsLeft < 60 { return "\(percent), less than a minute left" }

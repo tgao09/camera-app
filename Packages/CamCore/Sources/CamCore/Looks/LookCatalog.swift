@@ -48,7 +48,7 @@ public struct LookCatalog: Sendable {
             return firstOutside([
                 ("exposureEV", effects.exposureEV, -2...2), ("grain", effects.grain, 0...2),
                 ("halation", effects.halation, 0...2), ("mist", effects.mist, 0...1),
-                ("vignette", effects.vignette, 0...1),
+                ("vignette", effects.vignette, 0...1), ("anamorphic", effects.anamorphic, 0...1),
             ])
         case .film(let film):
             if film.stockID.isEmpty { return "stockID is empty" }
@@ -57,7 +57,7 @@ public struct LookCatalog: Sendable {
                 ("exposureEV", film.exposureEV, -2...2), ("printEV", film.printEV, -2...2),
                 ("pushPullStops", film.pushPullStops, -2...2), ("grain", film.grain, 0...2),
                 ("halation", film.halation, 0...2), ("mist", film.mist, 0...1), ("vignette", film.vignette, 0...1),
-                ("gateWeave", film.gateWeave, 0...1),
+                ("gateWeave", film.gateWeave, 0...1), ("anamorphic", film.anamorphic, 0...1),
             ]
             if let problem = firstOutside(sliders) { return problem }
             if !(film.gateWidthMM > 0) { return "gateWidthMM must be above 0" }

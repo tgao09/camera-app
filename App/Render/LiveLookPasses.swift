@@ -14,15 +14,18 @@ final class LiveLookPasses: @unchecked Sendable {
     private let second: any MTLTexture
     /// A half, a quarter, an eighth and a sixteenth, each with a partner for the first half of its blur.
     private let glows: [(any MTLTexture, any MTLTexture)]
+    /// A quarter of the picture, twice. Streaks are soft, and wide ones need few taps there.
+    private let streaks: (any MTLTexture, any MTLTexture)?
     private let noise: Noise?
 
     let width: Int
     let height: Int
     let hasGlow: Bool
     var hasGrain: Bool { noise != nil }
+    var hasStreaks: Bool { streaks != nil }
 
     /// Takes a while the first time: never on the main thread or for a live frame.
-    init(width: Int, height: Int, hasGlow: Bool, hasGrain: Bool) throws {
+    init(width: Int, height: Int, hasGlow: Bool, hasGrain: Bool, hasStreaks: Bool = false) throws {
         self.width = width
         self.height = height
         self.hasGlow = hasGlow
@@ -33,6 +36,8 @@ final class LiveLookPasses: @unchecked Sendable {
             let width = max(1, width >> level), height = max(1, height >> level)
             return (try Self.texture(width: width, height: height), try Self.texture(width: width, height: height))
         } : []
+        let small = (width: max(1, width / 4), height: max(1, height / 4))
+        streaks = try hasStreaks ? (Self.texture(width: small.width, height: small.height), Self.texture(width: small.width, height: small.height)) : nil
         noise = hasGrain ? try Self.sharedNoise.get() : nil
     }
 
@@ -47,7 +52,7 @@ final class LiveLookPasses: @unchecked Sendable {
         // Chroma sits on the left one of its two pixels, not between them.
         uniforms.chromaOffset.x = chroma.width < luma.width ? 0.5 / Float(luma.width) : 0
         Self.run(pipelines.decode, [luma, chroma, first], uniforms, encoder)
-        guard hasGlow else { return first }
+        guard hasGlow else { return streaked(first, into: second, uniforms, encoder) }
 
         var source = first
         for (index, (glow, _)) in glows.enumerated() {
@@ -58,7 +63,23 @@ final class LiveLookPasses: @unchecked Sendable {
         let reach = Float(min(max(Double(width) / LiveLookMath.designWidth, 0.5), 2))
         Self.blur(glows, pipelines, reach: reach, uniforms, encoder)
         Self.run(pipelines.compose, [first] + glows.map(\.0) + [second], uniforms, encoder)
-        return second
+        // `first` has been read by now, because the GPU works through an encoder in order.
+        return streaked(second, into: first, uniforms, encoder)
+    }
+
+    /// The long horizontal streaks that lamps get from an anamorphic lens. Four blurs, each three times as wide as the last.
+    private func streaked(_ light: any MTLTexture, into output: any MTLTexture, _ uniforms: LiveLookUniforms,
+                          _ encoder: any MTLComputeCommandEncoder) -> any MTLTexture {
+        guard let streaks else { return light }
+        var uniforms = uniforms, (from, to) = streaks
+        Self.run(pipelines.streakBright, [light, from], uniforms, encoder)
+        for step in [1.0, 3, 9, 27] {
+            uniforms.blurStep = SIMD2(Float(step * Double(width) / LiveLookMath.designWidth) / Float(from.width), 0)
+            Self.run(pipelines.blur, [from, to], uniforms, encoder)
+            swap(&from, &to)
+        }
+        Self.run(pipelines.streak, [light, from, output], uniforms, encoder)
+        return output
     }
 
     /// A place for a LUT's result before the grain. `light` is what `encodeLight` returned, if it ran.
@@ -108,7 +129,7 @@ final class LiveLookPasses: @unchecked Sendable {
     // MARK: Pieces
 
     struct Pipelines: @unchecked Sendable {     // never changes, and pipelines may be used from any thread
-        let decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
+        let streakBright, streak, decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
 
         static let shared = Result { try Pipelines() }
 
@@ -119,6 +140,8 @@ final class LiveLookPasses: @unchecked Sendable {
                 return try GPU.device.makeComputePipelineState(function: function)
             }
             decode = try pipeline("liveLookDecode")
+            streakBright = try pipeline("liveLookStreakBright")
+            streak = try pipeline("liveLookStreak")
             bright = try pipeline("liveLookBright")
             halve = try pipeline("liveLookHalve")
             blur = try pipeline("liveLookBlur")

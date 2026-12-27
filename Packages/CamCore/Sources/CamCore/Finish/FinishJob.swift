@@ -51,17 +51,20 @@ public struct FinishJob: Codable, Hashable, Identifiable, Sendable {
     public var addedAt: Date
     /// Starts without an end. More than one means that the app died with it.
     public var starts = 0
+    /// The shot is made to stand still. nil in queues from before.
+    public var holdsStill: Bool?
     /// Why it couldn't be made, in plain words. It then waits for tony.
     public var problem: String?
 
     public init(id: UUID = UUID(), takeID: UUID, look: Look, preset: FinishPreset, framing: FramingGuide = .none,
-                seed: UInt32, addedAt: Date = Date()) {
+                seed: UInt32, holdsStill: Bool? = nil, addedAt: Date = Date()) {
         self.id = id
         self.takeID = takeID
         self.look = look
         self.preset = preset
         self.framing = framing
         self.seed = seed
+        self.holdsStill = holdsStill
         self.addedAt = addedAt
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// The sliders of the look editor. The raw values are written to the settings, so they never change.
 public enum LookSlider: String, Codable, CaseIterable, Sendable {
-    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette, gateWeave
+    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette, gateWeave, anamorphic
 
     /// For the screen.
     public var title: String {
@@ -16,6 +16,7 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         case .mist: "Mist"
         case .vignette: "Vignette"
         case .gateWeave: "Gate weave"
+        case .anamorphic: "Anamorphic"
         }
     }
 
@@ -24,9 +25,12 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .exposure, .printLight, .pushPull: -2...2
         case .grain, .halation: 0...2
-        case .strength, .mist, .vignette, .gateWeave: 0...1
+        case .strength, .mist, .vignette, .gateWeave, .anamorphic: 0...1
         }
     }
+
+    /// These two are only made for video.
+    public var worksForPhotos: Bool { self != .gateWeave && self != .anamorphic }
 
     public var isInStops: Bool { range.lowerBound < 0 }
 
@@ -50,8 +54,8 @@ extension Look {
     /// be mixed with the normal view.
     public var sliders: [LookSlider] {
         switch kind {
-        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .vignette, .gateWeave]
-        case .cube: [.strength, .exposure, .grain, .halation, .mist, .vignette]
+        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .anamorphic, .vignette, .gateWeave]
+        case .cube: [.strength, .exposure, .grain, .halation, .mist, .anamorphic, .vignette]
         }
     }
 
@@ -106,6 +110,7 @@ extension Look {
         case .mist: \.mist
         case .vignette: \.vignette
         case .gateWeave: \.gateWeave
+        case .anamorphic: \.anamorphic
         }
     }
 
@@ -117,11 +122,19 @@ extension Look {
         case .halation: \.halation
         case .mist: \.mist
         case .vignette: \.vignette
+        case .anamorphic: \.anamorphic
         }
     }
 }
 
 extension Look {
+    /// Without what only video gets, so that the preview doesn't promise it.
+    public var forPhotos: Look {
+        var look = self
+        for slider in sliders where !slider.worksForPhotos { look[slider] = 0 }
+        return look
+    }
+
     /// What kind of thing this is, in the words of the screen.
     public enum Family: String, Sendable {
         case effects        // no film and no LUT, only grain, glow and the like
@@ -151,6 +164,7 @@ extension Look {
         var names: [String] = []
         if effects.halation > 0 { names.append("halation") }
         if effects.mist > 0 { names.append("mist") }
+        if effects.anamorphic > 0 { names.append("anamorphic") }
         return Look(id: (["log2"] + names).joined(separator: "-"), name: (["Log 2"] + names).joined(separator: " + "),
                     kind: .cube(file: "bundle:neutral709.cube", input: .appleLog2), effects: effects)
     }

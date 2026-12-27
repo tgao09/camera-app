@@ -100,6 +100,12 @@ public struct FilmSettings: Codable, Hashable, Sendable {
     public var vignette: Double = 0    // 0...1
     public var gateWeave: Double = 0   // 0...1, v5
     public var gateWidthMM: Double = 24.9
+    var anamorphicShare: Double?        // nil in files from before, and at 0
+    /// 0...1: light streaks and the bent picture of an anamorphic lens, made by the app.
+    public var anamorphic: Double {
+        get { anamorphicShare ?? 0 }
+        set { anamorphicShare = newValue == 0 ? nil : newValue }
+    }
     public init(stockID: String, printID: String?) {
         self.stockID = stockID
         self.printID = printID
@@ -113,12 +119,20 @@ public struct LookEffects: Codable, Hashable, Sendable {
     public var halation: Double        // 0...2
     public var mist: Double            // 0...1
     public var vignette: Double        // 0...1
-    public init(exposureEV: Double = 0, grain: Double = 0, halation: Double = 0, mist: Double = 0, vignette: Double = 0) {
+    var anamorphicShare: Double?       // nil in files from before, and at 0
+    /// 0...1: light streaks and the bent picture of an anamorphic lens.
+    public var anamorphic: Double {
+        get { anamorphicShare ?? 0 }
+        set { anamorphicShare = newValue == 0 ? nil : newValue }
+    }
+    public init(exposureEV: Double = 0, grain: Double = 0, halation: Double = 0, mist: Double = 0, vignette: Double = 0,
+                anamorphic: Double = 0) {
         self.exposureEV = exposureEV
         self.grain = grain
         self.halation = halation
         self.mist = mist
         self.vignette = vignette
+        anamorphicShare = anamorphic == 0 ? nil : anamorphic
     }
 }
 

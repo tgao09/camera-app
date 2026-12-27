@@ -106,6 +106,8 @@ struct MakeCopyScreen: View {
     @State private var framing: FramingGuide
     @State private var halation = 1.0
     @State private var mist = 0.0
+    @State private var anamorphic = 0.0
+    @State private var holdsStill = false
     @Environment(\.dismiss) private var dismiss
 
     init(model: AppModel, take: LibraryTake) {
@@ -164,10 +166,16 @@ struct MakeCopyScreen: View {
                 Section("Added to the Log picture") {
                     LookSliderRow(slider: .halation, value: $halation)
                     LookSliderRow(slider: .mist, value: $mist)
+                    LookSliderRow(slider: .anamorphic, value: $anamorphic)
                 }
             } else {
                 LookSections(looks: looks, look: $look)
                 Section { FinishPresetPicker(selection: $preset) }
+            }
+            Section {
+                Toggle("Hold still, like on a tripod", isOn: $holdsStill)
+            } footer: {
+                Text("For shots held by hand from one spot. It zooms in by up to 20% to hide the edges. If the camera moves further, the movement only gets smoother. Blur from the shake stays, so a short shutter helps.")
             }
             Section {
                 Picker("Crop", selection: $framing) {
@@ -182,9 +190,9 @@ struct MakeCopyScreen: View {
 
     private func export() {
         switch kind {
-        case .log: model.finish.add(take, look: .log(LookEffects(halation: halation, mist: mist)), preset: .log, framing: framing)
+        case .log: model.finish.add(take, look: .log(LookEffects(halation: halation, mist: mist, anamorphic: anamorphic)), preset: .log, framing: framing, holdsStill: holdsStill)
         case .graded:
-            if let look { model.finish.add(take, look: look, preset: preset, framing: framing) }
+            if let look { model.finish.add(take, look: look, preset: preset, framing: framing, holdsStill: holdsStill) }
         }
         dismiss()
     }

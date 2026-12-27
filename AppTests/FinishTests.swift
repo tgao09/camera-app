@@ -290,6 +290,68 @@ private struct Bench {
         #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
     }
 
+    @Test func anAnamorphicLampGetsABlueStreak() throws {
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let picture = try makePicture { x, y in
+            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 12
+            return .init(y: isLamp ? 900 : 200, cb: 512, cr: 512)
+        }
+        func make(_ amount: Double) throws -> CVPixelBuffer {
+            let job = FinishJob(takeID: UUID(), look: .log(LookEffects(anamorphic: amount)), preset: .log, seed: 7)
+            let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                              luts: LUTFiles(folders: .temporary()))
+            return try renderer.finish(renderer.start(makeFrame(picture)))
+        }
+        let before = try make(0), after = try make(1), middle = (x: width / 2, y: height / 2)
+        // Beside the lamp, far along its row, and nothing as far above it.
+        let (dark, streak) = (try pixel(of: before, x: middle.x + 100, y: middle.y), try pixel(of: after, x: middle.x + 100, y: middle.y))
+        #expect(streak.y > dark.y + 8 && streak.cb > dark.cb + 8, "\(streak), \(dark)")
+        let above = try pixel(of: after, x: middle.x, y: middle.y - 100)
+        #expect(abs(Int(above.y) - Int(dark.y)) <= 2, "\(above)")
+    }
+
+    @Test func aSteadyFrameComesFromWhereThePlanSays() throws {
+        let picture = try makePicture(lamp(across: 60, down: 60))
+        // The camera has moved, so the lamp sits beside the middle, and the plan brings it back there.
+        let motions = [SteadyMotion.none, SteadyMotion(degrees: 0, growth: 1, x: 0.04, y: -0.02)]
+        let high = Double(height) / Double(width)
+        let steady = SteadyPlan(motions: motions, fps: 24, height: high, crop: (1, high))
+        let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, seed: 7)
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                          luts: LUTFiles(folders: .temporary()), steady: steady)
+        for frame in steady.frames {
+            let light = try measureLamp(in: renderer.finish(renderer.start(makeFrame(picture))))
+            // The lamp is at the middle of the take. Where that is in the export says the plan, backwards.
+            let place = frame.back.moved((x: 0, y: 0))
+            #expect(abs(light.x - (0.5 + place.x) * Double(width)) < 0.15, "\(light), \(place)")
+            #expect(abs(light.y - Double(height) / 2 - place.y * Double(width)) < 0.15, "\(light), \(place)")
+        }
+    }
+
+    @Test func theSmallPictureShowsTheFrame() throws {
+        let small = try #require(try SteadyPicture(makePicture()))
+        #expect(small.width == 480 && small.height == 270)
+        for (index, patch) in patches.enumerated() {
+            let value = small.values[(index / 4 * 135 + 60) * 480 + index % 4 * 120 + 60]
+            #expect(abs(value * 65_535 / 64 - Float(patch.y)) < 1, "\(index): \(value)")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(2))) func anExportThatHoldsStillKeepsEveryFrame() async throws {
+        let bench = try await Bench()
+        var order = bench.order()
+        order.job.holdsStill = true
+        let texts = Mutex<Set<Bool>>([])
+        let progress = try await FinishWork.make(order, gate: FinishGate()) { progress in texts.withLock { _ = $0.insert(progress.isMeasuring) } }
+        #expect(progress.frames == frameCount)
+        // The take doesn't move, so nothing is cropped and the colors stay in their places.
+        let made = try await picture(in: bench.partial)
+        for index in patches.indices {
+            compare(try pixel(of: made, x: index % 4 * 160 + 80, y: index / 4 * 180 + 90), try finishedCode(of: patches[index]), within: 10, "patch \(index)")
+        }
+    }
+
     private func makeRenderer(squeeze: Double? = nil, framing: FramingGuide = .none, weave: GateWeave? = nil) throws -> FinishRenderer {
         let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, framing: framing, seed: 7)
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true, squeeze: squeeze)
