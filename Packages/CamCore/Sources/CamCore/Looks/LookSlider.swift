@@ -2,7 +2,10 @@ import Foundation
 
 /// The sliders of the look editor. The raw values are written to the settings, so they never change.
 public enum LookSlider: String, Codable, CaseIterable, Sendable {
-    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette, gateWeave, anamorphic
+    case exposure, printLight, pushPull, strength, grain, halation, mist, vignette, gateWeave, anamorphic, flareTint, flareHue
+
+    /// The blue of most anamorphic coatings.
+    public static let usualFlareHue = 0.62
 
     /// For the screen.
     public var title: String {
@@ -17,6 +20,8 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         case .vignette: "Vignette"
         case .gateWeave: "Gate weave"
         case .anamorphic: "Anamorphic"
+        case .flareTint: "Flare tint"
+        case .flareHue: "Flare color"
         }
     }
 
@@ -25,12 +30,15 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .exposure, .printLight, .pushPull: -2...2
         case .grain, .halation: 0...2
-        case .strength, .mist, .vignette, .gateWeave, .anamorphic: 0...1
+        case .strength, .mist, .vignette, .gateWeave, .anamorphic, .flareTint, .flareHue: 0...1
         }
     }
 
-    /// These two are only made for video.
-    public var worksForPhotos: Bool { self != .gateWeave && self != .anamorphic }
+    /// These are only made for video.
+    public var worksForPhotos: Bool { self != .gateWeave && self != .anamorphic && !isForFlares }
+
+    /// Does nothing while the anamorphic slider is at 0.
+    public var isForFlares: Bool { self == .flareTint || self == .flareHue }
 
     public var isInStops: Bool { range.lowerBound < 0 }
 
@@ -42,8 +50,12 @@ public enum LookSlider: String, Codable, CaseIterable, Sendable {
         return (min(max(value, range.lowerBound), range.upperBound) * steps).rounded() / steps + 0
     }
 
-    /// "+0.5" for stops, "50" for half of the full effect.
+    /// "+0.5" for stops, "50" for half of the full effect, "Blue" for a color.
     public func text(_ value: Double) -> String {
+        if self == .flareHue {
+            let names = ["Red", "Orange", "Yellow", "Lime", "Green", "Mint", "Cyan", "Blue", "Blue", "Purple", "Magenta", "Pink"]
+            return names[Int((min(max(value, 0), 1) * 12).rounded()) % 12]
+        }
         guard isInStops else { return String(format: "%.0f", value * 100) }
         return value == 0 ? "0" : String(format: "%+.1f", value)
     }
@@ -54,8 +66,8 @@ extension Look {
     /// be mixed with the normal view.
     public var sliders: [LookSlider] {
         switch kind {
-        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .anamorphic, .vignette, .gateWeave]
-        case .cube: [.strength, .exposure, .grain, .halation, .mist, .anamorphic, .vignette]
+        case .film: [.exposure, .printLight, .pushPull, .grain, .halation, .mist, .anamorphic, .flareTint, .flareHue, .vignette, .gateWeave]
+        case .cube: [.strength, .exposure, .grain, .halation, .mist, .anamorphic, .flareTint, .flareHue, .vignette]
         }
     }
 
@@ -111,6 +123,8 @@ extension Look {
         case .vignette: \.vignette
         case .gateWeave: \.gateWeave
         case .anamorphic: \.anamorphic
+        case .flareTint: \.flareTint
+        case .flareHue: \.flareHue
         }
     }
 
@@ -123,6 +137,8 @@ extension Look {
         case .mist: \.mist
         case .vignette: \.vignette
         case .anamorphic: \.anamorphic
+        case .flareTint: \.flareTint
+        case .flareHue: \.flareHue
         }
     }
 }
@@ -131,7 +147,7 @@ extension Look {
     /// Without what only video gets, so that the preview doesn't promise it.
     public var forPhotos: Look {
         var look = self
-        for slider in sliders where !slider.worksForPhotos { look[slider] = 0 }
+        for slider in sliders where !slider.worksForPhotos { look[slider] = slider == .flareHue ? LookSlider.usualFlareHue : 0 }
         return look
     }
 

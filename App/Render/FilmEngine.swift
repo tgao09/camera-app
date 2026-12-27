@@ -87,7 +87,8 @@ enum FilmEngine {
         var baked = look
         baked.kind = .cube(file: file, input: .appleLog2)
         baked.effects = LookEffects(exposureEV: film.exposureEV, grain: film.grain, halation: film.halation,
-                                    mist: film.mist, vignette: film.vignette, anamorphic: film.anamorphic)
+                                    mist: film.mist, vignette: film.vignette, anamorphic: film.anamorphic,
+                                    flareTint: film.flareTint, flareHue: film.flareHue)
         return baked
     }
 }

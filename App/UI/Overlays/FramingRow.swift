@@ -7,7 +7,7 @@ struct FramingRow: View {
 
     var body: some View {
         // Apple's own HEIF is a finished file, which the app doesn't crop.
-        if !model.screen.isPhoto || model.photo.mode != .heif48 {
+        if !model.screen.isPhoto || model.photo.canBeCropped {
             let guides = model.settings.framingGuides
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 12) {

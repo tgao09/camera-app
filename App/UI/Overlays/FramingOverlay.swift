@@ -10,7 +10,7 @@ struct FramingOverlay: View {
         let guides = model.settings.framingGuides
         // Without a picture there is nothing to frame.
         if !guides.isEmpty, model.camera.snapshot.phase == .running,
-           !model.screen.isPhoto || model.photo.mode != .heif48 {
+           !model.screen.isPhoto || model.photo.canBeCropped {
             FramingGuides(guides: guides)
                 .placed(layout.picture)
                 .accessibilityElement()

@@ -291,32 +291,34 @@ private struct Bench {
         #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
     }
 
-    /// The lens only spreads the light of the shot: warm lamps make warm streaks, cold ones cold.
-    @Test(arguments: [(cb: 440, cr: 590), (cb: 590, cr: 440), (cb: 512, cr: 512)])
-    func aStreakHasTheColorOfItsLamp(lamp: (cb: Int, cr: Int)) throws {
+    /// A flare takes its strength from the lamp, and its color from the lamp or from the lens's coating.
+    @Test(arguments: [(cb: 440, cr: 590), (cb: 590, cr: 440), (cb: 512, cr: 512)], [0.0, 1])
+    func aFlareIsAThinLineInTheChosenColor(lamp: (cb: Int, cr: Int), tint: Double) throws {
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
         let picture = try makePicture { x, y in
-            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 12
+            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 24
             return isLamp ? .init(y: 760, cb: UInt16(lamp.cb), cr: UInt16(lamp.cr)) : .init(y: 200, cb: 512, cr: 512)
         }
-        func make(_ amount: Double) throws -> CVPixelBuffer {
-            let job = FinishJob(takeID: UUID(), look: .log(LookEffects(anamorphic: amount)), preset: .log, seed: 7)
+        func make(_ effects: LookEffects) throws -> CVPixelBuffer {
+            let job = FinishJob(takeID: UUID(), look: .log(effects), preset: .log, seed: 7)
             let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
                                               luts: LUTFiles(folders: .temporary()))
             return try renderer.finish(renderer.start(makeFrame(picture)))
         }
-        let before = try make(0), after = try make(1), middle = (x: width / 2, y: height / 2)
-        // Beside the lamp, far along its row on both sides, and much less as far above it.
-        for side in [-100, 100] {
-            let (dark, streak) = (try pixel(of: before, x: middle.x + side, y: middle.y), try pixel(of: after, x: middle.x + side, y: middle.y))
-            #expect(streak.y > dark.y + 8, "\(streak), \(dark)")
-            for (got, wanted) in [(Int(streak.cb) - 512, lamp.cb - 512), (Int(streak.cr) - 512, lamp.cr - 512)] {
-                #expect(wanted == 0 ? abs(got) <= 2 : got * wanted.signum() > 2, "\(streak), lamp \(lamp)")
+        let after = try make(LookEffects(anamorphic: 1, flareTint: tint)), middle = (x: width / 2, y: height / 2), dark = 200
+        let (left, right) = (try pixel(of: after, x: middle.x - 100, y: middle.y), try pixel(of: after, x: middle.x + 100, y: middle.y))
+        // The usual coating is blue.
+        let wanted = tint > 0 ? (cb: 60, cr: -50) : (cb: lamp.cb - 512, cr: lamp.cr - 512)
+        for flare in [left, right] {
+            #expect(Int(flare.y) > dark + 60, "\(flare)")
+            for (got, wanted) in [(Int(flare.cb) - 512, wanted.cb), (Int(flare.cr) - 512, wanted.cr)] {
+                #expect(wanted == 0 ? abs(got) <= 3 : got * wanted.signum() > 15, "\(flare), lamp \(lamp)")
             }
         }
-        let above = try pixel(of: after, x: middle.x, y: middle.y - 100), dark = try pixel(of: before, x: middle.x, y: middle.y - 100)
-        let beside = try pixel(of: after, x: middle.x + 100, y: middle.y)
-        #expect(Int(above.y) - Int(dark.y) < (Int(beside.y) - Int(dark.y)) / 3, "\(above), \(beside)")
+        #expect(left.y != right.y)
+        // The lamp is 48 rows high, its flare isn't, and nothing glows around the lamp.
+        for down in [-12, 12] { #expect(try Int(pixel(of: after, x: middle.x + 100, y: middle.y + down).y) < dark + 35) }
+        #expect(try abs(Int(pixel(of: after, x: middle.x, y: middle.y - 60).y) - dark) <= 2)
     }
 
     @Test func aSteadyFrameComesFromWhereThePlanSays() throws {

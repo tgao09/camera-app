@@ -46,7 +46,8 @@ struct LookSliderRow: View {
             }
             .tint(.yellow)
             .accessibilityLabel(slider.title)
-            Text(slider.text(value)).font(.system(size: 15)).monospacedDigit().frame(width: 44, alignment: .trailing)
+            Text(slider.text(value)).font(.system(size: 15)).monospacedDigit()
+                .frame(width: slider == .flareHue ? 66 : 44, alignment: .trailing)
         }
     }
 }

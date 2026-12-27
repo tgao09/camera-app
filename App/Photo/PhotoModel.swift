@@ -75,6 +75,8 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
 
     // MARK: State
 
+    /// Apple's own HEIF is a finished file, which the app doesn't crop.
+    var canBeCropped: Bool { mode != .heif48 }
     private var mode: PhotoMode? { if case .photo(let mode) = camera.snapshot.mode { mode } else { nil } }
 
     /// Why the shutter is off, in plain words. nil = ready.

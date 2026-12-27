@@ -35,13 +35,21 @@ struct LookEditor: View {
     }
 
     private func slider(of look: Look) -> LookSlider {
-        look.sliders.contains(picked) && (!model.screen.isPhoto || picked.worksForPhotos) ? picked : .exposure
+        shown(look).contains(picked) ? picked : .exposure
+    }
+
+    /// Without those that would do nothing now.
+    private func shown(_ look: Look) -> [LookSlider] {
+        let hasFlares = model.looks.value(of: .anamorphic) > 0, isTinted = model.looks.value(of: .flareTint) > 0
+        return look.sliders.filter {
+            (!model.screen.isPhoto || $0.worksForPhotos) && (!$0.isForFlares || hasFlares && ($0 == .flareTint || isTinted))
+        }
     }
 
     private func chips(_ look: Look) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 4) {
-                ForEach(look.sliders.filter { !model.screen.isPhoto || $0.worksForPhotos }, id: \.self) { slider in
+                ForEach(shown(look), id: \.self) { slider in
                     let value = model.looks.value(of: slider), isPicked = slider == self.slider(of: look)
                     Button {
                         picked = slider
