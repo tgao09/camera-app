@@ -212,13 +212,14 @@ kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
     }
     // It has to get darker both above and below. Along the side of a window every row would be a peak.
     float lamp = smoothstep(0.05, 0.4, 1.0 - max(darkestAbove, darkestBelow) / peak);
-    float power = peak / (peak + 5.0), soft = power * power, ratio = light.a / peak;
+    // Away from the middle a lens passes less.
+    float2 p = uv * 2.0 - 1.0;
+    float passed = 1.0 - 0.38 * saturate(p.x * p.x * 0.8 + p.y * p.y * 0.3);
+    float power = peak * passed / (peak * passed + 5.0), soft = power * power, ratio = light.a / peak;
     float thin = mix(100.0, 30.0, power);
     lamp *= (1.0 - soft) * pow(ratio, thin) + soft / 3.0 * pow(ratio, thin / 9.0);
-    // Away from the middle a lens passes less, and shifts the color a little.
-    float2 p = uv * 2.0 - 1.0;
-    lamp *= 1.0 - 0.38 * saturate(p.x * p.x * 0.8 + p.y * p.y * 0.3);
-    output.write(light * lamp * float4(1.0 + 0.10 * p.x, 1.0, 1.0 - 0.14 * p.x, 1.0), place);
+    // It also shifts the color a little there.
+    output.write(light * (lamp * passed) * float4(1.0 + 0.10 * p.x, 1.0, 1.0 - 0.14 * p.x, 1.0), place);
 }
 
 /// Last step. Each row is wider than the one before, so a flare falls off fast near its lamp and slowly far away. Near the
@@ -249,10 +250,11 @@ kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
         + (input.sample(s, uv + away, level(0.0)).rgb + input.sample(s, uv - away, level(0.0)).rgb) * 0.12;
 
     // Slow waves in strength, color and thickness.
-    float strength = 0.5 * sin(M_PI_F * (1.15 * x + 0.35 * y) + 0.8) + 0.32 * sin(M_PI_F * (2.6 * x - 0.5 * y) + 2.1)
-        + 0.18 * sin(M_PI_F * (4.7 * x + 0.8 * y) + 4.0);
-    float hue = 0.6 * sin(M_PI_F * (0.8 * x - 0.3 * y) + 3.4) + 0.4 * sin(M_PI_F * (1.9 * x + 0.6 * y) + 0.5);
-    float thickness = 0.25 * sin(M_PI_F * (0.95 * x + 0.4 * y) + 5.2);
+    const float turn = 2.0 * M_PI_F;
+    float strength = 0.5 * sin(turn * (1.15 * x + 0.35 * y) + 0.8) + 0.32 * sin(turn * (2.6 * x - 0.5 * y) + 2.1)
+        + 0.18 * sin(turn * (4.7 * x + 0.8 * y) + 4.0);
+    float hue = 0.6 * sin(turn * (0.8 * x - 0.3 * y) + 3.4) + 0.4 * sin(turn * (1.9 * x + 0.6 * y) + 0.5);
+    float thickness = 0.25 * sin(turn * (0.95 * x + 0.4 * y) + 5.2);
 
     // The wide rows are drawn at another scale about the middle, so a lamp at the side has one longer arm.
     float2 fromMiddle = float2(uv.x - 0.5, 0.0), middle = float2(0.5, uv.y);
