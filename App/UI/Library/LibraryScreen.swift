@@ -90,7 +90,7 @@ struct LibraryScreen: View {
                 .frame(maxWidth: 360)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
-                FinishSection(model: model)
+                FinishSection(model: model, play: { played = $0 }, share: { shared = SharedFiles(urls: [$0]) })
                 ForEach(days) { day in
                     Text(title(of: day.id)).font(.system(size: 15, weight: .semibold)).padding(.top, 8)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 220), spacing: 3)], spacing: 3) {

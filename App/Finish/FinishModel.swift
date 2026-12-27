@@ -31,6 +31,10 @@ import Observation
     var waitsForTest = false
     private var isInFront = false
 
+    /// The export that is on its way into Photos, and why the last tries failed.
+    private(set) var savingID: UUID?
+    private(set) var saveProblems: [UUID: PhotosProblem] = [:]
+
     @ObservationIgnored private var gate: FinishGate?
     @ObservationIgnored private var worker: Task<Void, Never>?
     /// Set while a file is being made.
@@ -48,9 +52,12 @@ import Observation
     @ObservationIgnored private let camera: CameraModel
     @ObservationIgnored private let takes: TakesModel
     @ObservationIgnored private let banner: BannerModel
+    @ObservationIgnored private let saveToPhotos: @Sendable (URL) async throws -> Void
 
     init(environment: AppEnvironment, settings: SettingsModel, camera: CameraModel, takes: TakesModel,
-         photosAreBusy: Broadcaster<Bool>, banner: BannerModel) {
+         photosAreBusy: Broadcaster<Bool>, banner: BannerModel,
+         saveToPhotos: @escaping @Sendable (URL) async throws -> Void = PhotosSaver.save) {
+        self.saveToPhotos = saveToPhotos
         store = FinishStore(folders: environment.folders)
         luts = LUTFiles(folders: environment.folders)
         freeBytes = environment.takeTools.freeBytes
@@ -120,6 +127,43 @@ import Observation
     func tryAgain(_ job: FinishJob) {
         change { $0.tryAgain(job.id) }
         work()
+    }
+
+    // MARK: Done
+
+    /// A finished export as the library knows it. nil = it was deleted, or the library isn't read yet.
+    func movie(of export: FinishedExport) -> LibraryTake? {
+        func isIt(_ file: URL) -> Bool {
+            file.lastPathComponent == export.fileName && file.deletingLastPathComponent().lastPathComponent == export.folder
+        }
+        for take in takes.library where take.drive == nil {
+            if !take.isCleanTake, isIt(take.movie) { return take }
+            if let copy = take.finishedCopies.first(where: { isIt($0.movie) }) { return copy }
+        }
+        return nil
+    }
+
+    /// Those whose file is still there.
+    var done: [FinishedExport] { queue.done.filter { movie(of: $0) != nil } }
+
+    /// Takes it off the list. The file stays in the library.
+    func dismiss(_ export: FinishedExport) {
+        saveProblems[export.id] = nil
+        change { $0.removeDone(export.id) }
+    }
+
+    func addToPhotos(_ export: FinishedExport) async {
+        guard savingID == nil, let movie = movie(of: export)?.movie else { return }
+        savingID = export.id
+        saveProblems[export.id] = nil
+        defer { savingID = nil }
+        do {
+            try await saveToPhotos(movie)
+            change { $0.savedToPhotos(export.id) }
+        } catch {
+            saveProblems[export.id] = error as? PhotosProblem ?? .refused(error.localizedDescription)
+            Log.error(.finish, "export not added to Photos", ["error": "\(error)"])
+        }
     }
 
     /// The take a job belongs to. nil = it was deleted, or the library isn't read yet.
@@ -261,9 +305,15 @@ import Observation
                 return
             }
             let file = try await store.publish(partial, look: job.look, take: name)
-            change { $0.finished(job.id, pixelsPerSecond: done.ownPixelsPerSecond) }
+            let export = FinishedExport(id: job.id, folder: file.deletingLastPathComponent().lastPathComponent,
+                                        fileName: file.lastPathComponent, title: "\(take.title) · \(job.look.name)")
+            change { $0.finished(job.id, pixelsPerSecond: done.ownPixelsPerSecond, export: export) }
+            // The library shows it too, but it may be closed.
+            banner.show("Export finished. It’s in the library, not in Photos.")
             Log.info(.finish, "copy finished", ["frames": done.frames, "seconds": done.workedSeconds,
                                                 "bytes": TakeRules.fileBytes(file), "preset": job.preset.rawValue])
+            // One that has already begun may have read the folder too early.
+            while takes.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
             await takes.reload()        // does nothing during a take, and the library reads the folder again when it opens
         } catch {
             await store.remove(partial)

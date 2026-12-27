@@ -1,5 +1,6 @@
 import CamCore
 import SwiftUI
+import UIKit
 
 /// The finished copies that are still to be made. It is there only while there are any, and opens the library.
 struct FinishRow: View {
@@ -42,18 +43,90 @@ struct FinishPresetPicker: View {
     }
 }
 
-/// The queue, on top of the library.
+/// The queue and what it finished, on top of the library.
 struct FinishSection: View {
     let model: AppModel
+    let play: (LibraryTake) -> Void
+    let share: (URL) -> Void
 
     var body: some View {
-        if !model.finish.queue.jobs.isEmpty {
+        let jobs = model.finish.queue.jobs, done = model.finish.done
+        if !jobs.isEmpty || !done.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Exporting").font(.system(size: 15, weight: .semibold))
-                ForEach(model.finish.queue.jobs) { job in FinishJobRow(finish: model.finish, job: job) }
+                if !jobs.isEmpty {
+                    Text("Exporting").font(.system(size: 15, weight: .semibold))
+                    ForEach(jobs) { job in FinishJobRow(finish: model.finish, job: job) }
+                }
+                if !done.isEmpty {
+                    Text("Finished exports").font(.system(size: 15, weight: .semibold))
+                    ForEach(done) { export in FinishedExportRow(finish: model.finish, export: export, play: play, share: share) }
+                }
             }
             .padding(12)
             .background(.white.opacity(0.08), in: .rect(cornerRadius: 12))
+        }
+    }
+}
+
+/// Where an export is, and what can be done with it.
+private struct FinishedExportRow: View {
+    let finish: FinishModel
+    let export: FinishedExport
+    let play: (LibraryTake) -> Void
+    let share: (URL) -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let problem = finish.saveProblems[export.id]
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(export.title).font(.system(size: 16, weight: .medium)).lineLimit(1)
+                    Text("Files app: \(export.place)\n\(export.fileName)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                Button("Take off the list", systemImage: "xmark") { finish.dismiss(export) }
+                    .disabled(finish.savingID == export.id)
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: MainLayout.touch, minHeight: MainLayout.touch)
+            }
+            HStack(spacing: 20) {
+                Button("Play", systemImage: "play") { if let movie = finish.movie(of: export) { play(movie) } }
+                Button("Share", systemImage: "square.and.arrow.up") {
+                    if let movie = finish.movie(of: export) { share(movie.movie) }
+                }
+                photosButton
+            }
+            .font(.system(size: 15))
+            .frame(minHeight: MainLayout.touch)
+            if let problem {
+                Text(problem.localizedDescription)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                if problem == .notAllowed {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .frame(minHeight: MainLayout.touch)
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    @ViewBuilder private var photosButton: some View {
+        if export.isInPhotos {
+            Label("In Photos", systemImage: "checkmark").foregroundStyle(.secondary)
+        } else if finish.savingID == export.id {
+            ProgressView()
+        } else {
+            Button("Save to Photos", systemImage: "photo.badge.plus") { Task { await finish.addToPhotos(export) } }
+                .disabled(finish.savingID != nil)
         }
     }
 }
@@ -196,7 +269,7 @@ struct MakeCopyScreen: View {
                     ForEach(crops, id: \.self) { Text($0.label).tag($0) }
                 }
             } footer: {
-                Text("The recorded take stays untouched. ProCam exports while the app is open, and the file appears beside the take.")
+                Text("The recorded take stays untouched. ProCam exports while the app is open. The file goes beside the take in the library, and from there you can save it to Photos.")
             }
         }
     }

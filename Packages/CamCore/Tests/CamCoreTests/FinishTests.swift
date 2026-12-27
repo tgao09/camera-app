@@ -112,3 +112,21 @@ private func job(_ look: String = "film.day250.print83") -> FinishJob {
     queue.held(job.id)
     #expect(queue.next?.starts == 0)
 }
+
+@Test func finishedExportsStayInTheListUntilTheyAreTakenOff() throws {
+    var queue = FinishQueue()
+    let old = try JSONDecoder().decode(FinishQueue.self, from: Data(#"{"version":1,"jobs":[]}"#.utf8))
+    #expect(old.done.isEmpty)
+    let exports = (0..<12).map { FinishedExport(id: UUID(), folder: "2026-12-27", fileName: "\($0).mov", title: "\($0)") }
+    for export in exports { queue.finished(export.id, pixelsPerSecond: nil, export: export) }
+    #expect(queue.done.count == FinishQueue.mostDone && queue.done.first == exports[11])
+    let again = FinishedExport(id: UUID(), folder: "2026-12-27", fileName: "11.mov", title: "again")
+    var other = queue
+    other.finished(again.id, pixelsPerSecond: 5, export: again)
+    #expect(other.done.count == FinishQueue.mostDone && other.done.first == again && other.done[1] == exports[10] && other.pixelsPerSecond == 5)
+    queue.savedToPhotos(exports[11].id)
+    queue.removeDone(exports[10].id)
+    queue = try FinishQueue(jsonData: queue.jsonData())
+    #expect(queue.done.first?.isInPhotos == true && queue.done.count == 9 && queue.done[1] == exports[9])
+    #expect(exports[0].place == "On My iPhone > ProCam > Takes > 2026-12-27")
+}
