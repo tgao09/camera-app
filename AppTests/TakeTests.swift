@@ -1,7 +1,6 @@
 import CamCore
 import Foundation
 import SwiftUI
-import SwiftUI
 import Testing
 @testable import ProCam
 
