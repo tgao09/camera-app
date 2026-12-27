@@ -337,8 +337,15 @@ tony asked for this after the first long phone test. Where it differs from a sec
 ## WP-62 Anamorphic look, exports that hold still
 
 1. **Anamorphic** is a slider, `LookSlider.anamorphic`, in `LookEffects` and `FilmSettings`. It is stored only when it isn’t 0, so older files stay readable. It exists for video only, and `Look.forPhotos` takes it out for the photo preview.
-2. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The streaks are the light above 1.5 at a quarter of the size, blurred four times along the row with steps of 1, 3, 9 and 27 pixels of the preview, tinted blue.
+2. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The lens only changes where the shot's own light goes, never its color (tony, 27 Dec: "only changing the shape/spread"). At a quarter of the size, light above 0.7 to 1.6 is spread along its row in five blurs with steps of 1, 3, 9, 27 and 60 (`streakShare`), and a little in all directions (`veilShare`). A clipped lamp is white in the file, so its color comes from the light right around it, and it counts as brighter than the file says. Places that are clipped over a large area, such as a window, don't get that extra. The outer sides get up to 5 pixels of 1600 softer. No tint, no preset, no other vignette
 3. **Hold still** is `FinishJob.holdsStill`. `FinishWork.measure` reads the take once. `SteadyTracker` compares every frame with one frame of the start at 480 pixels of width (shift, turn and growth, by Lucas and Kanade’s inverse way, moving people are left out by weights), so a shot from one spot doesn’t drift. `SteadyPlan` then picks one place for all frames if 20% of zoom is enough, and otherwise the widest smoothing that fits into 12%.
 4. `Steady.metal` moves the planes of the file before any look with a sharp cubic filter, so grain and vignette stay in place and Log exports hold still too. A crop leaves room to move, so 2.39:1 needs less zoom.
 5. **Straighten lines** is `FinishJob.straighten`, 0...1, set by eye. It is in the same step, so the picture is only resampled once.
-6. *Verify on phone:* the speed of the first reading, whether the hold looks like a tripod at 24 and 85 mm, the taste of the streaks, and how far *Straighten lines* has to go at 13 mm.
+6. *Verify on phone:* the speed of the first reading, whether the hold looks like a tripod at 24 and 85 mm, whether the streaks of warm and cold lamps look like the lamps' own light, and how far *Straighten lines* has to go at 13 mm.
+
+## WP-63 Photo crops, exports that end
+
+1. Photos have the frames of video: 4:3, 16:9, 2.39:1, 9:16 and 1:1 as lines in the preview (not in *HEIF 48*, which has no export). The first frame that is on goes into the sidecar as `framing` and crops the finished picture along its long side. The RAW file always keeps the full picture, and the viewer has a row to change the crop later.
+2. The orange mark in the photo histogram is where the preview turns white, and it says *clips*. The RAW file keeps more above it, and the histogram says so.
+3. `AVAssetReader` ends a sound track with an empty buffer without a time. `CMTime` sorts that behind everything, so `FinishSound` must leave it out, and it must mark the writer's sound input as finished as soon as the track has ended. Otherwise `AVAssetWriter` holds the picture back and the export stops with *The copy stopped moving* (builds 15 to 23).
+4. When the anamorphic slider is above zero, a chip beside it switches the 2.39:1 frame.

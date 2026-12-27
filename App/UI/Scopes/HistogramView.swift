@@ -52,7 +52,7 @@ struct HistogramView: View {
     /// Says when the numbers aren't those of the file.
     private var source: String? {
         switch reading?.kind {
-        case .photoPreview: "preview, the RAW file keeps more"
+        case .photoPreview: "preview, RAW keeps more"
         case .rawPreviewYCbCr: "estimated"
         case .log2YCbCr, .bayer12, nil: nil
         }

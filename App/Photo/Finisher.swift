@@ -225,7 +225,7 @@ final class PhotoFinisher: PhotoFinishing {
             return isFresh ? .failed(DevelopError.unreadable) : .done
         }
 
-        let hasHalfSize = photo.finished.map { $0.isHalfSize && $0.look == photo.look } ?? false
+        let hasHalfSize = photo.finished.map { $0.isHalfSize && $0.look == photo.look && $0.framing == photo.framing } ?? false
         let native = Self.size(of: photo), memory = availableMemory()
         let size = DevelopPlan.size(width: native.width, height: native.height, availableBytes: memory,
                                     endings: endings.count(sidecar), hasHalfSize: hasHalfSize)

@@ -131,7 +131,8 @@ kernel void liveLookBlur(texture2d<float> input [[texture(0)]],
 static float brightest(float3 light) { return max(light.r, max(light.g, light.b)); }
 
 /// The simulated lens, first step, at a quarter of the size. `whole` gets the light, and in alpha how much of it is so
-/// bright that the sensor may have clipped it. `seen` gets only bright light that surely has its own color.
+/// bright that the sensor may have clipped it. `seen` gets only bright light that surely has its own color, and
+/// the same alpha, which says after the blur how large the bright place is.
 kernel void liveLookLensParts(texture2d<float, access::read> input [[texture(0)]],
                               texture2d<float, access::write> whole [[texture(1)]],
                               texture2d<float, access::write> seen [[texture(2)]],
@@ -153,21 +154,26 @@ kernel void liveLookLensParts(texture2d<float, access::read> input [[texture(0)]
         }
     }
     whole.write(all / 16.0, place);
-    seen.write(float4(own / 16.0, 1.0), place);
+    seen.write(float4(own / 16.0, all.a / 16.0), place);
 }
 
 /// Second step: the light that spreads. A clipped lamp is white in the file, so its color comes from the light right
-/// around it, which is `seen` after a blur. It was also brighter than the file says.
+/// around it, which is `seen` after a blur. A small lamp was also brighter than the file says. A window or a sky wasn't
+/// by much, and it would lay a veil over the whole picture.
 kernel void liveLookLensSource(texture2d<float, access::read> whole [[texture(0)]],
                                texture2d<float, access::read> seen [[texture(1)]],
                                texture2d<float, access::write> output [[texture(2)]],
                                uint2 place [[thread_position_in_grid]]) {
     if (place.x >= output.get_width() || place.y >= output.get_height()) { return; }
     float4 light = whole.read(place);
-    float3 around = seen.read(place).rgb;
+    float4 nearbyLight = seen.read(place);
+    float3 around = nearbyLight.rgb;
+    // Already whole at a straight edge, or the edges of a window would shine more than its middle.
+    float large = smoothstep(0.1, 0.5, nearbyLight.a);
     float level = brightest(light.rgb), nearby = brightest(around);
     float3 color = mix(light.rgb / max(level, 1e-4), around / max(nearby, 1e-5), light.a * saturate(nearby / 0.02));
-    output.write(float4(color * ((level + 10.0 * light.a) * smoothstep(0.7, 1.6, level)), 1.0), place);
+    float power = level * (1.0 - 0.7 * large) + 10.0 * light.a * (1.0 - large);
+    output.write(float4(color * (power * smoothstep(0.7, 1.6, level)), 1.0), place);
 }
 
 /// Last step: a cylinder of glass spreads light along the row, and a little in all directions. What it spreads is missing

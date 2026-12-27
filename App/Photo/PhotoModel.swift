@@ -355,7 +355,8 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
     /// Crops the finished picture. The RAW file stays as it is, so every crop can be undone.
     func setFraming(_ framing: FramingGuide, of photo: SavedPhoto) async {
         let framing = framing == .none ? nil : framing
-        guard photo.isRAW, photo.sidecar.framing != framing else { return }
+        // The same one again is another try after a failure, as with looks.
+        guard photo.isRAW, !photo.sidecar.wantsFinished || photo.sidecar.framing != framing || problems[photo.id] != nil else { return }
         if await change(photo, { sidecar, _ in
             sidecar.framing = framing
             sidecar.wantsFinished = true
