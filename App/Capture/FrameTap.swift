@@ -16,6 +16,11 @@ final class FrameHub: Sendable {
         var consumers: [any FrameConsumer] = []
         var recorder: (any TakeRecording)?
         var recordsAudio = false
+        /// The part of the clock that belongs to the take. Steadied frames come late, so the first ones after the button
+        /// are from before it, and the last ones are still on their way.
+        var from: CMTime?
+        var until: CMTime?
+        var hasPassedEnd = false
         var lens = Lens.wide24
         var readout: CameraReadout?
         var counts = Counts()
@@ -26,12 +31,23 @@ final class FrameHub: Sendable {
 
     func setConsumers(_ consumers: [any FrameConsumer]) { state.withLock { $0.consumers = consumers } }
 
-    func setRecorder(_ recorder: (any TakeRecording)?, recordsAudio: Bool = false) {
+    /// `from`: only frames from this moment on. nil = everything that arrives.
+    func setRecorder(_ recorder: (any TakeRecording)?, recordsAudio: Bool = false, from: CMTime? = nil) {
         state.withLock {
             $0.recorder = recorder
             $0.recordsAudio = recordsAudio
+            $0.from = from
+            $0.until = nil
+            $0.hasPassedEnd = false
         }
     }
+
+    func beginTake(at time: CMTime) { state.withLock { $0.from = time } }
+
+    /// The recorder gets no frames from after this moment. `hasPassedEnd` says when it has all of them.
+    func endTake(at time: CMTime) { state.withLock { $0.until = time } }
+
+    var hasPassedEnd: Bool { state.withLock { $0.hasPassedEnd } }
 
     /// The device's own values, for frames that don't carry theirs.
     func setReadout(_ readout: CameraReadout?, lens: Lens) {
@@ -56,10 +72,17 @@ final class FrameHub: Sendable {
     }
 
     /// The recorder comes first, and gets only the frames that belong in the file.
-    fileprivate func deliver(_ frame: CameraFrame, isRecorded: Bool) {
+    func deliver(_ frame: CameraFrame, isRecorded: Bool, isShown: Bool) {
+        let time = frame.sampleBuffer.presentationTimeStamp
         let (recorder, consumers) = state.withLock { state in
             if isRecorded { state.counts.frames += 1 }
-            return (isRecorded ? state.recorder : nil, state.consumers)
+            var recorder = isRecorded ? state.recorder : nil
+            if let from = state.from, time < from { recorder = nil }
+            if isRecorded, let until = state.until, time >= until {
+                state.hasPassedEnd = true
+                recorder = nil
+            }
+            return (recorder, isShown ? state.consumers : [])
         }
         recorder?.consume(frame)
         for consumer in consumers { consumer.consume(frame) }
@@ -83,20 +106,22 @@ final class FrameTap: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @u
     private let hub: FrameHub
     private let kind: FrameKind
     private let isRecorded: Bool
+    private let isShown: Bool
     private var lastFormat: CMFormatDescription?
     private var colour = FrameColour.untagged
 
-    init(hub: FrameHub, kind: FrameKind, isRecorded: Bool) {
+    init(hub: FrameHub, kind: FrameKind, isRecorded: Bool, isShown: Bool = true) {
         self.hub = hub
         self.kind = kind
         self.isRecorded = isRecorded
+        self.isShown = isShown
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = sampleBuffer.imageBuffer else { return }
         readColour(of: buffer, format: sampleBuffer.formatDescription)
         hub.deliver(CameraFrame(sampleBuffer: sampleBuffer, pixelBuffer: buffer, kind: kind, colour: colour,
-                                info: hub.info(for: sampleBuffer)), isRecorded: isRecorded)
+                                info: hub.info(for: sampleBuffer)), isRecorded: isRecorded, isShown: isShown)
     }
 
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

@@ -291,34 +291,62 @@ private struct Bench {
         #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
     }
 
-    /// A flare takes its strength from the lamp, and its color from the lamp or from the lens's coating.
+    private func withFlares(_ effects: LookEffects, _ picture: CVPixelBuffer) throws -> CVPixelBuffer {
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
+        let job = FinishJob(takeID: UUID(), look: .log(effects), preset: .log, seed: 7)
+        let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
+                                          luts: LUTFiles(folders: .temporary()))
+        return try renderer.finish(renderer.start(makeFrame(picture)))
+    }
+
+    private func round(at x: Int, code: UInt16 = 760, cb: Int = 512, cr: Int = 512) throws -> CVPixelBuffer {
+        try makePicture { column, row in
+            hypot(Double(column - x), Double(row - height / 2)) < 12
+                ? .init(y: code, cb: UInt16(cb), cr: UInt16(cr)) : .init(y: 200, cb: 512, cr: 512)
+        }
+    }
+
+    /// A flare takes its strength from the lamp. Near the lamp it also has the lamp's color, further out the coating's.
     @Test(arguments: [(cb: 440, cr: 590), (cb: 590, cr: 440), (cb: 512, cr: 512)], [0.0, 1])
     func aFlareIsAThinLineInTheChosenColor(lamp: (cb: Int, cr: Int), tint: Double) throws {
-        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
-        let picture = try makePicture { x, y in
-            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 24
-            return isLamp ? .init(y: 760, cb: UInt16(lamp.cb), cr: UInt16(lamp.cr)) : .init(y: 200, cb: 512, cr: 512)
-        }
-        func make(_ effects: LookEffects) throws -> CVPixelBuffer {
-            let job = FinishJob(takeID: UUID(), look: .log(effects), preset: .log, seed: 7)
-            let renderer = try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
-                                              luts: LUTFiles(folders: .temporary()))
-            return try renderer.finish(renderer.start(makeFrame(picture)))
-        }
-        let after = try make(LookEffects(anamorphic: 1, flareTint: tint)), middle = (x: width / 2, y: height / 2), dark = 200
+        let after = try withFlares(LookEffects(anamorphic: 1, flareTint: tint), round(at: width / 2, cb: lamp.cb, cr: lamp.cr))
+        let middle = (x: width / 2, y: height / 2), dark = 200
         let (left, right) = (try pixel(of: after, x: middle.x - 100, y: middle.y), try pixel(of: after, x: middle.x + 100, y: middle.y))
         // The usual coating is blue.
         let wanted = tint > 0 ? (cb: 60, cr: -50) : (cb: lamp.cb - 512, cr: lamp.cr - 512)
         for flare in [left, right] {
-            #expect(Int(flare.y) > dark + 60, "\(flare)")
+            #expect(Int(flare.y) > dark + 50, "\(flare)")
             for (got, wanted) in [(Int(flare.cb) - 512, wanted.cb), (Int(flare.cr) - 512, wanted.cr)] {
-                #expect(wanted == 0 ? abs(got) <= 3 : got * wanted.signum() > 15, "\(flare), lamp \(lamp)")
+                #expect(wanted == 0 ? abs(got) <= 12 : got * wanted.signum() > 15, "\(flare), lamp \(lamp)")
             }
         }
+        // Its arms differ, and both fade out before the edge.
         #expect(left.y != right.y)
-        // The lamp is 48 rows high, its flare isn't, and nothing glows around the lamp.
-        for down in [-12, 12] { #expect(try Int(pixel(of: after, x: middle.x + 100, y: middle.y + down).y) < dark + 35) }
+        #expect(try Int(pixel(of: after, x: middle.x + 40, y: middle.y).y) > Int(right.y) + 40)
+        #expect(try Int(pixel(of: after, x: middle.x + 270, y: middle.y).y) < dark + 25)
+        // It is thin, and nothing glows around the lamp.
+        for down in [-14, 14] { #expect(try Int(pixel(of: after, x: middle.x + 100, y: middle.y + down).y) < dark + 40) }
         #expect(try abs(Int(pixel(of: after, x: middle.x, y: middle.y - 60).y) - dark) <= 2)
+    }
+
+    @Test func aFlareGrowsWithItsLampWithoutAStep() throws {
+        var last = 200
+        for code in stride(from: 560, through: 780, by: 20) {
+            let after = try withFlares(LookEffects(anamorphic: 1), round(at: width / 2, code: UInt16(code)))
+            let now = try Int(pixel(of: after, x: width / 2 + 60, y: height / 2).y)
+            #expect(now >= last - 1 && now - last < 60, "code \(code): \(last) to \(now)")
+            last = now
+        }
+        #expect(last > 300)
+    }
+
+    @Test func aFlareFollowsAMovingLampWithoutAStep() throws {
+        var last: Int?
+        for x in stride(from: 160, through: 480, by: 16) {
+            let now = try Int(pixel(of: withFlares(LookEffects(anamorphic: 1), round(at: x)), x: x + 40, y: height / 2).y)
+            if let last { #expect(abs(now - last) < 25, "\(x): \(last) to \(now)") }
+            last = now
+        }
     }
 
     /// A window is as bright as a lamp, but it would lay a band over the whole picture.

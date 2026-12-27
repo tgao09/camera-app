@@ -84,3 +84,11 @@ private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", inpu
     look[.flareTint] = 0.5
     #expect(look.usefulSliders == look.sliders)
 }
+
+@Test func aFlareStartsSoftlyAndAlwaysGrows() {
+    let levels = (0...400).map { 0.3 * pow(2, Double($0) / 80) }       // five stops
+    let strengths = levels.map(LiveLookMath.flareStrength)
+    for (one, two) in zip(strengths, strengths.dropFirst()) { #expect(two >= one && two - one < 0.5) }
+    #expect(LiveLookMath.flareStrength(0.5) == 0 && LiveLookMath.flareStrength(0.9) < 0.5)
+    #expect(abs(LiveLookMath.flareStrength(2) - 12) < 1e-9 && LiveLookMath.flareStrength(8) < 30)
+}

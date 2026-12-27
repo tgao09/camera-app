@@ -41,3 +41,6 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 30 | both | 8 | 140 | Green: exports end again, 250 of 250 tests. Install file `ProCam-30` until 10 January |
 | 27 Dec | App build 31 | both | 2 | 142 | Red: `PhotoModel.mode` is private, so the app didn't compile |
 | 27 Dec | App build 32 | both | 8 | 150 | Green: thin flares, photo crops, 252 of 252 tests. Install file `ProCam-32` until 10 January |
+| 27 Dec | App build 33 | both | 8 | 158 | Green: stabilization while recording, final flares, 256 of 256 tests. Install file `ProCam-33` until 10 January |
+
+**27 Dec, 21:50 UTC: GitHub starts no more jobs, not even the Linux check.** Its message: "recent account payments have failed or your spending limit needs to be increased". Most likely the month's free minutes are used up, because Mac minutes count tenfold and the Linux checks count too. Nobody has seen the billing page. Don't start builds until GitHub's month has turned over or tony says otherwise. Never ask for a higher limit as if it were free. Run `scripts/check-linux.sh` yourself before each merge meanwhile.

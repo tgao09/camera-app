@@ -48,6 +48,21 @@ actor CaptureEngine: CameraControlling {
     var wantedFocus = FocusRequest.continuous
     var wantedWhiteBalance = WhiteBalanceRequest.auto
 
+    // MARK: Stabilization. What was asked for is `CameraSnapshot.steadiness`.
+
+    struct SteadyModes {
+        var recording: AVCaptureVideoStabilizationMode
+        var preview: AVCaptureVideoStabilizationMode
+    }
+    /// What the session is set up for. nil = the frames come as the sensor saw them, and at once.
+    var steadying: SteadyModes?
+    /// What didn't run or record with stabilization. Forgotten when it is set again.
+    struct SteadyCase: Hashable {
+        var mode: CaptureMode
+        var lens: Lens
+    }
+    var refusedSteadiness: Set<SteadyCase> = []
+
     // MARK: Controls
 
     /// False while the session is being set up. Requests are then kept and applied afterwards.
@@ -89,6 +104,7 @@ actor CaptureEngine: CameraControlling {
         let chosen = source == .log2 || source == .log2OpenGate ? settings.value.defaultVideoCodec : nil
         let codec: VideoCodec? = settings.value.recordPlace == .phone && source == .log2 ? .hevc10 : chosen?.usesProStorage == false ? nil : chosen
         snapshot.mode = .video(FormatChoice.standardMode(source, rate: settings.value.defaultFrameRate, codec: codec))
+        snapshot.steadiness = settings.value.steadiness
         state = Broadcaster(snapshot)
         (eventStream, events) = AsyncStream.makeStream(of: CameraEvent.self)
     }
@@ -230,6 +246,20 @@ actor CaptureEngine: CameraControlling {
         }
         guard take == nil else { throw CameraError.takeRunning("lens") }
         try await change(to: mode, stop: stop, layout: namedLayout)
+    }
+
+    /// Sets the session up again, because steadied frames come late and the screen then needs frames of its own.
+    func set(steadiness: Steadiness) async throws {
+        await beginExclusive()
+        defer { endExclusive() }
+        guard take == nil else { throw CameraError.takeRunning("stabilization") }
+        let now = state.value
+        guard steadiness != now.steadiness || !refusedSteadiness.isEmpty else { return }
+        refusedSteadiness = []
+        state.update { $0.steadiness = steadiness }
+        guard now.mode?.canBeSteadied == true, namedLayout == nil else { return }
+        isConfigured = false
+        if wantsRunning, now.phase == .running { await bringUpWanted() }
     }
 
     /// If the new setup doesn't work, the old one comes back and the caller gets the error.

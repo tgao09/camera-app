@@ -100,3 +100,21 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     let still = SteadyPlan(motions: [.none, .none], fps: 24, height: 0.5625, crop: (1, 0.5625))
     #expect(still.zoom == 1 && still.frames == [.none, .none])
 }
+
+@Test func appleSteadiesTheRecordingWithWhatTheFormatHas() {
+    // From tony's report of 27 Dec: 4K Log at 24 mm, and 1920 x 1440 at 13 mm.
+    let wide = ["off", "standard", "cinematic", "cinematicExtended", "previewOptimized", "cinematicExtendedEnhanced"]
+    let small = ["off", "standard", "cinematic", "cinematicExtended"]
+    #expect(Steadiness.strong.recordingMode(offered: wide) == "cinematicExtendedEnhanced")
+    #expect(Steadiness.strong.recordingMode(offered: small) == "cinematicExtended")
+    #expect(Steadiness.standard.recordingMode(offered: small) == "standard")
+    #expect(Steadiness.standard.recordingMode(offered: ["off"]) == nil && Steadiness.off.recordingMode(offered: wide) == nil)
+    #expect(Steadiness.strong.previewMode(offered: wide) == "previewOptimized" && Steadiness.strong.previewMode(offered: small) == "standard")
+    #expect(Steadiness.off.previewMode(offered: wide) == nil)
+}
+
+@Test func onlyAppleLogIsSteadied() {
+    for source in [VideoMode.Source.log2, .log2OpenGate] { #expect(CaptureMode.video(FormatChoice.standardMode(source)).canBeSteadied) }
+    for source in [VideoMode.Source.rawOpenGate, .ownLogOpenGate] { #expect(!CaptureMode.video(FormatChoice.standardMode(source)).canBeSteadied) }
+    #expect(!CaptureMode.photo(.proRAW48).canBeSteadied)
+}

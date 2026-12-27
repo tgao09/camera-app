@@ -38,6 +38,19 @@ import Testing
     #expect(second.settings.framingGuides.main == .r239)
 }
 
+@MainActor @Test func stabilizationIsForAppleLogAndStaysChosen() async throws {
+    let model = try await runningModel()
+    defer { model.sceneChanged(to: .background) }
+    #expect(model.settings.steadiness == .off && !model.camera.snapshot.isSteadied)
+    #expect(SteadinessRow.note(for: model.camera.snapshot) == nil)
+    await model.camera.set(steadiness: .strong)
+    try await eventually { model.camera.snapshot.isSteadied && SteadinessRow.note(for: model.camera.snapshot) != nil }
+    await model.camera.apply(.video(FormatChoice.standardMode(.rawOpenGate)))
+    try await eventually { !model.camera.snapshot.isSteadied && model.camera.snapshot.steadiness == .strong }
+    await model.camera.apply(.video(FormatChoice.standardMode(.log2)))
+    try await eventually { model.camera.snapshot.isSteadied }
+}
+
 @MainActor @Test func theAnamorphicLensStretchesOnlyVideo() async throws {
     let folders = AppFolders.temporary()
     let first = try await runningModel(folders)
@@ -76,6 +89,7 @@ import Testing
     }
     model.scopes.desqueeze = 1.33
     try await screenshot(model, "guides-two-on-anamorphic")
+    await model.camera.set(steadiness: .strong)
     model.screen.isDrawerOpen = true
     try await screenshot(model, "guides-drawer")
     model.screen.isDrawerOpen = false

@@ -220,10 +220,10 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             guard let plan, plan.recordsAudio else { return }
             switch phase {
             case .armed:
-                // Sound arrives before the picture of the same moment, so the last second is kept.
+                // Sound arrives before the picture of the same moment, and long before a steadied one.
                 earlySound.append(sampleBuffer)
                 let now = sampleBuffer.presentationTimeStamp
-                earlySound.removeAll { !((now - $0.presentationTimeStamp).seconds <= 1) }
+                earlySound.removeAll { !((now - $0.presentationTimeStamp).seconds <= 3) }
             case .writing, .draining:
                 do {
                     audio?.add(sampleBuffer)

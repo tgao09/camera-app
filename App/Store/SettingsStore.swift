@@ -24,6 +24,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var defaultFrameRate = FrameRate.fps24
     var defaultPhotoMode = PhotoMode.proRAW48
     var recordsSound = true
+    /// Apple's stabilization while recording. Off: it crops, and it hides what the lens really sees.
+    var steadiness = Steadiness.off
     /// The person's choice. Where a take really goes also depends on the codec and on the drive being there.
     var recordPlace = RecordPlace.fast
     /// Off, because most Log takes are graded elsewhere, and the look is only for the preview.

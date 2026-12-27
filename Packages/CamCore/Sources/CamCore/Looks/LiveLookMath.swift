@@ -13,10 +13,17 @@ public enum LiveLookMath {
 
     /// The simulated anamorphic lens at its full setting: how far the picture bends, which share of a lamp's strength its
     /// flare gets, and how strong the two lines beside it are.
-    public static let bend = 0.09, flareShare = 0.06, secondShare = 0.24
+    public static let bend = 0.09, flareShare = 0.075, secondShare = 0.22
     /// How wide a flare is spread, in quarters of a pixel row 1600 wide.
-    public static let flareSteps = [3.0, 9, 27, 60]
+    public static let flareSteps = [3.0, 8, 20, 44]
     public static let lensWidth = 1600.0
+
+    /// How much of a flare light makes. Diffuse white is 0.9 and makes almost none. A lamp that clips at 2 makes 12, and
+    /// what lies above grows slowly. Without a step, so a lamp that is dimmed up slowly gets its flare slowly.
+    public static func flareStrength(_ level: Double) -> Double {
+        let t = log2(max(level, 1e-6) * 2) / 2, rise = min(max(t, 0), 1)
+        return 12 * rise * rise * rise * rise * (1 + 0.6 * log2(1 + max(t - 1, 0) * 2))
+    }
 
     /// The color a lens coating gives to flares, as linear light. `hue` runs once around the color wheel from red.
     public static func coating(hue: Double) -> (red: Double, green: Double, blue: Double) {

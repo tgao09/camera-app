@@ -337,12 +337,14 @@ tony asked for this after the first long phone test. Where it differs from a sec
 ## WP-62 Anamorphic look, exports that hold still
 
 1. **Anamorphic** is a slider, `LookSlider.anamorphic`, in `LookEffects` and `FilmSettings`. It is stored only when it isn’t 0, so older files stay readable. It exists for video only, and `Look.forPhotos` takes it out for the photo preview.
-2. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The flare (tony's review of 27 Dec) is made at a quarter of the size and must not read as a horizontal bloom filter:
-   - *Thin:* the light above 0.7 to 1.6 is blurred along each column until every lamp has one peak, and only the peak stays (`liveLookLensRidge`). A larger lamp makes a brighter and longer line, not a thicker one. A window or a sky has no peak and makes no flare.
-   - *A core with softer lines beside it:* the line is spread along the row in steps (`flareSteps`), and two dimmer, slightly tilted lines lie above and below it (`secondShare`).
-   - *No fog:* no glow around lamps. Away from the lines the picture stays as it was. Mist is there for glow.
-   - *Uneven:* the wide parts are drawn at another scale about the middle and get stronger towards the right, so the two arms of a flare differ with the lamp's place. Only the place counts, never chance or time, so nothing flickers.
-   - *Color:* the strength comes from the lamp. The hue goes from the lamp's own color (*Flare tint* 0, the default) to that of a coating (*Flare color*, usually blue), so warm lamps can have blue flares. A clipped lamp is white in the file, so its own color comes from the light right around it.
+2. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The flare is made at a quarter of the size. tony reviewed three pictures of it on 27 Dec and then closed the subject: **no more changes unless tony asks**. It must not read as a horizontal bloom filter, and not as a laser either:
+   - *Start:* `LiveLookMath.flareStrength` rises from 0.5, is still tiny at diffuse white and reaches full strength where a lamp clips. There is no threshold with a step.
+   - *Thin:* the light is blurred along each column until every lamp has one peak, and only the peak stays (`liveLookLensRidge`). Bright and large lamps get a slightly thicker line, and a soft layer around it that takes its light from the core. A window or a sky has no peak and makes no flare.
+   - *Falloff:* four rows (`flareSteps`), each wider and weaker than the one before. Bright at the lamp, a fast drop, a long weak tail.
+   - *One flare for a chandelier:* the two wide rows are also softened upright, so the lines of lamps close together in height melt into one. Don't look for the peak after the spread along the row: that bends lines from lamp to lamp.
+   - *Uneven:* slow waves in strength, color and thickness, other scales for the wide rows, two dimmer tilted lines beside it (`secondShare`), and less strength towards the corners. All of it depends on the place alone, never on chance or time, so nothing flickers.
+   - *No fog:* no glow around lamps. Mist is there for glow.
+   - *Color:* the lamp's own by default. *Flare tint* blends in the color of a coating (*Flare color*, usually blue), little near the lamp and fully far away. A clipped lamp is white in the file, so its own color comes from the light right around it.
    - The outer sides get up to 3 pixels of 1600 softer.
 3. **Hold still** is `FinishJob.holdsStill`. `FinishWork.measure` reads the take once. `SteadyTracker` compares every frame with one frame of the start at 480 pixels of width (shift, turn and growth, by Lucas and Kanade’s inverse way, moving people are left out by weights), so a shot from one spot doesn’t drift. `SteadyPlan` then picks one place for all frames if 20% of zoom is enough, and otherwise the widest smoothing that fits into 12%.
 4. `Steady.metal` moves the planes of the file before any look with a sharp cubic filter, so grain and vignette stay in place and Log exports hold still too. A crop leaves room to move, so 2.39:1 needs less zoom.
@@ -355,3 +357,13 @@ tony asked for this after the first long phone test. Where it differs from a sec
 2. The orange mark in the photo histogram is where the preview turns white, and it says *clips*. The RAW file keeps more above it, and the histogram says so.
 3. `AVAssetReader` ends a sound track with an empty buffer without a time. `CMTime` sorts that behind everything, so `FinishSound` must leave it out, and it must mark the writer's sound input as finished as soon as the track has ended. Otherwise `AVAssetWriter` holds the picture back and the export stops with *The copy stopped moving* (builds 15 to 23).
 4. When the anamorphic slider is above zero, a chip beside it switches the 2.39:1 frame.
+
+## WP-64 Stabilization while recording
+
+1. The drawer has *Stabilization*: Off (default), Standard and Strong, for Apple Log in 16:9 and open gate. `Steadiness` in CamCore picks Apple's mode from what the format offers: `standard`, or the first of `cinematicExtendedEnhanced`, `cinematicExtended` and `cinematic`. The app has no stabilizer of its own for this. RAW and photos are never steadied.
+2. Apple looks ahead, so steadied frames arrive late. The session then has a second, preview-sized output for the screen and the scopes, in Apple's `previewOptimized` mode. tony's report lists that mode for 24 and 100 mm but not for 13 mm, where the screen uses `standard` and shows more than the file.
+3. A take has the frames from the button to the button, not the ones that arrive in between. `FrameHub` leaves out older frames at the start, and at the stop the engine waits up to 3 seconds for the last ones. `SampleRecorder` keeps 3 seconds of early sound for the same reason, so sound and picture stay together.
+4. If the session doesn't start or record with it, stabilization goes off for that mode and the layout gets its normal tries. It must never mark a layout as broken.
+5. The test bench and the calibration always run without it, and turn it on again at the end.
+6. *Hold still* (WP-62) works on steadied takes too, but the two crops add up. For a locked-off shot, record with Off and hold it still in the export.
+7. *Verify on phone:* the log line *stabilization* names the modes that iOS really runs. Whether the screen shows the same edges as the file. How long a take needs to start and stop. Sound against a hand clap. Dropped frames and heat with 422 HQ at 30 frames.

@@ -42,7 +42,7 @@ These are settled for building. tony is away and asked for as much as possible t
 | Log | Apple Log 2 only | One curve and one gamut to get right |
 | Film model | Reuse the Apache-2.0 film engine Vogel from `fotufilm-engine`, behind our own protocol | It already does everything the plan wanted to write by hand, for live video and stills. See **Film engine** |
 | Other outside code | Copied in small, credited files from MIT projects. No package dependencies in v1 or v2 | See **Reuse register** |
-| Stabilization | Off while recording. Exports can hold still (WP-62) | It crops, and it hides measurement errors |
+| Stabilization | Apple's own while recording, off by default (WP-64). Exports can hold still (WP-62) | tony, 27 Dec: "just use apple's native stabilization with a tripod addon when exporting" |
 | Repo | `tgao09/camera-app`, private | tony’s choice |
 | Apple account (*tony’s call*) | Free Apple ID through Sideloadly for v1 | Costs nothing. The first build shows whether Pro Video Storage works with it |
 | Default photo (*tony’s call*) | 48MP ProRAW | tony asked for full resolution |
