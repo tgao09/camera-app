@@ -9,10 +9,10 @@ enum DevelopFile {
     static let quality = 0.92
 
     /// The picture is turned upright here, so every program shows it the right way up.
-    static func write(_ picture: CVPixelBuffer, orientation: CGImagePropertyOrientation, properties: [String: Any],
+    static func write(_ picture: CVPixelBuffer, orientation: CGImagePropertyOrientation, framing: FramingGuide? = nil, properties: [String: Any],
                       as format: FinishedPhotoFormat, to url: URL, context: CIContext) throws {
         guard let space = CGColorSpace(name: CGColorSpace.displayP3) else { throw DevelopError.notWritten("no Display P3") }
-        let image = upright(picture, orientation, space).settingProperties(properties)
+        let image = upright(picture, orientation, framing, space).settingProperties(properties)
         let options = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]
         do {
             switch format {
@@ -25,17 +25,26 @@ enum DevelopFile {
     }
 
     /// For the screen.
-    static func image(_ picture: CVPixelBuffer, orientation: CGImagePropertyOrientation, context: CIContext) throws -> CGImage {
+    static func image(_ picture: CVPixelBuffer, orientation: CGImagePropertyOrientation, framing: FramingGuide? = nil,
+                      context: CIContext) throws -> CGImage {
         guard let space = CGColorSpace(name: CGColorSpace.displayP3) else { throw DevelopError.noMemory }
-        let image = upright(picture, orientation, space)
+        let image = upright(picture, orientation, framing, space)
         guard let made = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: space) else {
             throw DevelopError.noMemory
         }
         return made
     }
 
-    private static func upright(_ picture: CVPixelBuffer, _ orientation: CGImagePropertyOrientation, _ space: CGColorSpace) -> CIImage {
-        CIImage(cvPixelBuffer: picture, options: [.colorSpace: space]).oriented(orientation)
+    /// Cropped before it is turned, because the guides on the screen lie along the long side of the sensor.
+    private static func upright(_ picture: CVPixelBuffer, _ orientation: CGImagePropertyOrientation, _ framing: FramingGuide?,
+                                _ space: CGColorSpace) -> CIImage {
+        let whole = CIImage(cvPixelBuffer: picture, options: [.colorSpace: space])
+        guard let framing, framing != .none else { return whole.oriented(orientation) }
+        let crop = framing.rect(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
+        // It lies in the middle, so it doesn't matter that Core Image counts rows from the bottom. The file wants to begin at 0.
+        return whole.cropped(to: CGRect(x: crop.x, y: crop.y, width: crop.width, height: crop.height))
+            .transformed(by: CGAffineTransform(translationX: -CGFloat(crop.x), y: -CGFloat(crop.y)))
+            .oriented(orientation)
     }
 
     /// What the RAW file says about itself, as ImageIO reads it.

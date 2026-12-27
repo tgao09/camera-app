@@ -11,8 +11,12 @@ public enum LiveLookMath {
     /// Pictures of this width get one noise value per pixel, and glow as wide as the blur was designed for.
     public static let designWidth = 1920.0
 
-    /// The simulated anamorphic lens at its full setting: how much light a streak adds, and how far the picture bends.
-    public static let streakStart = 1.5, streakShare = 0.5, bend = 0.09
+    /// The simulated anamorphic lens at its full setting: how far the picture bends, and which share of a lamp's light is
+    /// spread along its row and around it. It has no color of its own: warm lamps make warm streaks, cold ones cold.
+    public static let bend = 0.09, streakShare = 0.2, veilShare = 0.045
+    /// How wide the light is spread, in quarters of a pixel row 1600 wide, and how much of it each width gets.
+    public static let streakSteps = [1.0, 3, 9, 27, 60], streakWeights = [0.10, 0.16, 0.22, 0.26, 0.26]
+    public static let lensWidth = 1600.0
 
     /// Where the lens takes the light for a place in the picture. Both are -1...1 from the middle to the edges.
     /// Corners stay corners, so no black edge shows, and lines away from the middle bow outward, more so along the width.

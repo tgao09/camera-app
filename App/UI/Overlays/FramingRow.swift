@@ -6,7 +6,8 @@ struct FramingRow: View {
     let model: AppModel
 
     var body: some View {
-        if !model.screen.isPhoto {
+        // Apple's own HEIF is a finished file, which the app doesn't crop.
+        if !model.screen.isPhoto || model.photo.mode != .heif48 {
             let guides = model.settings.framingGuides
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 12) {
@@ -22,7 +23,9 @@ struct FramingRow: View {
                     }
                 }
                 if !guides.isEmpty {
-                    Text("The file keeps the full picture. \(guides.main.label) is noted beside it.")
+                    Text(model.screen.isPhoto
+                        ? "The RAW file keeps the full picture. Exports are cropped to \(guides.main.label)."
+                        : "The file keeps the full picture. \(guides.main.label) is noted beside it.")
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)

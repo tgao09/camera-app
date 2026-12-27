@@ -161,6 +161,20 @@ private func filmLook() throws -> Look {
     #expect(tiff[kCGImagePropertyTIFFImageDescription as String] as? String == "Portrait 400")
 }
 
+@Test func anExportIsCroppedAlongTheLongSide() throws {
+    let context = DevelopRAW.makeContext()
+    for (framing, wanted) in [(FramingGuide.r239, (400, 166)), (.r1x1, (300, 300)), (.none, (400, 300))] {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 400, 300, kCVPixelFormatType_32BGRA, [:] as CFDictionary, &made)
+        let picture = try #require(made)
+        let flat = try DevelopFile.image(picture, orientation: .up, framing: framing, context: context)
+        #expect(flat.width == wanted.0 && flat.height == wanted.1, "\(framing): \(flat.width) x \(flat.height)")
+        // A photo taken upright is turned after the crop.
+        let turned = try DevelopFile.image(picture, orientation: .right, framing: framing, context: context)
+        #expect(turned.width == wanted.1 && turned.height == wanted.0, "\(framing): \(turned.width) x \(turned.height)")
+    }
+}
+
 // MARK: A RAW file
 
 /// The smallest DNG with a Bayer pattern: 512 x 384 of one grey, white at 4095, held upright (orientation 6).

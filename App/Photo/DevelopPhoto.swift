@@ -38,7 +38,7 @@ final class PhotoDeveloper: PhotoDeveloping, @unchecked Sendable {
             guard side > 0 else { throw DevelopError.unreadable }
             let orientation = raw.orientation
             let picture = try picture(raw, scale: min(1, Double(longSide) / side), job, stop)
-            return try DevelopFile.image(picture, orientation: orientation, context: context)
+            return try DevelopFile.image(picture, orientation: orientation, framing: job.sidecar.framing, context: context)
         }
     }
 
@@ -51,7 +51,7 @@ final class PhotoDeveloper: PhotoDeveloping, @unchecked Sendable {
             let picture = try picture(raw, scale: isHalfSize ? 0.5 : 1, job, stop)
             try stop.check()
             let properties = DevelopFile.properties(from: DevelopFile.properties(of: job.raw), sidecar: job.sidecar)
-            try DevelopFile.write(picture, orientation: orientation, properties: properties, as: format, to: url, context: context)
+            try DevelopFile.write(picture, orientation: orientation, framing: job.sidecar.framing, properties: properties, as: format, to: url, context: context)
         }
     }
 

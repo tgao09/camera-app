@@ -14,15 +14,27 @@ final class LiveLookPasses: @unchecked Sendable {
     private let second: any MTLTexture
     /// A half, a quarter, an eighth and a sixteenth, each with a partner for the first half of its blur.
     private let glows: [(any MTLTexture, any MTLTexture)]
-    /// A quarter of the picture, twice. Streaks are soft, and wide ones need few taps there.
-    private let streaks: (any MTLTexture, any MTLTexture)?
+    private let lens: Lens?
     private let noise: Noise?
+
+    /// Everything here is a quarter of the picture, because spread light has no fine detail.
+    private struct Lens {
+        let whole, seen, spare, source: any MTLTexture
+        let rows, veils: [any MTLTexture]
+
+        init(width: Int, height: Int) throws {
+            func texture() throws -> any MTLTexture { try LiveLookPasses.texture(width: width, height: height) }
+            (whole, seen, spare, source) = try (texture(), texture(), texture(), texture())
+            rows = try LiveLookMath.streakSteps.map { _ in try texture() }
+            veils = try (0..<3).map { _ in try texture() }
+        }
+    }
 
     let width: Int
     let height: Int
     let hasGlow: Bool
     var hasGrain: Bool { noise != nil }
-    var hasStreaks: Bool { streaks != nil }
+    var hasStreaks: Bool { lens != nil }
 
     /// Takes a while the first time: never on the main thread or for a live frame.
     init(width: Int, height: Int, hasGlow: Bool, hasGrain: Bool, hasStreaks: Bool = false) throws {
@@ -36,8 +48,7 @@ final class LiveLookPasses: @unchecked Sendable {
             let width = max(1, width >> level), height = max(1, height >> level)
             return (try Self.texture(width: width, height: height), try Self.texture(width: width, height: height))
         } : []
-        let small = (width: max(1, width / 4), height: max(1, height / 4))
-        streaks = try hasStreaks ? (Self.texture(width: small.width, height: small.height), Self.texture(width: small.width, height: small.height)) : nil
+        lens = try hasStreaks ? Lens(width: max(1, width / 4), height: max(1, height / 4)) : nil
         noise = hasGrain ? try Self.sharedNoise.get() : nil
     }
 
@@ -52,7 +63,7 @@ final class LiveLookPasses: @unchecked Sendable {
         // Chroma sits on the left one of its two pixels, not between them.
         uniforms.chromaOffset.x = chroma.width < luma.width ? 0.5 / Float(luma.width) : 0
         Self.run(pipelines.decode, [luma, chroma, first], uniforms, encoder)
-        guard hasGlow else { return streaked(first, into: second, uniforms, encoder) }
+        guard hasGlow else { return throughGlass(first, into: second, uniforms, encoder) }
 
         var source = first
         for (index, (glow, _)) in glows.enumerated() {
@@ -64,21 +75,44 @@ final class LiveLookPasses: @unchecked Sendable {
         Self.blur(glows, pipelines, reach: reach, uniforms, encoder)
         Self.run(pipelines.compose, [first] + glows.map(\.0) + [second], uniforms, encoder)
         // `first` has been read by now, because the GPU works through an encoder in order.
-        return streaked(second, into: first, uniforms, encoder)
+        return throughGlass(second, into: first, uniforms, encoder)
     }
 
-    /// The long horizontal streaks that lamps get from an anamorphic lens. Four blurs, each three times as wide as the last.
-    private func streaked(_ light: any MTLTexture, into output: any MTLTexture, _ uniforms: LiveLookUniforms,
-                          _ encoder: any MTLComputeCommandEncoder) -> any MTLTexture {
-        guard let streaks else { return light }
-        var uniforms = uniforms, (from, to) = streaks
-        Self.run(pipelines.streakBright, [light, from], uniforms, encoder)
-        for step in [1.0, 3, 9, 27] {
-            uniforms.blurStep = SIMD2(Float(step * Double(width) / LiveLookMath.designWidth) / Float(from.width), 0)
+    /// What a simulated anamorphic lens does with the light: along the row in `rows`, around each lamp in `veils`.
+    private func throughGlass(_ light: any MTLTexture, into output: any MTLTexture, _ uniforms: LiveLookUniforms,
+                              _ encoder: any MTLComputeCommandEncoder) -> any MTLTexture {
+        guard let lens else { return light }
+        /// `step` in quarters of a pixel of a picture 1600 wide, so that every size looks the same.
+        func blur(_ from: any MTLTexture, _ to: any MTLTexture, _ step: Double, isUpright: Bool = false) {
+            var uniforms = uniforms
+            let share = Float(step * 4 / LiveLookMath.lensWidth)
+            uniforms.blurStep = isUpright ? SIMD2(0, share * Float(width) / Float(height)) : SIMD2(share, 0)
             Self.run(pipelines.blur, [from, to], uniforms, encoder)
-            swap(&from, &to)
         }
-        Self.run(pipelines.streak, [light, from, output], uniforms, encoder)
+        Self.run(pipelines.lensParts, [light, lens.whole, lens.seen], uniforms, encoder)
+        for step in [1.0, 2, 4] {
+            blur(lens.seen, lens.spare, step)
+            blur(lens.spare, lens.seen, step, isUpright: true)
+        }
+        Self.run(pipelines.lensSource, [lens.whole, lens.seen, lens.source], uniforms, encoder)
+
+        var from = lens.source
+        for (index, (row, step)) in zip(lens.rows, LiveLookMath.streakSteps).enumerated() {
+            // Further out the streak gets soft upwards too, or a large lamp would make a bar with hard edges.
+            if index == 1 || index == 3 {
+                blur(from, lens.spare, index == 1 ? 0.7 : 1.2, isUpright: true)
+                from = lens.spare
+            }
+            blur(from, row, step)
+            from = row
+        }
+        from = lens.source
+        for (veil, step) in zip(lens.veils, [1.5, 4, 10]) {
+            blur(from, lens.spare, step)
+            blur(lens.spare, veil, step, isUpright: true)
+            from = veil
+        }
+        Self.run(pipelines.lensJoin, [light, lens.source] + lens.rows + lens.veils + [output], uniforms, encoder)
         return output
     }
 
@@ -129,7 +163,7 @@ final class LiveLookPasses: @unchecked Sendable {
     // MARK: Pieces
 
     struct Pipelines: @unchecked Sendable {     // never changes, and pipelines may be used from any thread
-        let streakBright, streak, decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
+        let lensParts, lensSource, lensJoin, decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
 
         static let shared = Result { try Pipelines() }
 
@@ -140,8 +174,9 @@ final class LiveLookPasses: @unchecked Sendable {
                 return try GPU.device.makeComputePipelineState(function: function)
             }
             decode = try pipeline("liveLookDecode")
-            streakBright = try pipeline("liveLookStreakBright")
-            streak = try pipeline("liveLookStreak")
+            lensParts = try pipeline("liveLookLensParts")
+            lensSource = try pipeline("liveLookLensSource")
+            lensJoin = try pipeline("liveLookLensJoin")
             bright = try pipeline("liveLookBright")
             halve = try pipeline("liveLookHalve")
             blur = try pipeline("liveLookBlur")

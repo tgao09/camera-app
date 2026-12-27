@@ -10,12 +10,15 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
         public var madeAt: Date
         public var seconds: Double          // how long it took
         public var isHalfSize: Bool         // memory was short, so a full-size pass is still to come
-        public init(fileName: String, look: Look?, madeAt: Date, seconds: Double, isHalfSize: Bool = false) {
+        public var framing: FramingGuide?   // what it is cropped to, nil = the full picture
+        public init(fileName: String, look: Look?, madeAt: Date, seconds: Double, isHalfSize: Bool = false,
+                    framing: FramingGuide? = nil) {
             self.fileName = fileName
             self.look = look
             self.madeAt = madeAt
             self.seconds = seconds
             self.isHalfSize = isHalfSize
+            self.framing = framing
         }
     }
 
@@ -34,6 +37,8 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
     public var whiteBalance: TakeSidecar.WhiteBalance
     /// The look to finish it with. nil = the normal view.
     public var look: Look?
+    /// What the finished picture is cropped to. The RAW file always keeps everything. nil = the full picture.
+    public var framing: FramingGuide?
     /// The same seed gives the same grain again.
     public var seed: UInt32
     /// False for "RAW only" and for Apple's own HEIF: nothing is waiting to be made.
@@ -45,7 +50,7 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
 
     public init(fileName: String, mode: PhotoMode, stop: FocalStop, takenAt: Date, width: Int, height: Int,
                 requested: ExposureRequest, frame: FrameInfo, wasExposureChanged: Bool,
-                whiteBalance: TakeSidecar.WhiteBalance, look: Look?, seed: UInt32 = .random(in: 0 ... .max),
+                whiteBalance: TakeSidecar.WhiteBalance, look: Look?, framing: FramingGuide? = nil, seed: UInt32 = .random(in: 0 ... .max),
                 wantsFinished: Bool, finished: Finished? = nil, appBuild: String, phoneModel: String, iosVersion: String) {
         self.fileName = fileName
         self.mode = mode
@@ -58,6 +63,7 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
         self.wasExposureChanged = wasExposureChanged
         self.whiteBalance = whiteBalance
         self.look = look
+        self.framing = framing == FramingGuide.none ? nil : framing
         self.seed = seed
         self.wantsFinished = wantsFinished
         self.finished = finished
@@ -71,7 +77,7 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
     public var needsFinishing: Bool {
         guard wantsFinished else { return false }
         guard let finished else { return true }
-        return finished.isHalfSize || finished.look != look
+        return finished.isHalfSize || finished.look != look || finished.framing != framing
     }
 
     /// Dates are kept to the second.

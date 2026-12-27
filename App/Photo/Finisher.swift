@@ -285,10 +285,11 @@ final class PhotoFinisher: PhotoFinishing {
         var old: String?
         do {
             let photo = try files.change(sidecar) { photo in
-                guard photo.look == job.sidecar.look, photo.wantsFinished else { throw Outdated() }
+                guard photo.look == job.sidecar.look, photo.framing == job.sidecar.framing, photo.wantsFinished else { throw Outdated() }
                 old = photo.finished?.fileName
                 try Self.replace(Self.sibling(fileName, of: sidecar), with: picture)
-                photo.finished = .init(fileName: fileName, look: job.sidecar.look, madeAt: .now, seconds: seconds, isHalfSize: isHalfSize)
+                photo.finished = .init(fileName: fileName, look: job.sidecar.look, madeAt: .now, seconds: seconds, isHalfSize: isHalfSize,
+                                        framing: job.sidecar.framing)
             }
             // Only now that the sidecar names the new one. And never the RAW file, whatever the sidecar says.
             if let old, old != fileName, old != photo.fileName {
