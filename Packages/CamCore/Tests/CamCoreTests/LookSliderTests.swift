@@ -6,7 +6,7 @@ private let film = Look(id: "film.a", name: "A", kind: .film(FilmSettings(stockI
 private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .rec709))
 
 @Test func everySliderMovesItsOwnValue() throws {
-    #expect(film.sliders.count == 8 && lut.sliders.count == 6)
+    #expect(film.sliders.count == 9 && lut.sliders.count == 7)
     for look in [film, lut] {
         for slider in LookSlider.allCases {
             #expect((look[slider] != nil) == look.sliders.contains(slider))
@@ -17,6 +17,13 @@ private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", inpu
             #expect(LookCatalog.problem(with: changed) == nil)
         }
     }
+    // Files from before the anamorphic slider stay readable, and at 0 it isn't written.
+    let plain = try JSONEncoder().encode(LookEffects(halation: 1))
+    #expect(!String(decoding: plain, as: UTF8.self).contains("anamorphic"))
+    #expect(try JSONDecoder().decode(LookEffects.self, from: plain).anamorphic == 0)
+    #expect(film.forPhotos == film && Look.log(LookEffects(anamorphic: 1)).forPhotos[.anamorphic] == 0)
+    let corner = LiveLookMath.bent(x: 1, y: 1, amount: 1), side = LiveLookMath.bent(x: 1, y: 0, amount: 1)
+    #expect(corner == (1, 1) && side.x < 1 && side.x > 0.97)
     // Back to the start is the plain LUT again.
     var changed = lut
     changed[.grain] = 1

@@ -290,4 +290,8 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
     #expect(bench.model.finish.queue.jobs.count == 2)
     bench.model.screen.sheet = .library
     try await screenshot(bench.model, "library")
+    // Smaller than on the phone, so that all of it fits into one picture.
+    let take = try #require(bench.model.takes.library.first)
+    try await screenshot(bench.model, "export", other: AnyView(
+        MakeCopyScreen(model: bench.model, take: take).frame(width: 700, height: 960).scaleEffect(0.4)))
 }

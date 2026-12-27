@@ -46,7 +46,7 @@ public struct FrameRate: Codable, Hashable, Sendable {
 }
 
 public enum VideoCodec: String, Codable, Sendable {
-    case proRes422HQ, proRes422, proResRAW, hevc10
+    case proRes422HQ, proRes422, proRes422LT, proResRAW, hevc10
 }
 
 public struct VideoMode: Codable, Hashable, Sendable {

@@ -35,13 +35,13 @@ struct LookEditor: View {
     }
 
     private func slider(of look: Look) -> LookSlider {
-        look.sliders.contains(picked) ? picked : .exposure
+        look.sliders.contains(picked) && (!model.screen.isPhoto || picked.worksForPhotos) ? picked : .exposure
     }
 
     private func chips(_ look: Look) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 4) {
-                ForEach(look.sliders, id: \.self) { slider in
+                ForEach(look.sliders.filter { !model.screen.isPhoto || $0.worksForPhotos }, id: \.self) { slider in
                     let value = model.looks.value(of: slider), isPicked = slider == self.slider(of: look)
                     Button {
                         picked = slider

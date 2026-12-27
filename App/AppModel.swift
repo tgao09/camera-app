@@ -188,7 +188,7 @@ import UIKit
     var desqueeze: Double { isPhotoMode ? 1 : scopes.desqueeze }
 
     var previewSettings: PreviewSettings {
-        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look : takes.bakedLook ?? looks.videoLook,
+        PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look?.forPhotos : takes.bakedLook ?? looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
                         showsFalseColour: scopes.showsFalseColour,

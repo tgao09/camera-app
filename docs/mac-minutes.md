@@ -27,3 +27,8 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 16 | both | 1 | 64 | Stopped: a newer push replaced it |
 | 27 Dec | App build 17 | both | 1 | 65 | Red: `BakedLookFrames` (WP-51) called `FinishWork.settings`, which was in a private class |
 | 27 Dec | App build 18 | both | 8 | 73 | Green: phone test fixes, WP-60 and WP-61, 244 of 244 tests passed |
+| 27 Dec | App build 19 | both | 8 | 81 | Green: first build of WP-62, 248 of 248 tests passed |
+| 27 Dec | App build 20 | both | 1 | 82 | Stopped: a newer push replaced it |
+| 27 Dec | App build 21 | both | 8 | 90 | Red: the new picture of the export screen waited for a camera picture that screen doesn’t have. Meanwhile the Simulator’s encoder stood still for 30 seconds in two tests |
+| 27 Dec | App build 22 | both | 8 | 98 | Red: the same again, with another export test |
+| 27 Dec | App build 23 | both | 8 | 106 | Green: WP-62 complete, 249 of 249 tests passed. This run holds the install file for the next phone test, `ProCam-23` until 10 January |

@@ -115,6 +115,7 @@ private final class FinishCopy {
     private var inFlight: [(frame: FinishRenderer.Frame, time: CMTime)] = []
     private var progress = FinishProgress(totalFrames: 0, pixelsPerFrame: 0)
     private var paused = Duration.zero
+    private var steady: (motions: [SteadyMotion], fps: Double)?
 
     /// Two frames keep the GPU busy while the encoder takes the one before.
     private static let framesInFlight = 2
@@ -131,6 +132,7 @@ private final class FinishCopy {
     func run() throws -> FinishProgress {
         try? FileManager.default.removeItem(at: order.partial)      // from a run that ended with the app
         _ = try gate.pass()
+        if order.job.holdsStill == true { try measure() }
         let frames = try readPicture()
         let began = ContinuousClock.now
         var lastReport = began
@@ -176,6 +178,49 @@ private final class FinishCopy {
         for reader in readers where reader.status == .reading { reader.cancelReading() }
         if let writer, writer.status == .writing { writer.cancelWriting() }
         try? FileManager.default.removeItem(at: order.partial)
+    }
+
+    // MARK: Standing still
+
+    /// Reads the take once, only to see how the picture moves.
+    private func measure() throws {
+        let frames = try readPicture(), began = ContinuousClock.now
+        let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
+        var tracker = SteadyTracker(), motions: [SteadyMotion] = [], lastReport = began
+        var progress = FinishProgress(totalFrames: Int((source.range.duration.seconds * fps).rounded()), pixelsPerFrame: 0)
+        progress.isMeasuring = true
+        while try autoreleasepool(invoking: { () throws -> Bool in
+            _ = try gate.pass()
+            guard let sample = frames.copyNextSampleBuffer() else { return false }
+            guard let buffer = sample.imageBuffer else { return true }
+            // What would stop the export shows now, not after a long first reading.
+            if motions.isEmpty { try check(buffer, fps: fps) }
+            guard let picture = SteadyPicture(buffer) else { throw FinishError.reading("The picture has an unknown format.") }
+            motions.append(tracker.follow(picture))
+            progress.frames = motions.count
+            let now = ContinuousClock.now
+            if now - lastReport > .milliseconds(250) {
+                lastReport = now
+                report(progress)
+            }
+            return true
+        }) {}
+        guard let reader = readers.first, reader.status == .completed else { throw unreadable(readers.first?.error) }
+        readers = []
+        steady = (motions, fps)
+        Log.info(.finish, "picture followed", ["frames": motions.count, "losses": tracker.losses,
+                                               "seconds": (ContinuousClock.now - began) / .seconds(1)])
+    }
+
+    private func steadyPlan(width: Int, height: Int) -> SteadyPlan? {
+        guard let steady, !steady.motions.isEmpty else { return nil }
+        // An old take from an anamorphic lens is stretched before it is cropped, so the crop counts in shares.
+        let stretched = Anamorphic.width(width, stretchedBy: order.plan.desqueeze), wide = Double(width)
+        let crop = order.job.framing.rect(width: stretched, height: height)
+        let plan = SteadyPlan(motions: steady.motions, fps: steady.fps, height: Double(height) / wide,
+                              crop: (Double(crop.width) / Double(stretched), Double(crop.height) / wide))
+        Log.info(.finish, "steady plan", ["zoom": plan.zoom, "still": plan.isStill])
+        return plan
     }
 
     // MARK: Reading
@@ -239,24 +284,31 @@ private final class FinishCopy {
 
     // MARK: Writing
 
+    /// Whether the export can work at all.
+    private func check(_ buffer: CVPixelBuffer, fps: Double) throws {
+        // A developed RAW frame that doesn't say what its numbers mean would only give wrong colors.
+        if order.plan.mode.isRAW, !FrameColour.hasTags(buffer) { throw FinishError.rawNotReadable }
+        let crop = order.job.framing.rect(width: Anamorphic.width(CVPixelBufferGetWidth(buffer), stretchedBy: order.plan.desqueeze),
+                                          height: CVPixelBufferGetHeight(buffer))
+        let bytes = order.job.preset.estimatedBytes(width: crop.width, height: crop.height, fps: fps, seconds: source.range.duration.seconds)
+        // Afterwards there must still be room for a take in the app's folder.
+        if let free = order.freeBytes(), free < bytes + RecordGate.diskStartBytes { throw FinishError.noSpace }
+    }
+
     /// The first frame says how large the picture is and how to read its colors.
     private func open(with frame: CameraFrame) throws -> (FinishRenderer, AVAssetWriterInputPixelBufferAdaptor) {
-        // A developed RAW frame that doesn't say what its numbers mean would only give wrong colors.
-        if order.plan.mode.isRAW, !FrameColour.hasTags(frame.pixelBuffer) { throw FinishError.rawNotReadable }
+        let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
+        try check(frame.pixelBuffer, fps: fps)
         if !order.plan.mode.isRAW, frame.colour != .appleLog2 {
             Log.warning(.finish, "the take isn't read as Apple Log 2", ["colour": "\(frame.colour)"])
         }
-        let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: CVPixelBufferGetWidth(frame.pixelBuffer),
-                                          height: CVPixelBufferGetHeight(frame.pixelBuffer), colour: frame.colour, luts: order.luts)
+        let wide = CVPixelBufferGetWidth(frame.pixelBuffer), high = CVPixelBufferGetHeight(frame.pixelBuffer)
+        let renderer = try FinishRenderer(job: order.job, plan: order.plan, width: wide, height: high, colour: frame.colour,
+                                          luts: order.luts, steady: steadyPlan(width: wide, height: high))
         let width = renderer.crop.width, height = renderer.crop.height
-        let fps = source.fps > 0 ? source.fps : order.plan.mode.rate.value
         progress = FinishProgress(totalFrames: Int((source.range.duration.seconds * fps).rounded()),
                                   pixelsPerFrame: width * height, usualPixelsPerSecond: order.usualPixelsPerSecond)
         report(progress)
-
-        let bytes = order.job.preset.estimatedBytes(width: width, height: height, fps: fps, seconds: source.range.duration.seconds)
-        // Afterwards there must still be room for a take in the app's folder.
-        if let free = order.freeBytes(), free < bytes + RecordGate.diskStartBytes { throw FinishError.noSpace }
 
         let writer = try AVAssetWriter(outputURL: order.partial, fileType: .mov)
         let settings = FinishWork.settings(order.job.preset, width: width, height: height, fps: fps)

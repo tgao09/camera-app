@@ -317,3 +317,28 @@ As built:
 - The copy’s look is drawn at the stretched size, as in the preview, so grain and glow stay round. The crop to a framing guide is worked out on the stretched picture. 4K at 1.33x becomes 5108 x 2160, RAW open gate at 1.55x 6548 x 3024.
 - The basic preview, the library’s small pictures and the player stretch a take too. A finished copy is never stretched twice.
 - *Verify on phone:* whether the encoders take the wide sizes in both presets, memory and speed for a stretched RAW take, and the basic preview with a lens on.
+
+## WP-60 Clear names, exports and defaults
+
+tony asked for this after the first long phone test. Where it differs from a section above, this one counts.
+
+1. **Words:** *Preview look* is only on the screen, *Recorded look* goes into the file, *Exports* are files made from a take afterwards. *Effects only* is the look without film or LUT. The app never says *finished copy* any more, though the code still does.
+2. **Defaults:** ProRes 422 LT, grain 25, no automatic exports for video or photos. HQ stays in the list. `AppSettings.version` 2 moves old settings once.
+3. **Export screen:** `MakeCopyScreen`. *Log 2, to grade* is `FinishPreset.log`: it stays Apple Log 2 in ProRes 422 LT and gets only light effects (`Look.log(_:)`: halation, mist, anamorphic). *Graded video* is any look with its sliders, as *Share* or *Master*.
+4. **Log export:** `encodeLight` gives linear Rec.2020, `finishLogLuma` and `finishLogChroma` turn it back into Apple Log 2 in Apple’s wide gamut. With nothing added every code comes out as it went in, within 3 of 1023.
+5. **Shapes:** guides and crops are 4:3, 16:9, 2.39:1, 9:16 and 1:1. 4:5 is no longer offered, but old takes keep it.
+6. The photo histogram has a mark for clipped white.
+7. Anamorphic lenses are no longer desqueezed: the drawer row is gone and `AppSettings.desqueeze` stays 1. `TakePlan.squeeze` is kept for old takes.
+
+## WP-61 One library
+
+`LibraryItem` is a photo or a take. `LibraryScreen` shows both by day, with a filter, multiple selection, sharing, exporting and deleting. `PhotoViewer` fills the screen, a tap hides everything else, a swipe goes on. `LookTray` puts looks and sliders under a photo or a video. For a take `TakesModel.setLook` keeps the look in the sidecar, and the file itself never changes.
+
+## WP-62 Anamorphic look, exports that hold still
+
+1. **Anamorphic** is a slider, `LookSlider.anamorphic`, in `LookEffects` and `FilmSettings`. It is stored only when it isn’t 0, so older files stay readable. It exists for video only, and `Look.forPhotos` takes it out for the photo preview.
+2. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The streaks are the light above 1.5 at a quarter of the size, blurred four times along the row with steps of 1, 3, 9 and 27 pixels of the preview, tinted blue.
+3. **Hold still** is `FinishJob.holdsStill`. `FinishWork.measure` reads the take once. `SteadyTracker` compares every frame with one frame of the start at 480 pixels of width (shift, turn and growth, by Lucas and Kanade’s inverse way, moving people are left out by weights), so a shot from one spot doesn’t drift. `SteadyPlan` then picks one place for all frames if 20% of zoom is enough, and otherwise the widest smoothing that fits into 12%.
+4. `Steady.metal` moves the planes of the file before any look with a sharp cubic filter, so grain and vignette stay in place and Log exports hold still too. A crop leaves room to move, so 2.39:1 needs less zoom.
+5. **Straighten lines** is `FinishJob.straighten`, 0...1, set by eye. It is in the same step, so the picture is only resampled once.
+6. *Verify on phone:* the speed of the first reading, whether the hold looks like a tripod at 24 and 85 mm, the taste of the streaks, and how far *Straighten lines* has to go at 13 mm.

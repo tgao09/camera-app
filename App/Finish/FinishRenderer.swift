@@ -38,11 +38,19 @@ final class FinishRenderer {
     /// preview, so grain and glow stay round. One is enough, because the GPU works through the frames of a queue in order.
     private let look: (any MTLTexture)?
     private let staysLog: Bool
+    private let steadyPlan: SteadyPlan?
+    private let straighten: Double
+    private var steady: SteadyPasses?
     private var count = 0
 
     /// Takes a while: the look is prepared here. `width` and `height` are those of the take. `weave` is for tests, and
     /// usually comes from the look.
-    init(job: FinishJob, plan: TakePlan, width: Int, height: Int, colour: FrameColour, luts: LUTFiles, weave: GateWeave? = nil) throws {
+    init(job: FinishJob, plan: TakePlan, width: Int, height: Int, colour: FrameColour, luts: LUTFiles, weave: GateWeave? = nil,
+         steady: SteadyPlan? = nil) throws {
+        let straighten = min(max(job.straighten ?? 0, 0), 1)
+        self.straighten = straighten
+        // Straight lines need the same step, only without movement.
+        steadyPlan = steady ?? (straighten > 0 ? SteadyPlan(motions: [], fps: 1, height: 1, crop: (1, 1)) : nil)
         takeWidth = width
         takeHeight = height
         let width = Anamorphic.width(width, stretchedBy: plan.desqueeze)
@@ -56,9 +64,11 @@ final class FinishRenderer {
         buffers = try BayerOutputPool(width: crop.width, height: crop.height, codec: codec)
 
         if job.preset == .log {
-            // Exposure, grain and vignette belong into the grade, so only what a grade can't make is added here.
-            let effects = LookEffects(halation: job.look.effects?.halation ?? 0, mist: job.look.effects?.mist ?? 0)
-            light = (try LiveLookPasses(width: width, height: height, hasGlow: effects.halation > 0 || effects.mist > 0, hasGrain: false),
+            // Exposure, grain and vignette belong into the grade, so only what a grade can't make is added here: light from the lens and the film.
+            let effects = LookEffects(halation: job.look.effects?.halation ?? 0, mist: job.look.effects?.mist ?? 0,
+                                      anamorphic: job.look.effects?.anamorphic ?? 0)
+            light = (try LiveLookPasses(width: width, height: height, hasGlow: effects.halation > 0 || effects.mist > 0, hasGrain: false,
+                                        hasStreaks: effects.anamorphic > 0),
                      LiveLookUniforms(colour: colour, effects: effects, focalLength35: Double(plan.stop.rawValue), isFilm: false,
                                       width: width, frameIndex: 0))
             pipeline = nil
@@ -86,11 +96,18 @@ final class FinishRenderer {
         guard let commands = GPU.workQueue.makeCommandBuffer() else { throw FinishError.metal("There is no command buffer.") }
         let output = try buffers.next()
         let planes = try passes.planes(of: output)
+        var (luma, chroma) = (source.luma, source.chroma)
+        if let steadyPlan {
+            let steady = try steady ?? SteadyPasses(plan: steadyPlan, straighten: straighten, luma: luma, chroma: chroma)
+            self.steady = steady
+            try steady.encode(commands, luma: luma, chroma: chroma, index: count)
+            (luma, chroma) = (steady.luma, steady.chroma)
+        }
         let drawn: any MTLTexture
         if let light {
-            drawn = try light.passes.encodeLight(commands, luma: source.luma, chroma: source.chroma, uniforms: light.uniforms)
+            drawn = try light.passes.encodeLight(commands, luma: luma, chroma: chroma, uniforms: light.uniforms)
         } else if let pipeline, let look {
-            try pipeline.encodeLive(commands, luma: source.luma, chroma: source.chroma, output: look, frameIndex: seed + count)
+            try pipeline.encodeLive(commands, luma: luma, chroma: chroma, output: look, frameIndex: seed + count)
             drawn = look
         } else {
             throw FinishError.metal("There is nothing to draw with.")

@@ -17,7 +17,8 @@ struct LiveLookUniforms {
     var grainScale: UInt32
     var grainOffset: SIMD2<UInt32>
     var firstRow: UInt32 = 0
-    var padding: UInt32 = 0
+    /// 0...1, the simulated anamorphic lens.
+    var anamorphic: Float
 
     init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
         decode = FrameDecode(colour)
@@ -26,6 +27,7 @@ struct LiveLookUniforms {
         halation = Float(effects.halation * LiveLookMath.halationShare)
         grain = Float(effects.grain * LiveLookMath.grainAmplitude)
         vignette = Float(effects.vignette)
+        anamorphic = Float(effects.anamorphic)
         cornerTangent = Float(LiveLookMath.cornerTangent(focalLength35: focalLength35))
         clipsBlack = isFilm ? 1 : 0
         grainScale = UInt32(LiveLookMath.grainScale(width: width))

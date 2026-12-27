@@ -11,6 +11,16 @@ public enum LiveLookMath {
     /// Pictures of this width get one noise value per pixel, and glow as wide as the blur was designed for.
     public static let designWidth = 1920.0
 
+    /// The simulated anamorphic lens at its full setting: how much light a streak adds, and how far the picture bends.
+    public static let streakStart = 1.5, streakShare = 0.5, bend = 0.09
+
+    /// Where the lens takes the light for a place in the picture. Both are -1...1 from the middle to the edges.
+    /// Corners stay corners, so no black edge shows, and lines away from the middle bow outward, more so along the width.
+    public static func bent(x: Double, y: Double, amount: Double) -> (x: Double, y: Double) {
+        let scale = (1 + bend * amount * (0.75 * x * x + 0.25 * y * y)) / (1 + bend * amount)
+        return (x * scale, y * scale)
+    }
+
     /// The part of `level` that glows. It starts with no slope, so there is no edge around a highlight.
     public static func excess(_ level: Double, over start: Double) -> Double {
         let over = max(level - start, 0)

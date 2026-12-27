@@ -15,7 +15,7 @@ struct LiveLookUniforms {
     uint grainScale;            // whole pixels for one noise value
     uint2 grainOffset;
     uint firstRow;              // of the photo, for a strip
-    uint padding;
+    float anamorphic;           // 0...1, the simulated lens
 };
 
 static float glowExcess(float level, float start) {
@@ -38,6 +38,14 @@ static float3 throughLens(float3 light, uint2 place, uint2 size, constant LiveLo
     return light * mix(1.0, cosine2 * cosine2, u.vignette) * u.gain;
 }
 
+/// `LiveLookMath.bent` in CamCore, for places of 0...1.
+static float2 bentPlace(float2 uv, float amount) {
+    const float bend = 0.09;
+    float2 p = uv * 2.0 - 1.0;
+    float scale = (1.0 + bend * amount * (0.75 * p.x * p.x + 0.25 * p.y * p.y)) / (1.0 + bend * amount);
+    return p * scale * 0.5 + 0.5;
+}
+
 /// A camera frame in linear Rec.2020, at the size of the preview.
 kernel void liveLookDecode(texture2d<float> luma [[texture(0)]],
                            texture2d<float> chroma [[texture(1)]],
@@ -48,6 +56,7 @@ kernel void liveLookDecode(texture2d<float> luma [[texture(0)]],
     if (any(place >= size)) { return; }
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     float2 uv = (float2(place) + 0.5) / float2(size);
+    if (u.anamorphic > 0.0) { uv = bentPlace(uv, u.anamorphic); }
     float3 code = frameCodes(luma.sample(linearSampler, uv, level(0.0)).r,
                              chroma.sample(linearSampler, uv + u.chromaOffset, level(0.0)).rg, u.decode);
     float3 light = u.decode.toRec2020 * frameLinear(code, u.decode);
@@ -117,6 +126,36 @@ kernel void liveLookBlur(texture2d<float> input [[texture(0)]],
                 + input.sample(linearSampler, uv - away, level(0.0))) * weights[tap];
     }
     output.write(sum, place);
+}
+
+/// A quarter of the size, and only lamps and reflections.
+kernel void liveLookStreakBright(texture2d<float, access::read> input [[texture(0)]],
+                                 texture2d<float, access::write> output [[texture(1)]],
+                                 uint2 place [[thread_position_in_grid]]) {
+    if (place.x >= output.get_width() || place.y >= output.get_height()) { return; }
+    uint2 last = uint2(input.get_width() - 1, input.get_height() - 1);
+    float sum = 0.0;
+    for (uint y = 0; y < 4; y++) {
+        for (uint x = 0; x < 4; x++) {
+            float3 light = input.read(min(place * 4 + uint2(x, y), last)).rgb;
+            // Held at 8, or one reflection of the sun would paint the whole row.
+            sum += min(glowExcess(max(light.r, max(light.g, light.b)), 1.5), 8.0);
+        }
+    }
+    output.write(float4(sum / 16.0), place);
+}
+
+/// Adds the blurred row in the blue of coated glass.
+kernel void liveLookStreak(texture2d<float, access::read> input [[texture(0)]],
+                           texture2d<float> streaks [[texture(1)]],
+                           texture2d<float, access::write> output [[texture(2)]],
+                           constant LiveLookUniforms &u [[buffer(0)]],
+                           uint2 place [[thread_position_in_grid]]) {
+    uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(place >= size)) { return; }
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float streak = streaks.sample(linearSampler, (float2(place) + 0.5) / float2(size), level(0.0)).r;
+    output.write(float4(input.read(place).rgb + float3(0.12, 0.42, 1.0) * (streak * 0.5 * u.anamorphic), 1.0), place);
 }
 
 /// Mist moves a part of each highlight into its glow. Halation adds red light around the brightest ones.
