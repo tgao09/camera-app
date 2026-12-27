@@ -131,9 +131,23 @@ kernel void liveLookBlur(texture2d<float> input [[texture(0)]],
 
 static float brightest(float3 light) { return max(light.r, max(light.g, light.b)); }
 
-/// The simulated lens, first step, at a quarter of the size. `whole` gets the light, and in alpha how much of it is so
-/// bright that the sensor may have clipped it. `seen` gets only bright light that surely has its own color, and
-/// the same alpha, which says after the blur how large the bright place is.
+/// Colors of flares are equally bright, only blue can't be as bright as white.
+static float3 evenly(float3 color) { return color * (0.62 / max(dot(color, float3(0.2627, 0.6780, 0.0593)), 0.25)); }
+
+/// `flare` holds light in its lamp's color, and in alpha how much of it. `share` of the tint reaches it.
+static float3 coated(float4 flare, float share, constant LiveLookUniforms &u) {
+    return mix(flare.rgb, evenly(u.flare.rgb) * flare.a, u.flare.w * share);
+}
+
+/// `LiveLookMath.flareStrength` in CamCore: nothing below 0.5, then a slow start and no step anywhere.
+static float flareStrength(float level) {
+    float t = log2(max(level, 1e-6) * 2.0) * 0.5;
+    float rise = saturate(t);
+    return 12.0 * rise * rise * rise * rise * (1.0 + 0.6 * log2(1.0 + max(t - 1.0, 0.0) * 2.0));
+}
+
+/// The simulated lens, first step, at a quarter of the size. `whole` gets the light, and in alpha how much of a flare it
+/// makes. `seen` gets only bright light that surely has its own color.
 kernel void liveLookLensParts(texture2d<float, access::read> input [[texture(0)]],
                               texture2d<float, access::write> whole [[texture(1)]],
                               texture2d<float, access::write> seen [[texture(2)]],
@@ -148,41 +162,35 @@ kernel void liveLookLensParts(texture2d<float, access::read> input [[texture(0)]
             // Before the exposure of the look, because clipping happened in the camera.
             float3 light = max(input.read(min(place * 4 + uint2(x, y), last)).rgb / u.gain, 0.0);
             float level = brightest(light);
+            all += float4(light, flareStrength(level));
             // At low ISO the sensor ends at 2, eleven times middle grey. At high ISO it goes on, and then this is no harm.
-            float clipped = smoothstep(1.1, 1.8, level);
-            all += float4(light, clipped);
-            own += light * ((1.0 - clipped) * smoothstep(0.15, 0.9, level));
+            own += light * ((1.0 - smoothstep(1.1, 1.8, level)) * smoothstep(0.15, 0.9, level));
         }
     }
     whole.write(all / 16.0, place);
-    seen.write(float4(own / 16.0, all.a / 16.0), place);
+    seen.write(float4(own / 16.0, 1.0), place);
 }
 
-/// Second step: the light that makes flares, and in alpha its strength. The strength comes from the lamp, the color from
-/// the lamp or the lens's coating. A clipped lamp is white in the file, so its color comes from the light right around it,
-/// which is `seen` after a blur. It was also brighter than the file says.
+/// Second step: the light that makes flares, and in alpha its strength. A clipped lamp is white in the file, so its color
+/// comes from the light right around it, which is `seen` after a blur.
 kernel void liveLookLensSource(texture2d<float, access::read> whole [[texture(0)]],
                                texture2d<float, access::read> seen [[texture(1)]],
                                texture2d<float, access::write> output [[texture(2)]],
-                               constant LiveLookUniforms &u [[buffer(0)]],
                                uint2 place [[thread_position_in_grid]]) {
     if (place.x >= output.get_width() || place.y >= output.get_height()) { return; }
     float4 light = whole.read(place);
     float3 around = seen.read(place).rgb;
     float level = brightest(light.rgb), nearby = brightest(around);
-    float3 color = mix(light.rgb / max(level, 1e-4), around / max(nearby, 1e-5), light.a * saturate(nearby / 0.02));
-    color = mix(color, u.flare.rgb, u.flare.w);
-    // Equally bright for every color, but blue can't be as bright as white.
-    color *= 0.62 / max(dot(color, float3(0.2627, 0.6780, 0.0593)), 0.25);
-    float strength = (level + 10.0 * light.a) * smoothstep(0.7, 1.6, level);
-    output.write(float4(color * strength, strength), place);
+    float3 color = mix(light.rgb / max(level, 1e-4), around / max(nearby, 1e-5),
+                       smoothstep(1.1, 1.8, level) * saturate(nearby / 0.02));
+    output.write(float4(evenly(color) * light.a, light.a), place);
 }
 
-/// Third step: one thin line per lamp, however large the lamp is. `beam` is the source, blurred along the column, so it
-/// has one peak there. Only the peak stays. A window or a sky has none, and makes no flare.
+/// Third step: one thin line per lamp. `beam` is the source, blurred along the column, so every lamp has one peak there,
+/// and only the peak stays. Bright and large lamps get a slightly thicker line with a soft layer around it, and the
+/// line itself gives that light. A window or a sky has no peak, and makes no flare.
 kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
-                              texture2d<float> seen [[texture(1)]],
-                              texture2d<float, access::write> output [[texture(2)]],
+                              texture2d<float, access::write> output [[texture(1)]],
                               constant LiveLookUniforms &u [[buffer(0)]],
                               uint2 place [[thread_position_in_grid]]) {
     uint2 size = uint2(output.get_width(), output.get_height());
@@ -204,20 +212,26 @@ kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
     }
     // It has to get darker both above and below. Along the side of a window every row would be a peak.
     float lamp = smoothstep(0.05, 0.4, 1.0 - max(darkestAbove, darkestBelow) / peak);
-    lamp *= 1.0 - smoothstep(0.45, 0.8, seen.sample(s, uv, level(0.0)).a);
-    output.write(float4(light.rgb * (pow(light.a / peak, 60.0) * lamp), 1.0), place);
+    float power = peak / (peak + 5.0), soft = power * power, ratio = light.a / peak;
+    float thin = mix(100.0, 30.0, power);
+    lamp *= (1.0 - soft) * pow(ratio, thin) + soft / 3.0 * pow(ratio, thin / 9.0);
+    // Away from the middle a lens passes less, and shifts the color a little.
+    float2 p = uv * 2.0 - 1.0;
+    lamp *= 1.0 - 0.38 * saturate(p.x * p.x * 0.8 + p.y * p.y * 0.3);
+    output.write(light * lamp * float4(1.0 + 0.10 * p.x, 1.0, 1.0 - 0.14 * p.x, 1.0), place);
 }
 
-/// Last step. The wide parts of a flare are drawn at another scale about the middle, and stronger towards the right, so
-/// a lamp's two arms differ, and differ elsewhere in the picture. Everything depends on the place alone, so nothing
-/// flickers. No glow around lamps: away from the lines the picture stays as it was, only softer towards its sides.
+/// Last step. Each row is wider than the one before, so a flare falls off fast near its lamp and slowly far away. Near the
+/// lamp it keeps the lamp's color, further out it gets that of the coating. What makes it uneven depends on the place
+/// alone, as in real glass, so nothing flickers. No glow around lamps: away from the lines the picture stays as it was,
+/// only softer towards its sides.
 kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
                              texture2d<float> row1 [[texture(1)]],
                              texture2d<float> row2 [[texture(2)]],
                              texture2d<float> row3 [[texture(3)]],
                              texture2d<float> row4 [[texture(4)]],
-                             texture2d<float> upper [[texture(5)]],
-                             texture2d<float> lower [[texture(6)]],
+                             texture2d<float> soft3 [[texture(5)]],
+                             texture2d<float> soft4 [[texture(6)]],
                              texture2d<float, access::write> output [[texture(7)]],
                              constant LiveLookUniforms &u [[buffer(0)]],
                              uint2 place [[thread_position_in_grid]]) {
@@ -225,7 +239,7 @@ kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
     if (any(place >= size)) { return; }
     constexpr sampler s(filter::linear, address::clamp_to_edge);
     // `flareShare` and `secondShare` of `LiveLookMath`.
-    const float flareShare = 0.06, secondShare = 0.24;
+    const float flareShare = 0.075, secondShare = 0.22;
     float2 uv = (float2(place) + 0.5) / float2(size);
     float x = uv.x * 2.0 - 1.0, y = uv.y * 2.0 - 1.0;
     float side = saturate((abs(x) - 0.45) / 0.55);
@@ -234,15 +248,28 @@ kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
         + (input.sample(s, uv + away * 0.5, level(0.0)).rgb + input.sample(s, uv - away * 0.5, level(0.0)).rgb) * 0.24
         + (input.sample(s, uv + away, level(0.0)).rgb + input.sample(s, uv - away, level(0.0)).rgb) * 0.12;
 
+    // Slow waves in strength, color and thickness.
+    float strength = 0.5 * sin(M_PI_F * (1.15 * x + 0.35 * y) + 0.8) + 0.32 * sin(M_PI_F * (2.6 * x - 0.5 * y) + 2.1)
+        + 0.18 * sin(M_PI_F * (4.7 * x + 0.8 * y) + 4.0);
+    float hue = 0.6 * sin(M_PI_F * (0.8 * x - 0.3 * y) + 3.4) + 0.4 * sin(M_PI_F * (1.9 * x + 0.6 * y) + 0.5);
+    float thickness = 0.25 * sin(M_PI_F * (0.95 * x + 0.4 * y) + 5.2);
+
+    // The wide rows are drawn at another scale about the middle, so a lamp at the side has one longer arm.
     float2 fromMiddle = float2(uv.x - 0.5, 0.0), middle = float2(0.5, uv.y);
-    float3 flare = row1.sample(s, uv, level(0.0)).rgb * 0.55
-        + row2.sample(s, middle + fromMiddle * 0.985, level(0.0)).rgb * 0.8
-        + (row3.sample(s, middle + fromMiddle * 0.93, level(0.0)).rgb * 1.5
-           + row4.sample(s, middle + fromMiddle * 1.10, level(0.0)).rgb * 2.2) * (1.0 + 0.28 * x);
+    float2 place3 = middle + fromMiddle * 0.90, place4 = middle + fromMiddle * 1.16;
+    float4 tail3 = mix(row3.sample(s, place3, level(0.0)), soft3.sample(s, place3, level(0.0)), 0.45 + thickness);
+    float4 tail4 = mix(row4.sample(s, place4, level(0.0)), soft4.sample(s, place4, level(0.0)), 0.62 + thickness);
+    float3 flare = coated(row1.sample(s, uv, level(0.0)), 0.2, u) * 0.75
+        + coated(row2.sample(s, middle + fromMiddle * 0.97, level(0.0)), 0.55, u) * (0.75 * (1.0 + 0.12 * strength));
+    flare += (coated(tail3, 1.0, u) * (0.62 * (1.0 + 0.42 * x))
+              + coated(tail4, 1.0, u) * float3(0.90, 1.0, 1.14) * (0.42 * (1.0 - 0.30 * x))) * (1.0 + 0.45 * strength);
     // Two dimmer lines beside it, a little tilted.
-    float2 up = float2(0.0, (3.2 + 1.6 * y) / 900.0 + x * 0.0016), down = float2(0.0, (2.2 * x - 5.5) / 900.0 - x * 0.0022);
-    flare += (upper.sample(s, middle + fromMiddle * 0.96 + up, level(0.0)).rgb * (1.7 * (1.0 - 0.35 * x))
-              + lower.sample(s, middle + fromMiddle * 1.05 + down, level(0.0)).rgb * (1.92 * (1.0 + 0.45 * x))) * secondShare;
+    float2 up = float2(0.0, (4.2 + 2.2 * y + 1.8 * x * y) / 900.0 + x * 0.0030);
+    float2 down = float2(0.0, (2.8 * x - 6.6) / 900.0 - x * 0.0036);
+    flare += (coated(soft3.sample(s, middle + fromMiddle * 0.94 + up, level(0.0)), 1.0, u) * ((1.0 - 0.5 * x) * (1.0 + 0.5 * hue))
+              + coated(soft4.sample(s, middle + fromMiddle * 1.08 + down, level(0.0)), 1.0, u)
+                  * (1.2 * (1.0 + 0.6 * x) * (1.0 - 0.5 * hue))) * (2.0 * secondShare);
+    flare *= float3(1.0 + 0.13 * hue, 1.0 - 0.02 * hue, 1.0 - 0.13 * hue);
     // Bright places keep their color.
     float level0 = max(brightest(light) / u.gain, 0.0);
     output.write(float4(light + flare * (flareShare * u.gain * u.anamorphic / (1.0 + level0 * level0)), 1.0), place);

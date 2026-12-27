@@ -19,13 +19,13 @@ final class LiveLookPasses: @unchecked Sendable {
 
     /// Everything here is a quarter of the picture. Even the thin line of a flare is a few pixels high there.
     private struct Lens {
-        let whole, seen, spare, beam, ridge, upper, lower: any MTLTexture
+        let whole, seen, spare, beam, ridge, soft3, soft4: any MTLTexture
         let rows: [any MTLTexture]
 
         init(width: Int, height: Int) throws {
             func texture() throws -> any MTLTexture { try LiveLookPasses.texture(width: width, height: height) }
             (whole, seen, spare, beam) = try (texture(), texture(), texture(), texture())
-            (ridge, upper, lower) = try (texture(), texture(), texture())
+            (ridge, soft3, soft4) = try (texture(), texture(), texture())
             rows = try LiveLookMath.flareSteps.map { _ in try texture() }
         }
     }
@@ -103,7 +103,7 @@ final class LiveLookPasses: @unchecked Sendable {
         blur(lens.spare, lens.beam, upright(2.2))
         var inward = uniforms
         inward.blurStep = upright(1)
-        Self.run(pipelines.lensRidge, [lens.beam, lens.seen, lens.ridge], inward, encoder)
+        Self.run(pipelines.lensRidge, [lens.beam, lens.ridge], inward, encoder)
 
         blur(lens.ridge, lens.spare, across(0.4))
         blur(lens.spare, lens.ridge, across(1))
@@ -112,9 +112,10 @@ final class LiveLookPasses: @unchecked Sendable {
             blur(from, row, across(step))
             from = row
         }
-        blur(lens.rows[2], lens.upper, upright(1.1))
-        blur(lens.rows[3], lens.lower, upright(1.5))
-        Self.run(pipelines.lensJoin, [light] + lens.rows + [lens.upper, lens.lower, output], uniforms, encoder)
+        // Far from their lamps, the lines of a chandelier melt into one.
+        blur(lens.rows[2], lens.soft3, upright(1.5))
+        blur(lens.rows[3], lens.soft4, upright(2.2))
+        Self.run(pipelines.lensJoin, [light] + lens.rows + [lens.soft3, lens.soft4, output], uniforms, encoder)
         return output
     }
 

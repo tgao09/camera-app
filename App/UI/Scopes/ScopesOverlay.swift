@@ -16,7 +16,7 @@ struct ScopesOverlay: View {
                     FalseColourLegend(isPhoto: model.screen.isPhoto).placed(layout.legend, alignment: .topLeading)
                 }
                 if model.scopes.showsHistogram {
-                    HistogramView(reading: reading, clipStops: clipStops).placed(layout.histogram)
+                    HistogramView(reading: reading, clipStops: clipStops, hasRAW: model.photo.canBeCropped).placed(layout.histogram)
                 }
             }
         }

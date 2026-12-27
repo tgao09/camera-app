@@ -6,6 +6,8 @@ struct HistogramView: View {
     /// nil: switched on, but no frame was counted yet.
     let reading: HistogramReading?
     let clipStops: Double?
+    /// Whether a photo of this mode also has a RAW file.
+    var hasRAW = true
 
     var body: some View {
         VStack(spacing: 2) {
@@ -52,7 +54,7 @@ struct HistogramView: View {
     /// Says when the numbers aren't those of the file.
     private var source: String? {
         switch reading?.kind {
-        case .photoPreview: "preview, RAW keeps more"
+        case .photoPreview: hasRAW ? "preview, RAW keeps more" : "preview"
         case .rawPreviewYCbCr: "estimated"
         case .log2YCbCr, .bayer12, nil: nil
         }
