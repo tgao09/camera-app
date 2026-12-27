@@ -359,9 +359,12 @@ private final class FinishCopy {
     /// The writer wants picture and sound of the same moment, so the sound goes along. nil = all that is left of it.
     private func waitUntilReady(_ input: AVAssetWriterInput, soundUntil limit: CMTime?) throws {
         try feedSound(until: limit)
+        let began = ContinuousClock.now
         try wait {
             if input.isReadyForMoreMediaData { return true }
-            try feedSound(until: limit.map { $0 + CMTime(seconds: 2, preferredTimescale: 600) })
+            // After a second the writer gets whatever sound it takes, in case it wants more than we think.
+            let isLong = ContinuousClock.now - began > .seconds(1)
+            try feedSound(until: isLong ? nil : limit.map { $0 + CMTime(seconds: 2, preferredTimescale: 600) })
             return input.isReadyForMoreMediaData
         }
     }
@@ -371,7 +374,11 @@ private final class FinishCopy {
         while try !isDone() {
             guard !gate.isCancelled else { throw FinishError.cancelled }
             guard writer?.status == .writing else { throw FinishError.writing(writer?.error) }
-            guard ContinuousClock.now < end else { throw FinishError.stuck }
+            guard ContinuousClock.now < end else {
+                Log.error(.finish, "the writer takes nothing more", [
+                    "frames": progress.frames, "totalFrames": progress.totalFrames, "sound": "\(sound.map(\.state))"])
+                throw FinishError.stuck
+            }
             usleep(500)
         }
     }
@@ -403,24 +410,39 @@ private final class FinishSound {
     private let input: AVAssetWriterInput
     private var waiting: CMSampleBuffer?
     private(set) var isComplete = false
+    /// For the report.
+    var state: String {
+        "ready \(input.isReadyForMoreMediaData), complete \(isComplete), next \(waiting?.presentationTimeStamp.seconds ?? -1)"
+    }
 
     init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
         self.output = output
         self.input = input
     }
 
+    /// Where a track ends, the reader hands out empty buffers without a time, which counts as later than any limit. One of
+    /// them, kept for later, held the sound open for good.
+    private func nextPiece() -> CMSampleBuffer? {
+        if let waiting { return waiting }
+        while let next = output.copyNextSampleBuffer() {
+            if next.numSamples > 0, next.presentationTimeStamp.isNumeric { return next }
+        }
+        return nil
+    }
+
     /// Hands over what the writer takes right now, up to `limit`. False: an append failed.
     func feed(until limit: CMTime?) throws -> Bool {
-        while !isComplete, input.isReadyForMoreMediaData {
-            guard let next = waiting ?? output.copyNextSampleBuffer() else {
+        while !isComplete {
+            guard let next = nextPiece() else {
+                // At once, also while the input is full: until the writer knows, it holds the picture back and waits for sound.
                 isComplete = true
                 try ObjC.catching("markAsFinished") { input.markAsFinished() }
                 return true
             }
             waiting = next
             if let limit, next.presentationTimeStamp > limit { return true }
+            guard input.isReadyForMoreMediaData else { return true }
             waiting = nil
-            guard next.numSamples > 0 else { continue }
             guard try ObjC.catching("append finished sound", { input.append(next) }) else { return false }
         }
         return true

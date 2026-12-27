@@ -119,13 +119,13 @@ private func makeSound() throws -> CMSampleBuffer {
 }
 
 /// A take of 48 frames with sound, the wrong way up like some real ones.
-private func makeTake(at url: URL) async throws {
-    let writer = try writeTake(to: url)
+private func makeTake(at url: URL, frames: Int = frameCount) async throws {
+    let writer = try writeTake(to: url, frames: frames)
     await writer.finishWriting()
     guard writer.status == .completed else { throw writer.error ?? Broken() }
 }
 
-private func writeTake(to url: URL) throws -> AVAssetWriter {
+private func writeTake(to url: URL, frames: Int) throws -> AVAssetWriter {
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.hevc.rawValue, AVVideoWidthKey: width, AVVideoHeightKey: height,
@@ -143,7 +143,7 @@ private func writeTake(to url: URL) throws -> AVAssetWriter {
     let picture = try makePicture()
     #expect(sound.append(tone))
     sound.markAsFinished()
-    for index in 0..<frameCount {
+    for index in 0..<frames {
         while !video.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw writer.error ?? Broken() }
             usleep(2000)
@@ -151,7 +151,7 @@ private func writeTake(to url: URL) throws -> AVAssetWriter {
         #expect(adaptor.append(picture, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 24)))
     }
     video.markAsFinished()
-    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frameCount), timescale: 24))
+    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames), timescale: 24))
     return writer
 }
 
@@ -232,11 +232,12 @@ private struct Bench {
     let partial: URL
     var plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
 
-    init() async throws {
+    /// The sound always lasts two seconds.
+    init(frames: Int = frameCount) async throws {
         movie = try folders.takes().appending(path: "take.mov")
         partial = movie.deletingLastPathComponent().appending(path: ".finishing-test.mov")
         plan.look = neutral
-        try await makeTake(at: movie)
+        try await makeTake(at: movie, frames: frames)
     }
 
     func order(framing: FramingGuide = .none, freeBytes: Int64 = 100_000_000_000) -> FinishOrder {
@@ -443,6 +444,16 @@ private struct Bench {
             let got = try pixel(of: middle, x: index % 4 * 160 + 80, y: index / 4 * 180 + 90)
             compare(got, try finishedCode(of: patch), within: 16, "patch \(index) after encoding twice")
         }
+    }
+
+    /// On the phone the sound often ends a little before the picture. The reader then hands out an empty buffer without a
+    /// time, and every export stood still for half a minute and failed.
+    @Test(.timeLimit(.minutes(2))) func soundThatEndsEarlyDoesntStopTheExport() async throws {
+        let bench = try await Bench(frames: 120)
+        let progress = try await FinishWork.make(bench.order(), gate: FinishGate()) { _ in }
+        #expect(progress.frames == 120)
+        let contents = try await Contents(of: bench.partial)
+        #expect(contents.times.count == 120 && contents.sound.count > 0)
     }
 
     @Test(.timeLimit(.minutes(2))) func theFramingGuideCropsTheCopy() async throws {
