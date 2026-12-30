@@ -366,6 +366,26 @@ private final class FakeLook: LinearLookRendering {
 }
 
 #if canImport(FilmEngineC)
+/// One picture of the pattern in the real engine.
+private func draw(_ look: Look, _ pattern: FilmEnginePattern, with pipeline: LiveLookPipeline) async throws -> FilmEnginePicture {
+    try pipeline.prepareLive(width: pattern.width, height: pattern.height, look: look, colour: .appleLog2)
+    let output = try target(pattern.width, pattern.height)
+    // The app warms the same engine up in the background, and a frame gives way to that.
+    while true {
+        let commands = try #require(GPU.previewQueue.makeCommandBuffer())
+        do {
+            try pipeline.encodeLive(commands, luma: pattern.luma, chroma: pattern.chroma, output: output, frameIndex: 0)
+        } catch is LookBusy {
+            try await Task.sleep(for: .milliseconds(50))
+            continue
+        }
+        commands.commit()
+        await commands.completed()
+        if let error = commands.error { throw error }
+        return FilmEnginePicture(output)
+    }
+}
+
 /// So little mist can't be seen, but it makes our own decode run instead of the engine's, and both must give the same
 /// film picture.
 @Test(.timeLimit(.minutes(3))) func theEngineTakesOurLight() async throws {
@@ -373,31 +393,35 @@ private final class FakeLook: LinearLookRendering {
     let pipeline = LiveLookPipeline(cube: realCube(), film: FilmEngine.makeRenderer(.live))
     var pictures: [FilmEnginePicture] = []
     for mist in [0, 0.01] {
-        let look = film { $0.mist = mist }.withoutTexture
-        try pipeline.prepareLive(width: 1280, height: 720, look: look, colour: .appleLog2)
-        let output = try target(1280, 720)
-        // The app warms the same engine up in the background, and a frame gives way to that.
-        var isDrawn = false
-        while !isDrawn {
-            let commands = try #require(GPU.previewQueue.makeCommandBuffer())
-            do {
-                try pipeline.encodeLive(commands, luma: pattern.luma, chroma: pattern.chroma, output: output, frameIndex: 0)
-            } catch is LookBusy {
-                try await Task.sleep(for: .milliseconds(50))
-                continue
-            }
-            commands.commit()
-            await commands.completed()
-            if let error = commands.error { throw error }
-            isDrawn = true
-        }
-        pictures.append(FilmEnginePicture(output))
+        pictures.append(try await draw(film { $0.mist = mist }.withoutTexture, pattern, with: pipeline))
     }
     let grey = pictures.map { pattern.middleGrey(in: $0) }
     #expect(abs(grey[0].green - 0.460) < 0.02 && abs(grey[1].green - grey[0].green) < 0.01, "\(grey)")
     for index in FilmEnginePattern.bars.indices {
         for (a, b) in zip(pattern.bar(index, in: pictures[0]).values, pattern.bar(index, in: pictures[1]).values) {
             #expect(abs(a - b) < 0.03, "bar \(index): \(a), \(b)")
+        }
+    }
+}
+
+/// A muted film gets less color from our decode when it's live, and from the engine in a photo.
+@Test(.timeLimit(.minutes(3))) func aMutedFilmIsTheSameLiveAndInAPhoto() async throws {
+    let width = 1280, height = 720
+    let muted = film {
+        $0.stockID = "reala100"
+        $0.tone = FilmTone(saturation: 0.5, shadows: 0.35, softness: 3, grainColour: 0.3)
+    }.withoutTexture
+    let pattern = try FilmEnginePattern(width: width, height: height)
+    let live = try await draw(muted, pattern, with: LiveLookPipeline(cube: realCube(), film: FilmEngine.makeRenderer(.live)))
+    #expect(pattern.middleGrey(in: live).spread <= 0.03)
+
+    let output = try target(width, height)
+    try FilmEngineRenderer(quality: .finish).renderStill(input: FilmEnginePattern.photo(width: width, height: height), look: muted,
+                                                         rows: 0..<height, output: output, seed: 1)
+    let photo = FilmEnginePicture(output)
+    for index in FilmEnginePattern.bars.indices {
+        for (a, b) in zip(pattern.bar(index, in: live).values, pattern.bar(index, in: photo).values) {
+            #expect(abs(a - b) < 0.04, "bar \(index): \(a), \(b)")
         }
     }
 }

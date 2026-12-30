@@ -46,7 +46,7 @@ private func shippedLooks() throws -> [Look] {
 @Test func everyLookCanBeShown() async throws {
     let looks = try shippedLooks()
     let film = looks.filter { if case .film = $0.kind { true } else { false } }
-    #expect(film.count == 8)
+    #expect(film.count == 9)
     #expect(film.allSatisfy { FilmEngine.bakedLUT(for: $0) != nil })
     let usable = await FilmEngine.usable(looks)
     #expect(usable.map(\.id) == looks.map(\.id))
@@ -56,8 +56,8 @@ private func shippedLooks() throws -> [Look] {
 
 @MainActor @Test func filmLooksReachTheStrip() async throws {
     let model = AppModel(environment: .fake())
-    try await eventually(60) { model.looks.looks.count == 9 }
-    #expect(model.looks.looks.filter { $0.id.hasPrefix("film.") }.count == 8)
+    try await eventually(60) { model.looks.looks.count == 10 }
+    #expect(model.looks.looks.filter { $0.id.hasPrefix("film.") }.count == 9)
 }
 
 // MARK: With the engine
