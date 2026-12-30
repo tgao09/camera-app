@@ -1,7 +1,7 @@
 import CamCore
 import SwiftUI
 
-/// Everything that is set once and rarely. Other packages add rows in `MainSlots.settingsRows`.
+/// Everything that is set once and rarely. One line for each choice, and a line that has no effect right now is left out.
 struct SettingsScreen: View {
     let model: AppModel
     /// RAW was picked for the first time. Holds the choice before it, while its notes are on screen.
@@ -10,33 +10,49 @@ struct SettingsScreen: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            Section {
-                Picker("Recording format", selection: $settings.defaultVideoSource) {
+            Section("Start with") {
+                Picker(selection: $settings.defaultVideoSource) {
                     ForEach(sources, id: \.self) { Text($0.title).tag($0) }
-                }
-                Picker("Frame rate", selection: $settings.defaultFrameRate) {
+                } label: { SettingsLabel("Video format", icon: "film") }
+                Picker(selection: $settings.defaultFrameRate) {
                     ForEach(FrameRate.choices, id: \.self) { Text($0.label).tag($0) }
-                }
-                Picker("Photo mode", selection: $settings.defaultPhotoMode) {
+                } label: { SettingsLabel("Frame rate", icon: "speedometer") }
+                Picker(selection: $settings.defaultPhotoMode) {
                     ForEach(PhotoMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-            } header: {
-                Text("When the app opens")
+                } label: { SettingsLabel("Photo format", icon: "camera") }
             }
-            Section("Video") {
-                Toggle("Record sound", isOn: $settings.recordsSound)
-                Toggle("Export every take with its preview look", isOn: $settings.makesFinishedCopies)
-            }
-            Section("Tools") {
-                MainSlots.settingsRows(model)
-                SendReportButton(report: model.report)
-                NavigationLink("Credits") { CreditsScreen() }
+            Section("Recording") {
+                Toggle(isOn: $settings.recordsSound) { SettingsLabel("Record sound", icon: "mic") }
+                OwnLogRow(model: model)
+                ExternalDriveInfo(model: model)
             }
             Section {
-                LabeledContent("ProCam", value: AppInfo.versionText)
-                LabeledContent("Commit", value: AppInfo.commit)
+                Toggle(isOn: $settings.makesFinishedCopies) { SettingsLabel("Export every take", icon: "film.stack") }
+                if settings.makesFinishedCopies {
+                    FinishPresetPicker(selection: $settings.finishPreset)
+                    Toggle("Crop to the framing guide", isOn: $settings.cropsFinishedCopies)
+                }
+                Toggle(isOn: $settings.finishesPhotos) { SettingsLabel("Export every RAW photo", icon: "photo") }
+                Picker(selection: $settings.finishedPhotoFormat) {
+                    Text("HEIC, 10-bit").tag(FinishedPhotoFormat.heic)
+                    Text("JPEG").tag(FinishedPhotoFormat.jpeg)
+                } label: { SettingsLabel("Exported photos", icon: "doc") }
+            } header: {
+                Text("Automatic exports")
+            } footer: {
+                Text("With the look you see in the preview. The original always stays as it is.")
+            }
+            Section {
+                BenchRow(model: model)
+                SendReportButton(report: model.report)
+                NavigationLink { CreditsScreen() } label: { SettingsLabel("Credits", icon: "heart") }
+            } header: {
+                Text("Help")
+            } footer: {
+                Text("ProCam \(AppInfo.versionText), \(AppInfo.commit)")
             }
         }
+        .tint(.yellow)
         .monospacedDigit()
         .onChange(of: settings.defaultVideoSource) { old, new in
             if new == .rawOpenGate, !settings.hasReadRAWNotes { sourceBeforeRAW = old }
@@ -49,6 +65,21 @@ struct SettingsScreen: View {
         let all: [VideoMode.Source] = [.log2, .log2OpenGate, .rawOpenGate, .ownLogOpenGate]
         let offered = Set((model.camera.snapshot.capabilities?.videoModes ?? []).map(\.source))
         return all.filter { offered.contains($0) || $0 == model.settings.defaultVideoSource }
+    }
+}
+
+/// The name of a line with its symbol in front, in white: color is for what is on.
+struct SettingsLabel: View {
+    private let title: String
+    private let icon: String
+
+    init(_ title: String, icon: String) {
+        self.title = title
+        self.icon = icon
+    }
+
+    var body: some View {
+        Label { Text(title) } icon: { Image(systemName: icon).foregroundStyle(.white) }
     }
 }
 

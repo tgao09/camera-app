@@ -36,7 +36,7 @@ struct CalibrationScreen: View {
             .foregroundStyle(.white)
             .padding(16)
             .frame(width: width)
-            .background(.black.opacity(0.8), in: .rect(cornerRadius: 18))
+            .glassPanel()
             .placed(layout.safe)
     }
 
@@ -165,7 +165,7 @@ private struct RunningCard: View {
         }
         .foregroundStyle(.white)
         .padding(12)
-        .background(.black.opacity(0.75), in: .rect(cornerRadius: 16))
+        .glassPanel()
     }
 
     private var isTooDim: Bool { status.step == .tooDark && !status.isFound }

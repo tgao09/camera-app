@@ -50,7 +50,7 @@ private struct PlayerControls: View {
                 Text(problem)
                     .multilineTextAlignment(.center)
                     .padding(16)
-                    .background(.black.opacity(0.75), in: .rect(cornerRadius: 18))
+                    .glassPanel()
                     .frame(maxWidth: 380)
             }
             if showsControls { controls }
@@ -90,10 +90,7 @@ private struct PlayerControls: View {
                     iconButton("square.and.arrow.down.on.square", label: "Export") { exported = current }
                 }
                 ShareLink(item: player.take.movie) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: MainLayout.touch, height: MainLayout.touch)
-                        .background(.black.opacity(0.35), in: .circle)
+                    GlassIcon(icon: "square.and.arrow.up")
                 }
                 .accessibilityLabel(player.take.isCleanTake ? "Share the original" : "Share this export")
             }
@@ -108,7 +105,7 @@ private struct PlayerControls: View {
                     }
                 }
                 .padding(10)
-                .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
+                .glassPanel()
             }
             HStack(spacing: 12) {
                 iconButton(player.isPlaying ? "pause.fill" : "play.fill", label: player.isPlaying ? "Pause" : "Play") {
@@ -123,7 +120,7 @@ private struct PlayerControls: View {
             .font(.system(size: 14))
             .monospacedDigit()
             .padding(.horizontal, 12)
-            .background(.black.opacity(0.35), in: .capsule)
+            .glassBacking(in: Capsule())
         }
         .padding(12)
     }
@@ -132,15 +129,7 @@ private struct PlayerControls: View {
     private var end: Double { max(player.duration, 0.1) }
 
     private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: MainLayout.touch, height: MainLayout.touch)
-                .background(.black.opacity(0.35), in: .circle)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        GlassIconButton(icon: icon, label: label, action: action)
     }
 }
 

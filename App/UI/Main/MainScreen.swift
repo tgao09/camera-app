@@ -12,16 +12,17 @@ struct MainScreen: View {
             let insets = geometry.safeAreaInsets
             let size = CGSize(width: geometry.size.width + insets.leading + insets.trailing,
                               height: geometry.size.height + insets.top + insets.bottom)
-            content(MainLayout(screen: size,
-                               insets: .init(left: insets.leading, right: insets.trailing,
-                                             top: insets.top, bottom: insets.bottom),
-                               picture: screen.pictureRect ?? usualPicture(in: size)))
+            let edges = MainLayout.Insets(left: insets.leading, right: insets.trailing, top: insets.top, bottom: insets.bottom)
+            let area = MainLayout.pictureArea(screen: size, insets: edges)
+            content(MainLayout(screen: size, insets: edges, picture: picture(in: area)), area: area)
                 .frame(width: size.width, height: size.height)
                 // From the safe area back to the corner of the screen, where the layout counts from.
                 .offset(x: -insets.leading, y: -insets.top)
         }
         .ignoresSafeArea(.keyboard)
         .background(Color.black.ignoresSafeArea())
+        // The histogram stands where the clock would be.
+        .statusBarHidden()
         // Left to right in every language: the buttons belong to the hand that holds the phone.
         .environment(\.layoutDirection, .leftToRight)
         // Volume buttons and Camera Control. Under a sheet, the file picker, a question about a LUT, the calibration
@@ -37,17 +38,20 @@ struct MainScreen: View {
             && !model.calibration.isOpen && !model.bench.isOpen && !model.baked.showsNote
     }
 
-    private func usualPicture(in size: CGSize) -> CGRect {
+    /// In points of the whole screen. The renderer reports it in points of its own view, which fills `area`.
+    private func picture(in area: CGRect) -> CGRect {
         let aspect = model.camera.snapshot.mode?.aspect ?? 16.0 / 9
-        return MainLayout.fit(aspect: aspect, in: size)
+        let inside = model.screen.pictureRect
+            ?? MainLayout.fit(aspect: area.height > area.width ? 1 / aspect : aspect, in: area.size)
+        return inside.offsetBy(dx: area.minX, dy: area.minY)
     }
 
-    private func content(_ layout: MainLayout) -> some View {
+    private func content(_ layout: MainLayout, area: CGRect) -> some View {
         var notice = CameraNotice(model.camera.snapshot)
         // During a take the picture stays free, and a label says it instead.
         if model.screen.isTakeRunning, notice == .tooHot(isCameraOff: false) { notice = nil }
         return ZStack {
-            MainSlots.picture(model)
+            MainSlots.picture(model).placed(area)
             if let still = model.modeFade.still {
                 Image(uiImage: still.image)
                     .resizable()
@@ -81,28 +85,20 @@ struct MainScreen: View {
     }
 
     @ViewBuilder private func controls(_ layout: MainLayout) -> some View {
-        TakeInfo(model: model)
-            .controlBacking(layout.isOverPicture(layout.info), radius: 12)
-            .placed(layout.info, alignment: .topLeading)
-        LensRail(model: model)
-            .controlBacking(layout.isOverPicture(layout.lensRail))
-            .placed(layout.lensRail)
-        ModeSwitch(model: model)
-            .controlBacking(layout.isOverPicture(layout.modeSwitch))
-            .placed(layout.modeSwitch)
+        TakeInfo(model: model).placed(layout.info)
+        LensRail(model: model, isUpright: layout.isUpright).placed(layout.lensRail)
+        ModeSwitch(model: model, isUpright: layout.isUpright).placed(layout.modeSwitch)
         RecordButton(model: model)
-            .controlBacking(layout.isOverPicture(layout.record), radius: MainLayout.recordSize / 2)
+            .background(.black.opacity(layout.isOverPicture(layout.record) ? 0.25 : 0), in: .circle)
             .placed(layout.record)
         MainSlots.looksButton(model)
             .needsLiveFrames(model)
             .needsRAWPhoto(model)
             .placed(layout.looksButton)
-        if model.screen.isPhoto {
-            MainSlots.photoControls(model).placed(layout.photoStrip, alignment: .trailing)
-            MainSlots.photoThumbnail(model).placed(layout.photoThumbnail)
-        }
-        StatusLabels(model: model).placed(layout.status)
-        BlockedReason(model: model).placed(layout.blockedReason, alignment: .trailing)
+        MainSlots.libraryButton(model).placed(layout.library)
+        // The banner stands in the same place.
+        if model.banner.message == nil { StatusLabels(model: model).placed(layout.status) }
+        BlockedReason(model: model).placed(layout.blockedReason, alignment: layout.isUpright ? .bottom : .trailing)
     }
 
     /// Looks take the place of the dial while they are open, so the picture stays free.
@@ -124,31 +120,22 @@ struct MainScreen: View {
                 .onTapGesture { model.screen.isDrawerOpen = false }
                 .accessibilityLabel("Close the drawer")
                 .accessibilityAddTraits(.isButton)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Drawer(model: model, safe: layout.safe, screen: layout.screen)
-            }
-            .transition(.move(edge: .trailing))
+            Drawer(model: model)
+                .placed(layout.safe, alignment: layout.isUpright ? .bottomTrailing : .topTrailing)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
-            Button { model.screen.isDrawerOpen = true } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: MainLayout.touch, height: MainLayout.touch)
+            GlassIconButton(icon: "slider.horizontal.3", label: "Tools and settings") { model.screen.isDrawerOpen = true }
+                .placed(layout.handle)
+            // Outside the safe area, where no button is. Upright there is no such place.
+            if !layout.isUpright {
+                Color.clear
                     .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+                        if value.translation.width < -30 { model.screen.isDrawerOpen = true }
+                    })
+                    .placed(CGRect(x: layout.screen.maxX - 28, y: 0, width: 28, height: layout.screen.height))
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .controlBacking(layout.isOverPicture(layout.handle))
-            .placed(layout.handle)
-            .accessibilityLabel("Tools and settings")
-            // Outside the safe area, where no button is.
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-                    if value.translation.width < -30 { model.screen.isDrawerOpen = true }
-                })
-                .placed(CGRect(x: layout.screen.maxX - 28, y: 0, width: 28, height: layout.screen.height))
-                .accessibilityHidden(true)
         }
     }
 }
@@ -163,10 +150,10 @@ private struct SheetFrame: View {
         NavigationStack {
             Group {
                 switch sheet {
-                case .modes: MainSlots.modes(model)
+                case .modes: MainSlots.modes(model).narrowForm()
                 case .library: MainSlots.library(model)
                 case .photos: MainSlots.photos(model)
-                case .settings: SettingsScreen(model: model)
+                case .settings: SettingsScreen(model: model).narrowForm()
                 }
             }
             .navigationTitle(title)

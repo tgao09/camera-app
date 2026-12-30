@@ -1,37 +1,72 @@
 import CamCore
 import SwiftUI
 
-/// The panel from the right edge. Each package adds its rows in `MainSlots.drawerRows`, made of
-/// `DrawerRow` and `DrawerToggle`.
+/// The panel with the tools, floating over the picture. Each package adds its rows in `MainSlots.drawerRows`, made of
+/// `DrawerRow` and `DrawerToggle`, and its switches for the picture in `MainSlots.drawerTiles`.
 struct Drawer: View {
-    static let width = 300.0
+    static let width = 320.0
 
     let model: AppModel
-    let safe: CGRect
-    let screen: CGRect
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                MainSlots.drawerRows(model)
-                DrawerRow(model: model, title: "Settings", icon: "gearshape") { model.screen.sheet = .settings }
-            }
-            .padding(.vertical, 8)
+        // As high as its rows, and scrolling only where they don't fit.
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollView { rows }.scrollIndicators(.hidden)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(width: Self.width)
-        .padding(.top, safe.minY)
-        .padding(.bottom, screen.maxY - safe.maxY)
-        .padding(.leading, 12)
-        // The background reaches the edge of the screen, the rows stay clear of the Dynamic Island.
-        .padding(.trailing, screen.maxX - safe.maxX)
-        .background(.black.opacity(0.8))
-        .contentShape(Rectangle())
+        .clipShape(.rect(cornerRadius: 30))
+        .glassPanel(radius: 30)
+        .contentShape(.rect(cornerRadius: 30))
         .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
             if value.translation.width > 40, abs(value.translation.height) < value.translation.width {
                 model.screen.isDrawerOpen = false
             }
         })
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 4) { MainSlots.drawerTiles(model) }
+                .padding(.bottom, 8)
+            MainSlots.drawerRows(model)
+            DrawerRow(model: model, title: "Settings", icon: "gearshape") { model.screen.sheet = .settings }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
+}
+
+/// A round switch with its name below, for what is drawn over the picture. The drawer stays open, so the effect can be seen.
+struct DrawerTile: View {
+    let model: AppModel
+    let title: String
+    let icon: String
+    @Binding var isOn: Bool
+    /// For everything drawn from live frames. Dimmed with an explanation while there are none.
+    var usesLiveFrames = false
+
+    var body: some View {
+        if usesLiveFrames { tile.needsLiveFrames(model) } else { tile }
+    }
+
+    private var tile: some View {
+        Button { isOn.toggle() } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(isOn ? .black : .white)
+                    .frame(width: 52, height: 52)
+                    .background(isOn ? Color.yellow : Color.white.opacity(0.15), in: .circle)
+                Text(title).font(.system(size: 13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
     }
 }
 
@@ -66,7 +101,7 @@ struct DrawerRow: View {
             }
             .foregroundStyle(.white)
             .lineLimit(1)
-            .frame(minHeight: 48)
+            .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -102,6 +137,6 @@ struct DrawerToggle: View {
             .foregroundStyle(.white)
         }
         .tint(.yellow)
-        .frame(minHeight: 48)
+        .frame(minHeight: 46)
     }
 }
