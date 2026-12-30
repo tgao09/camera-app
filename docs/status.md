@@ -5,14 +5,13 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 ## In short
 
 - Every planned part is built and on `main`: video, photos, looks, exports, library and the phone test.
-- The newest install file is `ProCam-33`, from [app build 33](https://github.com/tgao09/camera-app/actions/runs/52175796124). GitHub deletes it on January 10. Its 256 Simulator tests passed.
-- `main` is ahead of that build. What was merged since has never been compiled on a Mac, see below.
-- GitHub has refused to start any job since December 27, 21:50 UTC, the Linux check included. The month's free minutes are most likely used up, and only the owner's account can change that. Until then, run `scripts/check-linux.sh` by hand before each merge.
+- The newest install file is `ProCam-35`, from [app build 35](https://github.com/tgao09/camera-app/actions/runs/52776002572). GitHub deletes it on January 13. Its 258 Simulator tests passed. It holds everything on `main` up to pull request 45.
+- GitHub runs jobs again since the repository became public on December 30. Mac and Linux builds are free and unlimited as long as it stays public.
 - The phone test ran once, on build 15. Its failures have fixes, and most of those are guesses until the test runs again.
 
-## On `main`, but in no build
+## New in build 35
 
-Expect a compile error or two here in the next Mac build.
+Compiled and tested in the Simulator, not yet tried on the phone.
 
 | Pull request | What |
 | --- | --- |
@@ -30,8 +29,8 @@ Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the rep
 | --- | --- | --- |
 | 6. ProRes Log 2 | A time scale of 600 rounded the frame times | In build 33, unproven |
 | 7. ProRes, fallback | The limit was too strict for Apple's own recorder | In build 33, unproven |
-| 8. HEVC Log 2 | The phone offers Log 2 only in 4:2:2 formats, and the app asked for 4:2:0 | On `main`, in no build. Build 33 still fails here |
-| 9. Open gate | iOS refused ProRes RAW inside the phone: *supported only on external storage device* | First tries in build 33, the last one only on `main` |
+| 8. HEVC Log 2 | The phone offers Log 2 only in 4:2:2 formats, and the app asked for 4:2:0 | In build 35, unproven. Build 33 still fails here |
+| 9. Open gate | iOS refused ProRes RAW inside the phone: *supported only on external storage device* | In build 35, unproven. Build 33 has only the first tries |
 | 13. Photos | 12 MP RAW wasn't listed beside ProRAW, and 48 MP sizes were read wrongly | In build 33, unproven |
 
 Proven by that test:

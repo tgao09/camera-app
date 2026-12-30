@@ -19,10 +19,10 @@ It can't see type errors in code that uses Apple's frameworks. Re-read that code
 
 ## Mac minutes
 
-- Nobody has a Mac. GitHub's cloud Macs build the app, and while the repository is private about 190 minutes a month are free.
-- Merge everything that is ready first, then run `app.yml` once. Never start a Mac build for one small change.
+- Nobody has a Mac. GitHub's cloud Macs build the app. They are free and unlimited while the repository is public.
+- Merge everything that is ready first, then run `app.yml` once. A build takes 8 to 16 minutes, so don't start one for each small change.
 - Read the whole log and fix every error in it before the next run.
-- Add each run to `docs/mac-minutes.md`. At 170 minutes in a month, stop and ask the owner.
+- Add each run to `docs/mac-minutes.md`. If the repository becomes private again, only about 190 minutes a month are free: stop at 170 and ask the owner.
 - How to start a run and read its log: `docs/spec/06-build-from-windows.md`.
 
 ## Rules

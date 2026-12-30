@@ -1,7 +1,7 @@
 # Mac minutes
 
-About 190 minutes a month are free for the whole project while the repository is private. **Stop at 170 and ask the owner.**
-GitHub bills each job's time rounded up to whole minutes. Film engine runs go in this table too.
+**The repository is public since 30 December 2026, so GitHub's standard machines, `xcode-27` included, are free and unlimited.** The table goes on as a record of the builds.
+If the repository becomes private again, about 190 minutes a month are free for the whole project. Stop at 170 then and ask the owner. GitHub then bills each job's time rounded up to whole minutes. Film engine runs go in this table too.
 
 ## December 2026
 
@@ -42,7 +42,7 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 | 27 Dec | App build 31 | both | 2 | 142 | Red: `PhotoModel.mode` is private, so the app didn't compile |
 | 27 Dec | App build 32 | both | 8 | 150 | Green: thin flares, photo crops, 252 of 252 tests. Install file `ProCam-32` until 10 January |
 | 27 Dec | App build 33 | both | 8 | 158 | Green: stabilization while recording, final flares, 256 of 256 tests. Install file `ProCam-33` until 10 January |
+| 30 Dec | App build 34 | both | 0 | 158 | Stopped before it began: build 35 has one more change. First build on a public repository |
+| 30 Dec | App build 35 | both | 16, free | 158 | Green: pull requests 40, 41, 42, 44 and 45, 258 of 258 tests. Install file `ProCam-35` until 13 January |
 
-**Since 27 Dec, 21:50 UTC, GitHub starts no jobs, not even the Linux check.** Most likely the month's free minutes are used up, because Mac minutes count tenfold and the Linux checks count too. That isn't confirmed. Don't start builds until jobs run again, and never raise a limit that costs money without the owner's word. Run `scripts/check-linux.sh` by hand before each merge meanwhile.
-
-Everything merged after build 33 (pull requests 40, 41, 42 and 44) goes into the next run.
+From 27 December, 21:50 UTC, to 30 December GitHub started no jobs, not even the Linux check, and named failed payments or the spending limit. Jobs run again since the repository became public.
