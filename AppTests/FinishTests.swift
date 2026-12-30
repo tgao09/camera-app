@@ -349,6 +349,21 @@ private struct Bench {
         }
     }
 
+    /// A thin line in the middle and one near each side, equally far out. Too dim for a flare.
+    @Test func theLensIsSofterOnOneSide() throws {
+        let lines = [24, width / 2, width - 26]
+        let picture = try makePicture { x, _ in .init(y: lines.contains(x) || lines.contains(x - 1) ? 400 : 200, cb: 512, cr: 512) }
+        let after = try withFlares(LookEffects(anamorphic: 1), picture)
+        func peak(_ line: Int, _ y: Int) throws -> Int {
+            try (-12...13).map { try Int(pixel(of: after, x: line + $0, y: y).y) }.max() ?? 0
+        }
+        let row = height / 2
+        #expect(try peak(lines[1], row) > 380)
+        #expect(try peak(lines[0], row) < peak(lines[2], row) - 8)
+        // The same side isn't equally soft at every height either.
+        #expect(try abs(peak(lines[2], 8) - peak(lines[2], row)) > 8)
+    }
+
     /// A window is as bright as a lamp, but it would lay a band over the whole picture.
     @Test func aWindowMakesNoFlare() throws {
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
