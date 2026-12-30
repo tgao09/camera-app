@@ -68,7 +68,7 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
 
 @Test func aJumpToAnotherViewIsCounted() {
     var tracker = SteadyTracker()
-    let one = scene(), other = SteadyPicture(width: one.width, height: one.height, values: one.values.reversed())
+    let one = scene().half, other = SteadyPicture(width: one.width, height: one.height, values: one.values.reversed())
     _ = tracker.follow(one)
     for _ in 0..<60 { _ = tracker.follow(other) }
     #expect(tracker.restarts == 1)
