@@ -21,6 +21,10 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
+## Not in a build yet
+
+- The camera works with the phone upright, for photos and videos. The screen turns by gravity, also while the rotation lock is on.
+
 ## What the phone test said
 
 Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the report, 11 passed.
@@ -62,10 +66,13 @@ Proven by that test:
 9. Grain at 25 and the anamorphic slider, in the preview and in exports.
 10. Exports of every kind: *Log 2*, *Share*, *Master*.
 11. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
-12. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
+12. Holding the phone upright: does the screen turn with the rotation lock on and off, does a tap focus where it landed, is the file upright in Photos, on Windows and in DaVinci Resolve?
+13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
 
 ## Known limits
 
+- No wide video while the phone is upright. The owner decided against it, see *Upright and sideways* in the camera rules.
+- The simulated anamorphic lens turns with the phone, as a real one does: its streaks run up and down in an upright take.
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.

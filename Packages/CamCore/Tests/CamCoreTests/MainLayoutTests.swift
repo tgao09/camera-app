@@ -79,8 +79,12 @@ private func layouts() -> [MainLayout] {
     #expect(picture == CGRect(x: 200, y: 0, width: 400, height: 300))
     let unit = try #require(MainLayout.unitPoint(CGPoint(x: 300, y: 75), in: picture))
     #expect(unit == CGPoint(x: 0.25, y: 0.25))
-    #expect(MainLayout.cameraPoint(unit, homeSideLeft: false) == UnitPoint2(x: 0.25, y: 0.25))
-    #expect(MainLayout.cameraPoint(unit, homeSideLeft: true) == UnitPoint2(x: 0.75, y: 0.75))
+    #expect(MainLayout.cameraPoint(unit, turn: .homeRight) == UnitPoint2(x: 0.25, y: 0.25))
+    #expect(MainLayout.cameraPoint(unit, turn: .homeLeft) == UnitPoint2(x: 0.75, y: 0.75))
+    // Upright, the sensor's top left is at the top right of the screen.
+    #expect(MainLayout.cameraPoint(CGPoint(x: 1, y: 0), turn: .upright) == UnitPoint2(x: 0, y: 0))
+    #expect(MainLayout.cameraPoint(CGPoint(x: 1, y: 1), turn: .upright) == UnitPoint2(x: 1, y: 0))
+    #expect(MainLayout.cameraPoint(CGPoint(x: 0, y: 0), turn: .upright) == UnitPoint2(x: 0, y: 1))
     #expect(MainLayout.unitPoint(CGPoint(x: 100, y: 75), in: picture) == nil)
 }
 

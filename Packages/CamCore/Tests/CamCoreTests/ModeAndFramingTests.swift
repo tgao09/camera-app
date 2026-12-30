@@ -30,6 +30,10 @@ private let screen = CGSize(width: 874, height: 402)
     let frame = FramingGuide.r16x9.frame(in: picture)
     #expect(frame.width == picture.width && frame.height == picture.height)
     #expect(FramingGuide.r1x1.frame(in: .zero) == .zero)
+    // The same part of the sensor, on a picture that stands upright.
+    let upright = FramingGuide.r239.frame(in: CGRect(x: 0, y: 100, width: 300, height: 400), isUpright: true)
+    #expect(upright.minY == 100 && upright.height == 400)
+    #expect(abs(upright.height / upright.width - 2.39) < 0.01 && abs(upright.midX - 150) < 0.01)
 }
 
 @Test func atMostTwoGuidesAndTheFirstIsNoted() {
@@ -46,6 +50,7 @@ private let screen = CGSize(width: 874, height: 402)
     guides.toggle(.r1x1)
     #expect(guides.isEmpty)
     #expect(FramingGuide.choices.map(\.label) == ["4:3", "16:9", "2.39:1", "9:16", "1:1"])
+    #expect(FramingGuide.choices.map { $0.label(isUpright: true) } == ["3:4", "9:16", "1:2.39", "16:9", "1:1"])
 }
 
 private func modes(_ source: VideoMode.Source, _ codec: VideoCodec? = nil) -> [VideoMode] {

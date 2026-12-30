@@ -272,7 +272,7 @@ struct MakeCopyScreen: View {
             Section {
                 Picker("Crop", selection: $framing) {
                     Text("Full picture").tag(FramingGuide.none)
-                    ForEach(crops, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(crops, id: \.self) { Text($0.label(isUpright: take.plan?.turn?.isUpright ?? false)).tag($0) }
                 }
             } footer: {
                 Text("The recorded take stays untouched. ProCam exports while the app is open. The file goes beside the take in the library, and from there you can save it to Photos.")

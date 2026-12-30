@@ -13,7 +13,7 @@ Four layers of testing, cheapest first. Only the last one needs the phone. What 
 
 - Test shaders by rendering offscreen and reading pixels back. Compare with the `CamCore` function that defines the result, never with a saved picture.
 - Give every asynchronous test a 10-second limit.
-- **Screenshots:** one test launches each main screen in landscape with the fake camera and adds a PNG of each to the test result as an attachment. `scripts/publish-screenshots.sh` puts them on the `ci/screenshots` branch, where Claude can fetch them. A window snapshot leaves out Metal layers, so in tests `CameraView` draws the last frame offscreen and shows it as an image. Look at them before calling a screen done.
+- **Screenshots:** one test launches each main screen sideways, and two of them upright, with the fake camera and adds a PNG of each to the test result as an attachment. `scripts/publish-screenshots.sh` puts them on the `ci/screenshots` branch, where Claude can fetch them. A window snapshot leaves out Metal layers, so in tests `CameraView` draws the last frame offscreen and shows it as an image. Look at them before calling a screen done.
 - The Simulator has no camera, no Pro Video Storage and no ProRes encoder. Tests that need those are skipped with a reason, not faked.
 
 ## The phone test

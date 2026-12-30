@@ -189,7 +189,7 @@ private func render(_ frame: CameraFrame, _ settings: PreviewSettings, area: Pre
             let frame = try plainFrame(pixel, colour: colour)
             let textures = try #require(PreviewTextures(frame, cache: cache))
             var uniforms = PreviewUniforms(frame: frame, settings: PreviewSettings(), clipISO: 100, scale: 1,
-                                           isUpsideDown: false)
+                                           turn: .homeRight)
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = target
             pass.colorAttachments[0].loadAction = .clear
@@ -292,9 +292,14 @@ private func render(_ frame: CameraFrame, _ settings: PreviewSettings, area: Pre
     #expect(picture.at(60 + place.x, place.y).isNear(red))
 
     var turned = fullArea
-    turned.isUpsideDown = true
+    turned.turn = .homeLeft
     let other = try render(frame, settings, area: turned)
     #expect(other.at(FakePattern.width - 1 - place.x, FakePattern.height - 1 - place.y).isNear(red))
+
+    // Upright, the top left of the sensor is at the top right.
+    let tall = PreviewArea(size: CGSize(width: 360, height: 640), scale: 3, turn: .upright)
+    #expect(tall.pictureRect(frame: CGSize(width: FakePattern.width, height: FakePattern.height)) == CGRect(x: 0, y: 0, width: 360, height: 640))
+    #expect(try render(frame, settings, area: tall).at(FakePattern.height - 1 - place.y, place.x).isNear(red))
 }
 
 @Test func fitIsCentred() {

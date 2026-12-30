@@ -20,7 +20,7 @@ These docs describe the app as it is on `main` and the reasons that the code can
 
 ## The app
 
-ProCam has two modes on one screen, in landscape only.
+ProCam has two modes on one screen, with the phone upright or sideways.
 
 - **Video:** records clean Apple Log 2, in ProRes 422 LT unless another format is picked, into Pro Video Storage. Open gate comes as small Log 2, as ProRes RAW, and as full-size Log made by the app. The screen shows a preview look and zebras that match the sensor's measured clip point. The file stays untouched.
 - **Photo:** saves 48 MP ProRAW, 48 MP HEIF or 12 MP plain RAW. A RAW photo can get a film look or a LUT, as often as wanted.
@@ -109,7 +109,7 @@ App/
   Store/                   files, sidecars, settings, calibrations, LUTs, looks, drives
   UI/                      SwiftUI screens and controls
   Diagnostics/             phone test, calibration, report, log
-  Support/                 Protocols.swift, Broadcaster, Fakes/, the exception shim
+  Support/                 Protocols.swift, Broadcaster, ScreenTurner, Fakes/, the exception shim
   Resources/               icon, LUTs/, looks.json, licences.json
 Packages/CamCore/          pure Swift maths and logic, tested on Linux
 Vendor/FilmEngine/         fetched by script, git-ignored except version.txt

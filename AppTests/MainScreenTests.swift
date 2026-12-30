@@ -128,7 +128,7 @@ import UIKit
     }
     windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
-    #expect(window.bounds.width > window.bounds.height)
+    #expect((window.bounds.width > window.bounds.height) == (orientation != .portrait))
     // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
     if other == nil, model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
        model.screen.sheet == nil {       // a sheet covers the picture
@@ -147,6 +147,9 @@ import UIKit
     try await eventually { model.takes.secondsLeft != nil }
     try await screenshot(model, "idle")
     try await screenshot(model, "idle-turned", orientation: .landscapeLeft)
+    model.settings.framingGuides = [.r239]
+    try await screenshot(model, "upright", orientation: .portrait)
+    model.settings.framingGuides = []
 
     model.screen.focus.tap(at: CGPoint(x: 0.6, y: 0.5), camera: UnitPoint2(x: 0.6, y: 0.5))
     model.banner.show("48 mm is a crop, and open gate always records the whole sensor.")
@@ -181,10 +184,10 @@ import UIKit
 
     model.scopes.showsHistogram = true
     model.scopes.showsGrid = true
-    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, homeSideLeft: false)
+    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, turn: .homeRight)
     try await screenshot(model, "scopes")
     model.scopes.showsFalseColour = true
-    model.scopes.level.show(gravityX: -1, y: 0, z: 0, homeSideLeft: false)
+    model.scopes.level.show(gravityX: -1, y: 0, z: 0, turn: .homeRight)
     try await screenshot(model, "scopes-false-color")
 
     model.screen.show(photo: true)
@@ -194,6 +197,7 @@ import UIKit
     model.scopes.showsGrid = false
     model.scopes.showsFalseColour = false
     try await screenshot(model, "photo")
+    try await screenshot(model, "photo-upright", orientation: .portrait)
     model.screen.show(photo: false)
     try await eventually { !model.screen.isPhoto }
 
@@ -214,4 +218,15 @@ import UIKit
     try await takeScreenshotsOfTheGuides()
     try await takeScreenshotsOfTheBakedLook()
     try await takeScreenshotsOfPhotoMode()
+}
+
+@MainActor @Test func theScreenTurnsWithThePhone() {
+    #expect(ScreenTurner.mask(for: .upright, hold: .free) == .portrait)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .free) == .landscapeLeft)
+    #expect(ScreenTurner.mask(for: .homeRight, hold: .free) == .landscapeRight)
+    // The calibration and the phone test stay sideways, and a take stays as it began.
+    #expect(ScreenTurner.mask(for: .upright, hold: .sideways) == .landscapeRight)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .sideways) == .landscapeLeft)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .asItIs) == nil)
+    #expect(ScreenTurner.mask(for: nil, hold: .free) == .allButUpsideDown)
 }

@@ -270,8 +270,10 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         func even(_ points: CGFloat, _ limit: Int) -> Int {
             max(2, Int(min(points * area.scale, CGFloat(limit)) / divisor) / 2 * 2)
         }
-        let width = even(picture.width, CVPixelBufferGetWidth(job.frame.pixelBuffer))
-        let height = even(picture.height, CVPixelBufferGetHeight(job.frame.pixelBuffer))
+        // The look is drawn as the sensor sees the picture, and turned afterwards.
+        let (across, down) = area.turn.isUpright ? (picture.height, picture.width) : (picture.width, picture.height)
+        let width = even(across, CVPixelBufferGetWidth(job.frame.pixelBuffer))
+        let height = even(down, CVPixelBufferGetHeight(job.frame.pixelBuffer))
         if let spareLookTexture, spareLookTexture.width == width, spareLookTexture.height == height {
             return spareLookTexture
         }
@@ -286,7 +288,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     private func pictureRect(of job: Job, in area: PreviewArea) -> CGRect {
         let frame = CGSize(width: CVPixelBufferGetWidth(job.frame.pixelBuffer),
                            height: CVPixelBufferGetHeight(job.frame.pixelBuffer))
-        return PreviewFit.rect(frame: frame, in: area.size, scale: area.scale)
+        return area.pictureRect(frame: frame)
     }
 
     private func encodePicture(_ job: Job, textures: PreviewTextures, area: PreviewArea, target: any MTLTexture,
@@ -309,7 +311,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
 
         var uniforms = PreviewUniforms(frame: job.frame, settings: job.settings, clipISO: job.clipISO,
-                                       scale: area.scale, isUpsideDown: area.isUpsideDown)
+                                       scale: area.scale, turn: area.turn)
         uniforms.hasLook = lookTexture == nil ? 0 : 1
         let picture = pictureRect(of: job, in: area)
         encoder.setRenderPipelineState(pipeline)

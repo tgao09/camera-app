@@ -188,9 +188,15 @@ extension CaptureEngine {
 
     // MARK: What the recorder needs from the camera
 
+    /// `turn` nil: nobody looks at the screen, so gravity alone decides.
+    func fileDegrees(_ turn: ScreenTurn?) -> Double {
+        let level = rotation.map { Double($0.videoRotationAngleForHorizonLevelCapture) }
+        return turn?.fileDegrees(level: level) ?? level ?? 0
+    }
+
     private func recorderSetup(for plan: TakePlan, layout: CaptureLayout, url: URL) throws -> RecorderSetup {
         // Frozen here. A phone that is turned during a take doesn't turn the picture.
-        let angle = Double(rotation?.videoRotationAngleForHorizonLevelCapture ?? 0)
+        let angle = fileDegrees(plan.turn)
         if let movieOutput {
             // This connection turns no pixels either. It only writes the angle into the file.
             if !plan.mode.isRAW, let connection = movieOutput.connection(with: .video),

@@ -24,7 +24,7 @@ The types themselves are in the code and aren't repeated here. This tab says whe
 - Everything crossing a queue is `Sendable`. Types that wrap Apple buffers are `@unchecked Sendable` and immutable after creation.
 - Units are in the name or fixed here: seconds, stops (EV), Kelvin, bytes, pixels. Log code values are 0 to 1, where 0 is 10-bit code 64 and 1 is code 940.
 - Linear light uses 1.0 = 100% reflectance, so 18% grey is 0.18 and Apple Log tops out at 12.0.
-- Focus points are 0...1 in sensor space, (0,0) at the top left in landscape right. Lens position is 0 near to 1 far.
+- Focus points are 0...1 in sensor space, (0,0) at the top left with the phone sideways and its home side right. `ScreenTurn` in `CamCore/Layout` holds how the phone is held, and turns places on the screen into places on the sensor. Lens position is 0 near to 1 far.
 - **A new field in a type that is saved to disk must be optional.** Swift's own `Codable` refuses older files otherwise. That is why `anamorphic`, `flareTint` and `flareHue` in `FilmSettings` and `LookEffects` are computed from optional storage.
 - Raw values of saved enums never change. `FramingGuide.r4x5` isn't offered any more, but old takes have it.
 

@@ -70,7 +70,8 @@ struct LookEditor: View {
                     .accessibilityAddTraits(isPicked ? .isSelected : [])
                     // Films shot with such lenses are this wide, so the frame is one tap away.
                     if slider == .anamorphic, value > 0 {
-                        ChoiceChip(title: FramingGuide.r239.label, isOn: model.settings.framingGuides.contains(.r239)) {
+                        ChoiceChip(title: FramingGuide.r239.label(isUpright: model.turner.turn.isUpright),
+                                   isOn: model.settings.framingGuides.contains(.r239)) {
                             model.settings.framingGuides.toggle(.r239)
                         }
                     }

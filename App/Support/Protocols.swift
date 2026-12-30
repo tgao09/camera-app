@@ -93,7 +93,8 @@ protocol CameraControlling: Actor {
     /// `url` is the final place of the file. WP-25 picks it, or iOS does on an external drive (WP-52).
     func startRecording(_ plan: TakePlan, to url: URL) async throws
     func stopRecording(reason: String) async throws -> TakeResult
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto
+    /// `turn` is how the screen shows the picture. nil = as gravity says.
+    func capturePhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> CapturedPhoto
     /// For the test bench and the report.
     func diagnostics() async -> CameraDiagnostics
 }

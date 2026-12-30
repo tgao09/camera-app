@@ -46,6 +46,7 @@ Read on December 25 and 26, 2026.
 - [TN3104, recording ProRes](https://developer.apple.com/documentation/technotes/tn3104-recording-video-in-apple-prores)
 - [Apple Log 2 and photo capture](https://developer.apple.com/documentation/avfoundation/avcapturecolorspace/applelog2)
 - Developer forum threads [807734](https://developer.apple.com/forums/thread/807734), [814335](https://developer.apple.com/forums/thread/814335), [835263](https://developer.apple.com/forums/thread/835263) and [839021](https://developer.apple.com/forums/thread/839021)
+- [WWDC26 on the dynamic aspect ratio](https://developer.apple.com/videos/play/wwdc2026/341/), and the UIKit header `UIWindowScene.h` of iOS 27.2 for turning the screen, read on December 30
 - [Copying app files to Windows](https://support.apple.com/en-afri/120402)
 - [Apple account limits](https://developer.apple.com/support/compare-memberships/)
 

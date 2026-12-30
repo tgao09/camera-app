@@ -112,10 +112,7 @@ public struct MainLayout: Equatable, Sendable {
         return CGPoint(x: (point.x - picture.minX) / picture.width, y: (point.y - picture.minY) / picture.height)
     }
 
-    /// `homeSideLeft`: the phone is turned the other way round, and the picture is drawn rotated by 180 degrees.
-    public static func cameraPoint(_ unit: CGPoint, homeSideLeft: Bool) -> UnitPoint2 {
-        homeSideLeft ? UnitPoint2(x: 1 - unit.x, y: 1 - unit.y) : UnitPoint2(x: unit.x, y: unit.y)
-    }
+    public static func cameraPoint(_ unit: CGPoint, turn: ScreenTurn) -> UnitPoint2 { turn.cameraPoint(x: unit.x, y: unit.y) }
 
     public static let focusBoxSize = 76.0
     public static let focusSliderSize = CGSize(width: 44, height: 130)

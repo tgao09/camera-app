@@ -104,7 +104,7 @@ struct PhotoViewer: View {
         return HStack(spacing: 6) {
             Text("Crop").font(.system(size: 13)).foregroundStyle(.white.opacity(0.8))
             ForEach([FramingGuide.none] + FramingGuide.choices, id: \.self) { choice in
-                ChoiceChip(title: choice == .none ? "Full" : choice.label, isOn: framing == choice) {
+                ChoiceChip(title: choice == .none ? "Full" : choice.label(isUpright: photo.sidecar.turn?.isUpright ?? false), isOn: framing == choice) {
                     Task { await model.photo.setFraming(choice, of: photo) }
                 }
             }

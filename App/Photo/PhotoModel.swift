@@ -165,18 +165,18 @@ struct SavedPhoto: Identifiable, Hashable, Sendable {
             inProgress -= 1
             time.end()
         }
-        let look = self.look, stop = camera.snapshot.stop, files = self.files
+        let look = self.look, stop = camera.snapshot.stop, files = self.files, turn = InterfaceSide.turn
         // Apple's own HEIF is finished already.
         let framing = mode == .heif48 ? .none : settings.framingGuides.main
         let wantsFinished = mode != .heif48 && settings.finishesPhotos
         // Beside the exposure, so that looking into the folder doesn't hold up the shutter.
         let reserving = Task.detached(priority: .userInitiated) { try files.reserve(stop) }
         do {
-            let photo = try await camera.camera.capturePhoto(mode)
+            let photo = try await camera.camera.capturePhoto(mode, turn: turn)
             warnAboutExposure(of: photo)
             let saving = Task.detached(priority: .userInitiated) {
                 let place = try await reserving.value
-                return SavedPhoto(id: place.sidecar, sidecar: try files.save(photo, at: place, look: look, framing: framing,
+                return SavedPhoto(id: place.sidecar, sidecar: try files.save(photo, at: place, look: look, framing: framing, turn: turn,
                                                                                wantsFinished: wantsFinished))
             }
             let small = await Task.detached(priority: .userInitiated) { PhotoPictures.small(from: photo.fileData) }.value

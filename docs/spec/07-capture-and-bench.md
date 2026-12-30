@@ -49,7 +49,7 @@ If the reserved space can't be read during a take, the app keeps recording and c
 - A layout gets two tries, and with stabilization on a third without it. Failures are remembered by mode and `DeviceInfo.layoutKey`. When a mode has two layouts and both failed, it starts over with the first, because the cause may be gone. Heat, calls, storage and drives never count against a layout.
 - If a recorder fails within the first 2 seconds, the layout is marked as failed, the next one is applied, and the error is shown. The take isn't restarted by itself.
 - 24 to 48 mm and 100 to 200 mm only change the zoom, also during a take. Another lens sets the session up again and is refused during a take. Open gate and RAW have no 48 and 200 mm.
-- Pixels never rotate. The horizon angle is written as the track transform, frozen at the start of a take.
+- Pixels never rotate. How the phone was held is written as the track transform, frozen at the start of a take. An upright 4K take is 3840 x 2160 in the file and is shown as 2160 x 3840.
 - `FrameTap` reads each frame's exposure from its Exif attachment and its color from its tags.
 
 ## Recorders (WP-11)
@@ -65,7 +65,7 @@ If the reserved space can't be read during a take, the app keeps recording and c
 - `PreviewRenderer` keeps only the newest frame, has at most 2 in flight, and never makes the recorder wait.
 - The order is: luma and chroma to Log codes, decode, look or normal view, then zebras or false color. Zebras always come from the clean Log codes, never from the picture with the look.
 - Look textures are as large as the picture on the screen, never larger than the frame. From thermal level serious on, they have half that size and every second frame is drawn.
-- The picture is fitted with black bars. In `landscapeLeft` it is turned by 180 degrees, so the camera's origin is at the bottom right. `CameraView(model:onPictureRect:)` reports the picture's rectangle, which taps and guides need.
+- The picture is fitted with black bars. It is turned as `ScreenTurn` says: by 90 degrees when the phone is upright, by 180 with the home side left. Looks are drawn before that, as the sensor sees the picture. `CameraView(model:onPictureRect:)` reports the picture's rectangle, which taps and guides need.
 - While a look is being prepared, the last picture stays for up to 500 ms, then the normal view shows. If a look fails, the normal view and one banner show.
 - `PreviewColour.h` holds the frame decode for all shaders, and `FrameDecode(colour)` fills its uniforms. New shaders include it instead of typing the numbers again.
 - `.photoPreview` frames get red stripes from 253 of 255 and no amber. `.rawPreviewYCbCr` frames are turned into Log 2 codes first.

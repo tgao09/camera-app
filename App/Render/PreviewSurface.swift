@@ -19,10 +19,15 @@ enum PreviewFit {
 struct PreviewArea: Equatable, Sendable {
     var size: CGSize            // points
     var scale: CGFloat          // pixels per point
-    /// The phone is held with its home side left, so the picture has to turn by 180 degrees.
-    var isUpsideDown = false
+    /// How far the camera's picture has to turn.
+    var turn = ScreenTurn.homeRight
 
     var pixelSize: CGSize { CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()) }
+
+    /// Where a frame of this size stands, in points, once it is turned.
+    func pictureRect(frame: CGSize) -> CGRect {
+        PreviewFit.rect(frame: turn.isUpright ? CGSize(width: frame.height, height: frame.width) : frame, in: size, scale: scale)
+    }
 }
 
 enum PreviewEvent: Sendable {
