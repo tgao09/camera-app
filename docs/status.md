@@ -5,7 +5,7 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 ## In short
 
 - Every planned part is built and on `main`: video, photos, looks, exports, library and the phone test.
-- The newest install file is `ProCam-35`, from [app build 35](https://github.com/tgao09/camera-app/actions/runs/52776002572). GitHub deletes it on January 13. Its 258 Simulator tests passed. It holds everything on `main` up to pull request 45.
+- The newest install file is `ProCam-52`, from [app build 52](https://github.com/tgao09/camera-app/actions/runs/52819627039). GitHub deletes it on January 13. It holds everything on `main` up to pull requests 49, 54 and 55. All its code passed 264 of 264 Simulator tests in build 54, together with a branch that hides the controls.
 - GitHub runs jobs again since the repository became public on December 30. Mac and Linux builds are free and unlimited as long as it stays public.
 - The phone test ran again on December 30, on build 35 with iOS 27.4: 14 of 15 checks passed. Only 12 MP RAW photos failed.
 
@@ -19,16 +19,14 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
-## Merged after build 35
-
-Passed all 259 Simulator tests in build 46, which made no install file.
+## New in build 52
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 - The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
 - **Hidden controls (WP-21):** an eye clears the picture down to the zebras, the record button, the timecode and warnings. The values fold into one small pill until they are needed. Checked on the screenshots of build 54, not yet on the phone.
-- The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on. Not part of build 46: it compiled in build 44, where one screenshot test was too impatient. The fix for that hasn't run on a Mac yet.
+- The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on.
 
 ## What the phone test said
 
@@ -36,11 +34,11 @@ Build 35, December 30, iPhone 18 Pro with iOS 27.4. Checks 6 to 9, which failed 
 
 | Finding | State |
 | --- | --- |
-| **12 MP RAW photos** (check 13): iOS lists only ProRAW, on all three lenses, in every setup and format of our session | Open. The next build also asks plain sessions with the `.photo` preset, to see whether our session is in the way |
+| **12 MP RAW photos** (check 13): iOS lists only ProRAW, on all three lenses, in every setup and format of our session | Open. Build 52 also asks plain sessions with the `.photo` preset, to see whether our session is in the way |
 | **ProRes RAW records inside the phone**, 238 frames in 10 seconds, none dropped, and the file can be read back | Works. It went to ordinary space, because the first frames said that white balance wasn't locked yet. The app now waits longer, so the next test tells whether the reserved space takes RAW too |
 | **The reserved space is never refilled:** `replenishCapacity` fails with -17210 at once, 30.8 of 50 GB left | Open, only a note. Apple documents no such code |
 | The clip point is the same at f/4 and f/1.48, less than 1 code apart | The calibration no longer closes the iris, whose blades can be heard and felt |
-| A film look could stay off after the app was left, because iOS stops all drawing in the background | Fixed, not yet in a build tried on the phone |
+| A film look could stay off after the app was left, because iOS stops all drawing in the background | Fixed in build 52, not tried on the phone yet |
 
 Proven by the two tests:
 
@@ -54,7 +52,7 @@ Proven by the two tests:
 
 ## Next
 
-1. Repeat check 13 on a build newer than 35. If a line `rawTypes.fresh …` in the report names a type other than `l64r`, set the 12 RAW session up that way. If none does, iOS doesn't give plain RAW photos on this phone: hide the mode, or take the picture from a ProRes RAW frame if the owner asks.
+1. Repeat check 13 on build 52 or newer. If a line `rawTypes.fresh …` in the report names a type other than `l64r`, set the 12 RAW session up that way. If none does, iOS doesn't give plain RAW photos on this phone: hide the mode, or take the picture from a ProRes RAW frame if the owner asks.
 
 ## Only the phone can tell
 
