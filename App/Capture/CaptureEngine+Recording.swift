@@ -147,7 +147,7 @@ extension CaptureEngine {
         await endTake(reason: session.isInterrupted ? "interrupted" : "error: \(message)")
         say(message)
         // The status is only a text, but the result names the cause.
-        let unrelated = [RecordError.tooSlow, .storageRefused, .badSound].map { "error: \($0.reason)" }
+        let unrelated = [RecordError.tooSlow, .storageRefused, .badSound, .diskFull].map { "error: \($0.reason)" }
         if blamesLayout, !unrelated.contains(state.value.endedTake?.endReason ?? "") { await fallBack(from: failed.layout, plan: failed.plan) }
     }
 
@@ -208,10 +208,17 @@ extension CaptureEngine {
             settings = try writerSettings(videoOutput, mode: plan.mode, url: url)
         }
         if plan.mode.isRAW {
-            guard let recommended = try ObjC.catching("recommendedMovieMetadata", {
-                videoOutput.recommendedMovieMetadata(forVideoCodecType: codec, assetWriterOutputFileType: .mov)
-            }) else { throw CameraError.layout("no metadata for \(codec.rawValue)") }
-            metadata = recommended
+            do {
+                guard let recommended = try ObjC.catching("recommendedMovieMetadata", {
+                    videoOutput.recommendedMovieMetadata(forVideoCodecType: codec, assetWriterOutputFileType: .mov)
+                }) else { throw CameraError.layout("no metadata for \(codec.rawValue)") }
+                metadata = recommended
+            } catch {
+                // Like the settings, iOS may keep this for drives. The frames carry color values too, and a take shows more
+                // than none. The phone test says so when a file has no metadata.
+                guard TakeRules.isInsidePhone(url) else { throw error }
+                Log.warning(.camera, "RAW without its metadata", ["error": "\(error)"])
+            }
         }
         return RecorderSetup(videoSettings: settings, metadata: metadata,
                              timeScale: plan.mode.rate.mediaTimeScale(recommended: videoOutput.recommendedMediaTimeScaleForAssetWriter),

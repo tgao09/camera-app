@@ -234,5 +234,6 @@ struct StorageCheck: BenchCheck {
         bench.note("remainingAfterBytes", Double(storage.state.remainingBytes))
         // The space works without a refill, so a slow one is a note and not a failure.
         if !isDone { bench.note("refill", "not done within a minute") }
+        else { bench.note("refill", storage.refillProblem ?? "done") }
     }
 }

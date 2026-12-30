@@ -53,7 +53,7 @@ These are settled for building. tony is away and asked for as much as possible t
 
 - **RAW preview:** the plan says Apple has no ready-made preview for ProRes RAW. The iOS 27 headers do offer one. A second video output with `deliversPreviewSizedOutputBuffers` gives small 4:2:2 frames, so we don’t have to develop RAW just to frame a shot.
 - **Film model:** the plan wanted one written from scratch with no outside code. Reusing Vogel saves most of versions 3 and 4 and has a license that allows it. If its build fails, our own LUT renderer carries the looks.
-- **Codec list:** Apple reports only ProRes for Log 2 in 4:2:2. HEVC Log 2 therefore uses the 4:2:0 10-bit format.
+- **Codec list:** Apple reports only ProRes for Log 2 in 4:2:2. HEVC Log 2 is therefore recorded in 4:2:0 10-bit. The camera format behind it may be 4:2:2, because this phone offers Log 2 in no other (tab 02).
 - **Clip knee:** still two numbers per channel, but fitted separately for red, green and blue.
 
 ## Architecture

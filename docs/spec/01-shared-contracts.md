@@ -522,7 +522,7 @@ Three helpers are shared by everyone:
 
 - `BannerModel` (`model.banner`): `show(_ text:)` or `show(_ error:)` puts a message in the one line at the top. `show(_:action:)` adds a button to it. Pass it to your model at `init`.
 - `model.addFrameConsumer(_:)` and `removeFrameConsumer(_:)`: for something that wants frames for a while, such as a calibration run. Don't call `setConsumers` on the camera yourself.
-- `Broadcaster<Value>` (`App/Support/Broadcaster.swift`): the latest value plus any number of `AsyncStream`s, callable from any queue. Use it for `snapshots()`, `statuses()` and `states()`.
+- `Broadcaster<Value>` (`App/Support/Broadcaster.swift`): the latest value plus any number of `AsyncStream`s, callable from any queue. A listener that ends never takes the lock a sender holds, or both would wait for ever. Use it for `snapshots()`, `statuses()` and `states()`.
 
 `AppInfo` holds the version, the build number and the commit of the build, for the report.
 

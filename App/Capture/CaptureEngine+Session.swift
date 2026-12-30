@@ -137,12 +137,12 @@ extension CaptureEngine {
             try setUp(camera, format: format, mode: mode, stop: stop)
             try setUpPhotoOutput(for: format, mode: mode)
             // The lists may be incomplete until the commit, so a miss here isn't final.
-            _ = try choosePixelFormats(layout: layout, format: format)
+            _ = try choosePixelFormats(layout: layout, format: format, mode: mode)
             try settleConnections()
             configureButton(for: camera, format: format, mode: mode, stop: stop, layout: layout)
         }
         try inConfiguration {
-            guard try choosePixelFormats(layout: layout, format: format) else {
+            guard try choosePixelFormats(layout: layout, format: format, mode: mode) else {
                 throw CameraError.layout("the output doesn't offer the format's own pixels")
             }
             if let video = mode.video { try chooseMovieCodec(for: video) }
@@ -198,7 +198,7 @@ extension CaptureEngine {
         return try body()
     }
 
-    private func leaveCustomExposure(of camera: AVCaptureDevice?) throws {
+    func leaveCustomExposure(of camera: AVCaptureDevice?) throws {
         guard let camera, camera.exposureMode == .custom, camera.isExposureModeSupported(.continuousAutoExposure) else { return }
         try locked(camera) {
             try ObjC.catching("exposureMode") { camera.exposureMode = .continuousAutoExposure }
@@ -349,12 +349,14 @@ extension CaptureEngine {
 
     // MARK: Pixels and codecs
 
-    /// The recording output delivers exactly what the sensor format holds. False when it isn't offered, or not yet.
-    private func choosePixelFormats(layout: CaptureLayout, format: AVCaptureDevice.Format) throws -> Bool {
+    /// The recording output delivers exactly what the sensor format holds, or half of its color rows for HEVC, which
+    /// takes no more. False when it isn't offered, or not yet.
+    private func choosePixelFormats(layout: CaptureLayout, format: AVCaptureDevice.Format, mode: CaptureMode) throws -> Bool {
         var isComplete = true
         if let videoOutput {
             let own = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-            isComplete = try setPixelFormat([own], on: videoOutput)
+            let isHEVC = mode.video.map { $0.usesAppleLog && $0.codec == .hevc10 } ?? false
+            isComplete = try setPixelFormat((isHEVC ? [kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange] : []) + [own], on: videoOutput)
         }
         if let previewOutput {
             // Photo mode shows Apple's 8-bit picture.

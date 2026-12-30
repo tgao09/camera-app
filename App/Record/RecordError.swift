@@ -43,7 +43,7 @@ enum RecordError: LocalizedError {
             case .error: "Pro Video Storage can’t be read."
             case .busy, .ready: "Pro Video Storage is busy. Try again in a moment."
             }
-        case .storageRefused: "iOS doesn’t let this app use Pro Video Storage. Record HEVC instead."
+        case .storageRefused: "iOS doesn’t let this app use Pro Video Storage for this recording."
         case .needsProStorage: "ProRes can only be recorded to Pro Video Storage or to a drive."
         case .wrongFrameSize: "The camera delivered the wrong picture size, so the take was stopped."
         case .noFrames: "The camera delivered no picture."

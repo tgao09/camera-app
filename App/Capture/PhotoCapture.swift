@@ -101,10 +101,15 @@ extension CaptureEngine {
     /// Together with the format, which decides about the sizes. All of this is slow once the session runs.
     /// Plain RAW gets a setup of its own: beside ProRAW, 48 MP and responsive capture, iOS listed no Bayer type on tony's phone.
     func setUpPhotoOutput(for format: AVCaptureDevice.Format, mode: CaptureMode) throws {
+        let isPlainRAW = mode == .photo(.bayer12)
+        try setUpPhotoOutput(for: format, proRAW: !isPlainRAW, responsive: !isPlainRAW, large: !isPlainRAW)
+    }
+
+    private func setUpPhotoOutput(for format: AVCaptureDevice.Format, proRAW: Bool, responsive: Bool, large: Bool) throws {
         guard let photoOutput else { return }
-        let isPlainRAW = mode == .photo(.bayer12), sizes = format.supportedMaxPhotoDimensions
-        let size = isPlainRAW ? FormatChoice.photoSizeIndex(for: .bayer12, in: sizes.map(\.pixels)).map { sizes[$0] }
-            : sizes.max { $0.pixels < $1.pixels }
+        let sizes = format.supportedMaxPhotoDimensions
+        let size = large ? sizes.max { $0.pixels < $1.pixels }
+            : FormatChoice.photoSizeIndex(for: .bayer12, in: sizes.map(\.pixels)).map { sizes[$0] }
         if let largest = size,
            largest.pixels != photoOutput.maxPhotoDimensions.pixels {
             try ObjC.catching("maxPhotoDimensions") { photoOutput.maxPhotoDimensions = largest }
@@ -112,12 +117,12 @@ extension CaptureEngine {
         if photoOutput.maxPhotoQualityPrioritization != .balanced {
             try ObjC.catching("maxPhotoQualityPrioritization") { photoOutput.maxPhotoQualityPrioritization = .balanced }
         }
-        if photoOutput.isAppleProRAWSupported, photoOutput.isAppleProRAWEnabled == isPlainRAW {
-            try ObjC.catching("isAppleProRAWEnabled") { photoOutput.isAppleProRAWEnabled = !isPlainRAW }
+        if photoOutput.isAppleProRAWSupported, photoOutput.isAppleProRAWEnabled != proRAW {
+            try ObjC.catching("isAppleProRAWEnabled") { photoOutput.isAppleProRAWEnabled = proRAW }
         }
         // Lets the next photo start while the last one is still being processed.
-        if photoOutput.isResponsiveCaptureSupported, photoOutput.isResponsiveCaptureEnabled == isPlainRAW {
-            try ObjC.catching("isResponsiveCaptureEnabled") { photoOutput.isResponsiveCaptureEnabled = !isPlainRAW }
+        if photoOutput.isResponsiveCaptureSupported, photoOutput.isResponsiveCaptureEnabled != responsive {
+            try ObjC.catching("isResponsiveCaptureEnabled") { photoOutput.isResponsiveCaptureEnabled = responsive }
         }
     }
 
@@ -131,7 +136,7 @@ extension CaptureEngine {
         }
         Log.info(.camera, "photo output", [
             "lens": lens.rawValue, "offered": offered.map(\.rawValue).joined(separator: " "),
-            "raw": (photoOutput?.availableRawPhotoPixelFormatTypes ?? []).map(FormatCatalog.fourCharacters).joined(separator: " "),
+            "raw": rawPhotoTypes,
             "sizes": format.supportedMaxPhotoDimensions.map { "\($0.width)x\($0.height)" }.joined(separator: " "),
             "responsive": photoOutput?.isResponsiveCaptureEnabled ?? false,
         ])
@@ -146,6 +151,53 @@ extension CaptureEngine {
             if wanted == .bayer12, missingPhotoModes[lens]?.contains(.proRAW48) != true { offered.append(.proRAW48) }
             throw CameraError.photoNotOffered(wanted, nearest: FormatChoice.nearest(to: wanted, in: offered))
         }
+    }
+
+    private var rawPhotoTypes: String {
+        (photoOutput?.availableRawPhotoPixelFormatTypes ?? []).map(FormatCatalog.fourCharacters).joined(separator: " ")
+    }
+
+    /// For the test bench: the RAW types the photo output lists in each setup, also with formats that have no 48 MP.
+    /// The session needs a new mode afterwards.
+    func photoRAWTypes() async -> [String: String] {
+        await beginExclusive()
+        defer { endExclusive() }
+        await finishPhotos(within: .seconds(10))
+        guard photoOutput != nil, isConfigured, let device else { return [:] }
+        isConfigured = false
+        acceptsControls = false
+        var answers: [String: String] = [:]
+        func ask(_ name: String, _ change: () throws -> Void) {
+            do {
+                try inConfiguration(change)
+                answers[name] = rawPhotoTypes.isEmpty ? "none" : rawPhotoTypes
+            } catch { answers[name] = "\(error)" }
+        }
+        let format = device.activeFormat
+        for proRAW in [true, false] {
+            for responsive in [true, false] {
+                for large in [true, false] {
+                    ask("proRAW \(proRAW), responsive \(responsive), \(large ? "48" : "12") MP") {
+                        try setUpPhotoOutput(for: format, proRAW: proRAW, responsive: responsive, large: large)
+                    }
+                }
+            }
+        }
+        do { try leaveCustomExposure(of: device) } catch {      // a new format under a set exposure can crash
+            answers["formats"] = "\(error)"
+            return answers
+        }
+        let small = 4032 * 3024
+        for other in device.formats where other.supportedMaxPhotoDimensions.map(\.pixels).max() == small {
+            let size = CMVideoFormatDescriptionGetDimensions(other.formatDescription)
+            let pixels = FormatCatalog.fourCharacters(CMFormatDescriptionGetMediaSubType(other.formatDescription))
+            guard pixels == "420f", size.width * 3 == size.height * 4, size.width >= 1920 else { continue }
+            ask("format \(size.width)x\(size.height)") {
+                try locked(device) { try ObjC.catching("activeFormat") { device.activeFormat = other } }
+                try setUpPhotoOutput(for: other, proRAW: false, responsive: false, large: false)
+            }
+        }
+        return answers
     }
 
     /// From one photo mode to another on the same lens. False when that needs a new setup.

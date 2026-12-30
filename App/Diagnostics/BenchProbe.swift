@@ -7,6 +7,8 @@ import Foundation
 protocol BenchProbing: Actor {
     /// For the format of every mode: which mixes of manual values iOS says it accepts. The rest of each mix is on auto.
     func exposureMixes() -> [String: String]
+    /// In photo mode: which RAW types the photo output lists, by how it is set up.
+    func photoRAWTypes() async -> [String: String]
 }
 
 extension CaptureEngine: BenchProbing {

@@ -40,6 +40,15 @@ private let formats = [
     for photo in PhotoMode.allCases { #expect(FormatChoice.index(for: .photo(photo), in: formats) == 8) }
 }
 
+/// As on the iPhone 18 Pro: its x420 formats have no Log 2, but the video output hands the frames of x422 out as x420.
+@Test func hevcTakesTheProResFormatWhenItHasNoneOfItsOwn() {
+    let hevc = CaptureMode.video(FormatChoice.standardMode(.log2, codec: .hevc10))
+    var phone = formats
+    phone[4] = format(3840, 2160, "x420", maxFPS: 60, spaces: ["HLG_BT2020"])
+    #expect(FormatChoice.index(for: hevc, in: phone) == 2)
+    #expect(FormatChoice.index(for: hevc, in: [phone[4]]) == nil)
+}
+
 @Test func onlyOfferedModesAreListed() {
     let modes = FormatChoice.videoModes(in: formats)
     #expect(modes.count == 40)

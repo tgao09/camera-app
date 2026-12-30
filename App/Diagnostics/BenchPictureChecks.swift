@@ -149,6 +149,15 @@ struct PhotosCheck: BenchCheck {
             exposure.shutterSeconds = .manual(1.0 / 15)
             _ = try await take(.bayer12, .mm24, exposure, name, bench)
         }
+        // Without plain RAW, the report should say what iOS would offer in other setups. Last, because the camera has to
+        // be set up again afterwards.
+        if cards[.bayer12] == nil, let camera = bench.model.environment.camera as? any BenchProbing {
+            try await bench.part("rawTypes") {
+                bench.say("Asking which kinds of RAW there are.")
+                try await bench.setUp(.photo(.proRAW48))
+                for (setup, types) in await camera.photoRAWTypes() { bench.note("rawTypes.\(setup)", types) }
+            }
+        }
     }
 
     private func take(_ mode: PhotoMode, _ stop: FocalStop, _ exposure: ExposureRequest, _ name: String,

@@ -4,14 +4,14 @@ import Testing
 @testable import ProCam
 
 /// The whole test bench on the fakes, with every measuring time cut to a fiftieth.
-@MainActor private func makeModel(folders: AppFolders = .temporary(), pace: Double = 0.02) -> AppModel {
+@MainActor private func makeModel(folders: AppFolders = .temporary(), pace: Double = 0.02, freeBytes: Int64 = 100_000_000_000) -> AppModel {
     let storage = FakeProStorage()
     let factory: RecorderFactory = { _, _ in FakeRecorder(storage: storage, writesFile: true) }
     var environment = AppEnvironment.fake(folders: folders)
     environment.proStorage = storage
     environment.recorderFactory = factory
     environment.camera = FakeCamera(recorderFactory: factory)
-    environment.takeTools.freeBytes = { 100_000_000_000 }
+    environment.takeTools.freeBytes = { freeBytes }
     let model = AppModel(environment: environment)
     model.bench.tools = BenchTools(pace: pace) { lens, _ in
         CalibrationRecord(calibration: .builtIn(lens), iosBuild: DeviceInfo.iosBuild)
@@ -57,7 +57,7 @@ private func decode(_ url: URL) throws -> Report {
     return try decoder.decode(Report.self, from: Data(contentsOf: url))
 }
 
-/// Longer than other tests may take, because the pretend storage needs two seconds after each of seven takes.
+/// Longer than other tests may take, because the pretend storage needs two seconds after each of its takes.
 @MainActor @Test(.timeLimit(.minutes(2))) func theWholeBenchEndsInAReport() async throws {
     let model = makeModel(), bench = model.bench
     try await start(model)
@@ -80,15 +80,15 @@ private func decode(_ url: URL) throws -> Report {
     #expect(checks[10]?.answer?.contains("Yes") == true)
     #expect(checks[13]?.values["mm24.bayer12.iso"]?.number == 200)
     #expect(checks[15]?.values["endReason"]?.text == "interrupted")
-    // Three single takes, three open gate ones, and the one that was cut off.
+    // Three single takes, an open gate one and two tries of RAW, because the fake never writes a movie, and the one that was cut off.
     let makers = report.takes.map(\.check)
     for (id, count) in [(6, 1), (7, 1), (8, 1), (9, 3), (15, 1)] { #expect(makers.count { $0 == id } == count) }
     #expect(report.takes.allSatisfy { $0.readBack == nil && $0.readBackError != nil })
 
-    // Only the first Log and the first RAW take are kept.
+    // Only the first Log take is kept, and a RAW take only if its file can be read, which none of the fake's can.
     bench.close(on: model)
-    try await eventually { model.takes.library.count == 2 }
-    #expect(Set(model.takes.takes.map(\.plan.mode.source)) == [.log2, .rawOpenGate])
+    try await eventually { model.takes.library.count == 1 }
+    #expect(Set(model.takes.takes.map(\.plan.mode.source)) == [.log2])
 
     #expect(model.settings.benchIOSBuild == DeviceInfo.iosBuild)
     #expect(model.calibration.records[.wide24] != nil)
@@ -146,9 +146,9 @@ private func decode(_ url: URL) throws -> Report {
     #expect(!makeModel(folders: others).bench.hasBegun)
 }
 
-/// Without reserved space, recordings are left out. That is no fault of the camera.
-@MainActor @Test(.timeLimit(.minutes(1))) func openGateIsSkippedWithoutReservedSpace() async throws {
-    let model = makeModel(), bench = model.bench
+/// Without reserved space and with a full phone, recordings are left out. That is no fault of the camera.
+@MainActor @Test(.timeLimit(.minutes(1))) func openGateIsSkippedWithoutSpace() async throws {
+    let model = makeModel(freeBytes: 1_000_000_000), bench = model.bench
     try await start(model)
     defer { model.sceneChanged(to: .background) }
     let storage = try #require(model.environment.proStorage as? FakeProStorage)
@@ -160,6 +160,51 @@ private func decode(_ url: URL) throws -> Report {
     try await eventually { bench.stage == .ready(10) }
     #expect(bench.last?.status == .skipped)
     #expect(bench.last?.values["rawDual.skipped"]?.text != nil)
+}
+
+/// After a new version of the app, only what didn't pass has to be done again.
+@MainActor @Test func onlyTheOpenChecksRunAgain() async throws {
+    let folders = AppFolders.temporary()
+    var file = BenchFile(startedAt: .now, finishedAt: .now)
+    for check in BenchChecks.all {
+        file.put(BenchCheckResult(id: check.id, name: check.name, status: [4, 8].contains(check.id) ? .failed : .passed))
+    }
+    await BenchStore(folders: folders).save(file)
+    let model = makeModel(folders: folders), bench = model.bench
+    try await start(model)
+    defer { model.sceneChanged(to: .background) }
+    bench.open(on: model)
+    #expect(bench.openIDs == [4, 8])
+    bench.beginAgain()
+    #expect(bench.stage == .ready(4))
+    bench.start(on: model)
+    try await eventually { bench.stage == .ready(8) }
+    #expect(bench.file.result(of: 4)?.status == .passed)
+    // A skipped repetition keeps what the first one found.
+    bench.skip()
+    #expect(bench.stage == .finished)
+    #expect(bench.file.result(of: 8)?.status == .failed)
+    #expect(bench.file.checks.count == BenchChecks.all.count + 1)
+    #expect(bench.openIDs == [8])
+}
+
+@MainActor @Test func aRepetitionEndedByHandKeepsTheOldResult() async throws {
+    let folders = AppFolders.temporary()
+    var file = BenchFile(startedAt: .now, finishedAt: .now)
+    for check in BenchChecks.all {
+        file.put(BenchCheckResult(id: check.id, name: check.name, status: check.id == 6 ? .failed : .passed))
+    }
+    await BenchStore(folders: folders).save(file)
+    let model = makeModel(folders: folders, pace: 1), bench = model.bench
+    try await start(model)
+    defer { model.sceneChanged(to: .background) }
+    bench.open(on: model)
+    bench.beginAgain()
+    bench.start(on: model)
+    try await eventually { bench.line.hasPrefix("Recording.") }
+    bench.skip()
+    try await eventually { bench.stage == .finished }
+    #expect(bench.file.result(of: 6)?.status == .failed)
 }
 
 @MainActor @Test func screenshotsOfTheBench() async throws {

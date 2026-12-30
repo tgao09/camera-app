@@ -56,12 +56,10 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
             guard phase == .idle else { throw RecordError.alreadyUsed }
             guard !setup.videoSettings.isEmpty else { throw RecordError.noSettings }
             try TakeRules.check(plan, url: url, storage: storage)
-            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-            writer.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
-            if !setup.metadata.isEmpty { writer.metadata = setup.metadata }     // ProRes RAW can't be developed without it
+            let writer = try Self.makeWriter(url, setup)
             // Asked again once the inputs are there, in case iOS only knows by then.
             if plan.usesProStorage, writer.isProVideoStorageSupported {
-                try useProStorage(writer)
+                do { try useProStorage(writer) } catch where plan.mode.isRAW {}     // `open` asks again
             } else if plan.usesProStorage {
                 Log.warning(.record, "no Pro Video Storage before the first frame, asking again then")
             }
@@ -79,12 +77,50 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         status.send(.arming)
     }
 
+    private static func makeWriter(_ url: URL, _ setup: RecorderSetup) throws -> AVAssetWriter {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer.movieFragmentInterval = TakeRules.fragmentInterval(for: url)
+        if !setup.metadata.isEmpty { writer.metadata = setup.metadata }     // ProRes RAW can't be developed without it
+        return writer
+    }
+
     private func useProStorage(_ writer: AVAssetWriter) throws {
         do {
             try ObjC.catching("usesProVideoStorage") { writer.usesProVideoStorage = true }
         } catch {
             throw RecordError.storageRefused
         }
+    }
+
+    /// iOS doesn't document whether RAW may go into the reserved space. When it says no in any way, at the start or within
+    /// the first two seconds, the take becomes an ordinary file and begins anew. A writer that has failed can't go on.
+    private var mayStartAgain: Bool {
+        guard let plan, phase == .armed || phase == .writing else { return false }
+        return plan.mode.isRAW && plan.usesProStorage && !watchesDisk && Double(frames) < 2 * plan.mode.rate.value
+    }
+
+    private func canStartAgain(after error: any Error) -> Bool {
+        guard mayStartAgain else { return false }
+        return switch RecordError(error) {
+        case .storageRefused, .system: true
+        default: false
+        }
+    }
+
+    private func startAgainInOrdinarySpace(with frame: CameraFrame, after error: any Error) throws {
+        guard let plan, let setup, let writer else { throw RecordError.noTake }
+        Log.warning(.record, "RAW goes to ordinary space, iOS refuses the reserved one",
+                    ["error": RecordError(error).reason, "frames": frames])
+        guard (DeviceInfo.freeBytes() ?? 0) > RecordGate.diskStartBytes else { throw RecordError.diskFull }
+        if writer.status == .writing { writer.cancelWriting() }
+        let url = writer.outputURL
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        self.writer = try Self.makeWriter(url, setup)
+        (video, audio, firstFrame) = (nil, nil, nil)
+        (frames, notReady, notReadyInARow, failedAppends) = (0, 0, 0, 0)
+        gaps = FrameGapCounter(rate: plan.mode.rate)
+        watchesDisk = true
+        try open(with: frame)
     }
 
     /// The first frame sets the format and the start time of the file.
@@ -115,26 +151,17 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
 
         if plan.recordsAudio {
             let audio = try TakeAudio(codec: plan.mode.codec, start: start, early: earlySound)
-            earlySound = []
             try add(audio.input, to: writer)
             self.audio = audio
         }
-        if plan.usesProStorage, !writer.usesProVideoStorage {
-            // RAW may still be written to the phone's ordinary space. The disk is fast enough for a while, and the file is safe
-            // if it isn't: the take then ends with the reason.
-            if writer.isProVideoStorageSupported {
-                try useProStorage(writer)
-            } else if plan.mode.isRAW {
-                guard (DeviceInfo.freeBytes() ?? 0) > RecordGate.diskStartBytes else { throw RecordError.diskFull }
-                Log.warning(.record, "RAW goes to ordinary space, iOS refuses the reserved one")
-                watchesDisk = true
-            } else {
-                throw RecordError.storageRefused
-            }
+        if plan.usesProStorage, !watchesDisk, !writer.usesProVideoStorage {
+            guard writer.isProVideoStorageSupported else { throw RecordError.storageRefused }
+            try useProStorage(writer)
         }
         guard try ObjC.catching("startWriting", { writer.startWriting() }) else { throw RecordError.system(writer.error) }
         try ObjC.catching("startSession") { writer.startSession(atSourceTime: start) }
         self.video = video
+        if !mayStartAgain { earlySound = [] }       // a second file needs the same sound
         firstTime = start
         lastEnd = start
         startedAt = Date()
@@ -156,9 +183,16 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
                   frame.kind == (plan.mode.isRAW ? .bayer12 : .log2YCbCr),
                   frame.sampleBuffer.presentationTimeStamp.isNumeric else { return }
             do {
-                if phase == .armed { try open(with: frame) }
-                try write(frame, rate: plan.mode.rate)
+                do {
+                    if phase == .armed { try open(with: frame) }
+                    try write(frame, rate: plan.mode.rate)
+                } catch where canStartAgain(after: error) {
+                    try startAgainInOrdinarySpace(with: frame, after: error)
+                    try write(frame, rate: plan.mode.rate)
+                }
                 try drainSound()
+            } catch where canStartAgain(after: error) {
+                // The sound found the writer broken. The next frame begins the second file.
             } catch {
                 fail(RecordError(error))
             }
@@ -218,20 +252,25 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     func consumeAudio(_ sampleBuffer: CMSampleBuffer) {
         lock.withLock {
             guard let plan, plan.recordsAudio else { return }
-            switch phase {
-            case .armed:
+            if phase == .armed || mayStartAgain {
                 // Sound arrives before the picture of the same moment, and long before a steadied one.
                 earlySound.append(sampleBuffer)
                 let now = sampleBuffer.presentationTimeStamp
                 earlySound.removeAll { !((now - $0.presentationTimeStamp).seconds <= 3) }
+            } else if !earlySound.isEmpty {
+                earlySound = []
+            }
+            switch phase {
             case .writing, .draining:
                 do {
                     audio?.add(sampleBuffer)
                     try drainSound()
+                } catch where canStartAgain(after: error) {
+                    // The next frame begins the second file, with this sound.
                 } catch {
                     fail(RecordError(error))
                 }
-            case .idle, .broken, .closed: break
+            case .idle, .armed, .broken, .closed: break
             }
         }
     }
