@@ -21,6 +21,12 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
+## Merged after build 35
+
+Not compiled on a Mac yet.
+
+- The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
+
 ## What the phone test said
 
 Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the report, 11 passed.
@@ -58,18 +64,19 @@ Proven by that test:
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.
 6. The library with real 48 MP photos: speed, memory, swiping, selecting many.
 7. ProRAW and 12 MP RAW of one scene: equal brightness within 0.3 stops. `bayerOffsetEV` from check 13 goes into `DevelopRAW.offsetEV`.
-8. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
-9. Grain at 25 and the anamorphic slider, in the preview and in exports.
-10. Exports of every kind: *Log 2*, *Share*, *Master*.
-11. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
-12. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
+8. Highlights of ProRAW: whether the light above white is real. See **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `file`, `tones` and `limitedTones` in check 13.
+9. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
+10. Grain at 25 and the anamorphic slider, in the preview and in exports.
+11. Exports of every kind: *Log 2*, *Share*, *Master*.
+12. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
+13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
 
 ## Known limits
 
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.
-- *Straighten lines* is one slider set by eye, for video exports. RAW photos use the lens correction of Apple's decoder where the file supports it.
+- *Straighten lines* is one slider set by eye, for video exports. ProRAW at 24 mm gets no lens correction from the app, because Apple's decoder doesn't support it there. 13 and 100 mm weren't asked. Whether iOS corrects ProRAW before it writes the file is unknown.
 - The anamorphic look and gate weave exist for video only.
 - ProRes above 30 fps needs a drive and is offered in 422 LT and RAW, not in HQ.
 

@@ -222,10 +222,48 @@ kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
     output.write(light * (lamp * passed) * float4(1.0 + 0.10 * p.x, 1.0, 1.0 - 0.14 * p.x, 1.0), place);
 }
 
+/// `LiveLookMath.edgeSoftness`: how soft the lens is at a place, 0 in the middle and up to 1.2 in its worst corner.
+static float edgeSoftness(float x, float y) {
+    const float turn = 2.0 * M_PI_F;
+    float across = x - 0.10, down = y + 0.12;
+    float reach = sqrt(across * across + 0.35 * down * down);
+    float start = 0.42 + 0.07 * sin(turn * (0.35 * x + 0.60 * y) + 0.9) + 0.04 * sin(turn * (0.90 * x - 0.75 * y) + 2.6);
+    float t = max(reach - start, 0.0) / 0.80;
+    float uneven = 1.0 - 0.18 * x * y + 0.16 * sin(turn * (0.45 * x + 0.80 * y) + 4.4)
+        + 0.09 * sin(turn * (1.30 * x - 1.10 * y) + 1.7);
+    return min(t * sqrt(t) * uneven, 1.2);
+}
+
+/// The soft sides of the lens. The spot is an oval that leans with its place and has a longer tail on its outer side.
+static float3 throughEdge(texture2d<float> input, float2 uv, float amount) {
+    constexpr sampler s(filter::linear, address::clamp_to_edge);
+    float3 light = input.sample(s, uv, level(0.0)).rgb;
+    float x = uv.x * 2.0 - 1.0, y = uv.y * 2.0 - 1.0;
+    float soft = edgeSoftness(x, y) * amount;
+    if (soft <= 0.0) { return light; }
+    // `edgeWidth` of `LiveLookMath`, as a part of the width. Heights need the shape of the picture.
+    float width = soft * 4.6 / 1600.0, shape = float(input.get_width()) / float(input.get_height());
+    float2 wide = float2(1.0, 0.10 + 0.35 * x * y) * float2(width, width * shape);
+    float2 high = float2(-0.12 * x * y, 1.0) * float2(width, width * shape) * (0.45 + 0.15 * x - 0.10 * y);
+    // Sixteen places in a disc, evenly spaced across it, so that a thin upright line at 4K hardly falls into several.
+    float3 sum = float3(0.0);
+    float weights = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float across = (float(i) + 0.5) / 8.0 - 1.0, tall = sqrt(1.0 - across * across);
+        float2 spot = float2(across, (2.0 * fract(float(i) * 0.618034 + 0.5) - 1.0) * tall);
+        float weight = tall * (1.0 - 0.6 * dot(spot, spot));
+        // Light from the inner side is what ends up on the outer one.
+        spot.x *= 1.0 - (spot.x > 0.0 ? 0.25 : -0.25) * x;
+        sum += input.sample(s, uv + wide * spot.x + high * spot.y, level(0.0)).rgb * weight;
+        weights += weight;
+    }
+    return sum / weights;
+}
+
 /// Last step. Each row is wider than the one before, so a flare falls off fast near its lamp and slowly far away. Near the
 /// lamp it keeps the lamp's color, further out it gets that of the coating. What makes it uneven depends on the place
 /// alone, as in real glass, so nothing flickers. No glow around lamps: away from the lines the picture stays as it was,
-/// only softer towards its sides.
+/// only softer towards its sides (`throughEdge`).
 kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
                              texture2d<float> row1 [[texture(1)]],
                              texture2d<float> row2 [[texture(2)]],
@@ -243,11 +281,7 @@ kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
     const float flareShare = 0.075, secondShare = 0.22;
     float2 uv = (float2(place) + 0.5) / float2(size);
     float x = uv.x * 2.0 - 1.0, y = uv.y * 2.0 - 1.0;
-    float side = saturate((abs(x) - 0.45) / 0.55);
-    float2 away = float2(side * side * u.anamorphic * 3.0 / 1600.0, 0.0);
-    float3 light = input.sample(s, uv, level(0.0)).rgb * 0.28
-        + (input.sample(s, uv + away * 0.5, level(0.0)).rgb + input.sample(s, uv - away * 0.5, level(0.0)).rgb) * 0.24
-        + (input.sample(s, uv + away, level(0.0)).rgb + input.sample(s, uv - away, level(0.0)).rgb) * 0.12;
+    float3 light = throughEdge(input, uv, u.anamorphic);
 
     // Slow waves in strength, color and thickness.
     const float turn = 2.0 * M_PI_F;
