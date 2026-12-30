@@ -63,7 +63,7 @@ Proven by the two tests:
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.
 6. The library with real 48 MP photos: speed, memory, swiping, selecting many.
 7. ProRAW and 12 MP RAW of one scene: equal brightness within 0.3 stops. `bayerOffsetEV` from check 13 goes into `DevelopRAW.offsetEV`.
-8. Highlights of ProRAW: whether the light above white is real. See **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `file`, `tones` and `limitedTones` in check 13.
+8. Highlights of a look on ProRAW: natural since `extendedDynamicRangeAmount` is 0? Whether they bend softly near white is open, see **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `tones` and `stretchedTones` in check 13. Also whether halation and mist still show around lamps on photos: a clipped lamp is now 1.3 to 1.6 times white, so their glow is weaker than before.
 9. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
 10. Grain at 25 and the anamorphic slider, in the preview and in exports.
 11. Exports of every kind: *Log 2*, *Share*, *Master*.

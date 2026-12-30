@@ -218,11 +218,11 @@ struct PhotosCheck: BenchCheck {
     private func card(of photo: CapturedPhoto, _ name: String, _ bench: BenchContext) async throws -> (card: DevelopRAW.Card, light: Double) {
         bench.say("Developing it.")
         let url = FileManager.default.temporaryDirectory.appending(path: "bench-\(UUID().uuidString).dng")
-        let (card, limited, facts, file) = try await Task.detached {
+        let (card, stretched, facts, file) = try await Task.detached {
             defer { try? FileManager.default.removeItem(at: url) }
             try photo.fileData.write(to: url)
             return (try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance),
-                    try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance, highlightRange: 0),
+                    try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance, highlightRange: 2),
                     DevelopRAW.facts(try DevelopRAW.open(url, mode: photo.mode, whiteBalance: photo.whiteBalance)),
                     DevelopRAW.fileFacts(url))
         }.value
@@ -233,10 +233,10 @@ struct PhotosCheck: BenchCheck {
         bench.note("\(name).decoder", facts)
         bench.note("\(name).file", file)
         bench.note("\(name).tones", Self.text(card.tones))
-        // The same file as iOS prepares it for a normal screen. Where the two part, the curve of one begins.
-        bench.note("\(name).limitedTones", Self.text(limited.tones))
-        bench.note("\(name).limitedCardGreen", limited.green)
-        bench.note("\(name).limitedBrightest", limited.brightest)
+        // The same file as iOS stretches it for a brighter screen. Where the two part, the curve of one begins.
+        bench.note("\(name).stretchedTones", Self.text(stretched.tones))
+        bench.note("\(name).stretchedCardGreen", stretched.green)
+        bench.note("\(name).stretchedBrightest", stretched.brightest)
         let info = photo.info
         return (card, max(info.iso * info.shutterSeconds / max(info.aperture * info.aperture, 0.01), 1e-9))
     }
