@@ -79,10 +79,10 @@ public enum LiveLookMath {
     /// light in the film base can't get further.
     public static let glowShares: [(mist: Double, halation: Double)] = [(1, 1), (0.12, 0), (0.18, 0.3), (0.29, 1), (0.49, 1), (1, 1)]
 
-    /// The largest of them, 960 pixels wide or close to it. A whole number of pixels goes into each of its own, or small
+    /// The largest of them, 960 pixels on its long side or close to it. A whole number of pixels goes into each of its own, or small
     /// lamps would flicker as they move.
     public static func glowSize(width: Int, height: Int) -> (width: Int, height: Int) {
-        let step = max(2, Int((Double(width) / designWidth * 2).rounded()))
+        let step = max(2, Int((Double(max(width, height)) / designWidth * 2).rounded()))
         return (max(1, width / step), max(1, height / step))
     }
 

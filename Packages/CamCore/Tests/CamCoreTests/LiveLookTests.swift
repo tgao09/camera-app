@@ -155,9 +155,9 @@ private struct Run {
 
 @Test func aPhotoGlowsAndGrainsLikeThePreview() {
     #expect(LiveLookMath.photoGrain(scale: 1) == 1 && LiveLookMath.photoGrain(scale: 4) == 1.7)
-    // Close to 960 wide in a whole number of steps, and never empty.
+    // Close to 960 on the long side in a whole number of steps, and never empty.
     for (width, height, wanted) in [(8064, 6048, (1008, 756)), (4032, 3024, (1008, 756)), (3840, 2160, (960, 540)),
-                                    (1920, 1080, (960, 540)), (256, 144, (128, 72)), (1, 1, (1, 1))] {
+                                    (1920, 1080, (960, 540)), (2160, 3840, (540, 960)), (256, 144, (128, 72)), (1, 1, (1, 1))] {
         #expect(LiveLookMath.glowSize(width: width, height: height) == wanted)
     }
 }

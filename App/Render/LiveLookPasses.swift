@@ -32,7 +32,7 @@ final class LiveLookPasses: @unchecked Sendable {
             levels = try LiveLookMath.glowShares.indices.map { (try texture($0), try texture($0)) }
             (rim, rimPartner) = (try texture(2), try texture(2))
             // As wide in every size of the picture.
-            reach = Float(min(max(Double(size.width) * 2 / LiveLookMath.designWidth, 0.5), 2))
+            reach = Float(min(max(Double(max(size.width, size.height)) * 2 / LiveLookMath.designWidth, 0.5), 2))
         }
 
         /// For `withGlow` in the shader: the color at the rim of lamps, the light right around them, and that further out.
