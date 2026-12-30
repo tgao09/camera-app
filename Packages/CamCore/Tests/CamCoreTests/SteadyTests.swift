@@ -101,6 +101,26 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     #expect(still.zoom == 1 && still.frames == [.none, .none])
 }
 
+@Test func anExportSaysWhenItDoesNotHoldStill() throws {
+    func plan(_ motions: [SteadyMotion]) -> SteadyPlan { SteadyPlan(motions: motions, fps: 24, height: 0.5625, crop: (1, 0.5625)) }
+    let standing = plan([SteadyMotion](repeating: .none, count: 100))
+    #expect(standing.problem(losses: 0) == nil)
+    #expect(standing.problem(losses: 5) == nil)
+    #expect(try #require(standing.problem(losses: 6)).contains("parts of the take"))
+    // The first frame never counts as one with nothing to follow.
+    #expect(try #require(standing.problem(losses: 99)).contains("the picture was"))
+    let pan = plan((0..<240).map { SteadyMotion(degrees: 0, growth: 1, x: Double($0) * 0.004 + ($0.isMultiple(of: 2) ? 0.002 : -0.002), y: 0) })
+    #expect(try #require(pan.problem(losses: 0)).contains("smoother"))
+    let wild = plan((0..<240).map { SteadyMotion(degrees: 0, growth: 1, x: $0.isMultiple(of: 2) ? 0.4 : -0.4, y: 0) })
+    #expect(!wild.isStill && wild.zoom == 1)
+    #expect(try #require(wild.problem(losses: 0)).contains("stayed as it was"))
+}
+
+@Test func anExportListFromBeforeTheNoteStaysReadable() throws {
+    let old = Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","folder":"2026-12-27","fileName":"a.mov","title":"A","isInPhotos":true}"#.utf8)
+    #expect(try JSONDecoder().decode(FinishedExport.self, from: old).note == nil)
+}
+
 @Test func appleSteadiesTheRecordingWithWhatTheFormatHas() {
     // From tony's report of 27 Dec: 4K Log at 24 mm, and 1920 x 1440 at 13 mm.
     let wide = ["off", "standard", "cinematic", "cinematicExtended", "previewOptimized", "cinematicExtendedEnhanced"]

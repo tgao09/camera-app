@@ -306,10 +306,11 @@ import Observation
             }
             let file = try await store.publish(partial, look: job.look, take: name)
             let export = FinishedExport(id: job.id, folder: file.deletingLastPathComponent().lastPathComponent,
-                                        fileName: file.lastPathComponent, title: "\(take.title) · \(job.look.name)")
+                                        fileName: file.lastPathComponent, title: "\(take.title) · \(job.look.name)",
+                                        note: done.steadyProblem)
             change { $0.finished(job.id, pixelsPerSecond: done.ownPixelsPerSecond, export: export) }
             // The library shows it too, but it may be closed.
-            banner.show("Export finished. It’s in the library, not in Photos.")
+            banner.show(["Export finished. It’s in the library, not in Photos.", done.steadyProblem].compactMap { $0 }.joined(separator: " "))
             Log.info(.finish, "copy finished", ["frames": done.frames, "seconds": done.workedSeconds,
                                                 "bytes": TakeRules.fileBytes(file), "preset": job.preset.rawValue])
             // One that has already begun may have read the folder too early.
