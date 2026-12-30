@@ -158,6 +158,13 @@ Space the person reserves in Settings. It is shared by every app, holds only hig
 5. If the session doesn't start or record with it, stabilization goes off for that mode and the layout gets its normal tries. It must never mark a layout as broken.
 6. No documented way to switch the optical stabilizer off was found. So correcting by gyroscope data afterwards would correct twice, and the export's *Hold still* follows the picture instead.
 
+## Upright and sideways
+
+1. The sensor lies along the long side of the phone. `ScreenTurn` counts the quarter turns from there: 0 with the home side right, 1 upright, 2 with the home side left. The picture turns by 90 degrees clockwise when upright.
+2. iOS doesn't turn the screen while the rotation lock in Control Center is on. A landscape-only app never notices the lock, one that also works upright does. So `ScreenTurner` reads gravity itself and allows iOS just the one orientation that fits: `supportedInterfaceOrientations(for:)` of the scene's delegate, which is new in iOS 27 and replaces the app delegate's method, then `setNeedsUpdateOfSupportedInterfaceOrientations` and `requestGeometryUpdate`. *Verify on phone* with the lock on.
+3. A file gets the turn that the screen showed (`TakePlan.turn`, `PhotoSidecar.turn`), so it looks like the preview. Only when gravity says exactly the opposite, as with the phone upside down, gravity wins. The phone test passes no turn and goes by gravity alone.
+4. A wide picture from a phone held upright would have to be cut out of the tall one: 2160 x 1216 from 4K Log 2, which makes 24 mm look like about 43 mm. The back cameras have no way around it. `setDynamicAspectRatio`, which turns the shape without the phone, belongs to the square sensor of the front camera, and Apple's [session about it](https://developer.apple.com/videos/play/wwdc2026/341/) names only that one. The owner decided against the crop on December 30, 2026.
+
 ## Heat, calls, background
 
 | Event | Response |

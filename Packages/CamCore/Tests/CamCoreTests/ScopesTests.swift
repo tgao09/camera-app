@@ -94,20 +94,56 @@ private func bins(_ filled: [Int: UInt32]) -> [UInt32] {
     #expect(taken == [true, false, false, true, false, true, false])
 }
 
+/// Gravity while the phone is turned clockwise by this much from how `turn` wants it.
+private func gravity(_ turn: ScreenTurn, clockwise degrees: Double = 0) -> (x: Double, y: Double) {
+    let angle = degrees * .pi / 180
+    return switch turn {
+    // Home side right: the phone's right edge is up, so gravity points to -x. Turned clockwise, its top rises.
+    case .homeRight: (-cos(angle), -sin(angle))
+    case .upright: (sin(angle), -cos(angle))
+    case .homeLeft: (cos(angle), sin(angle))
+    }
+}
+
 @Test func theHorizonFollowsGravity() throws {
-    func turned(clockwise degrees: Double, homeSideLeft: Bool) throws -> HorizonLevel {
-        // Home side right: the phone's right edge is up, so gravity points to -x. Turned clockwise, its top rises.
-        let angle = degrees * .pi / 180, side = homeSideLeft ? -1.0 : 1.0
-        return try #require(HorizonLevel(gravityX: -cos(angle) * side, y: -sin(angle) * side, z: 0, homeSideLeft: homeSideLeft))
+    for turn in ScreenTurn.allCases {
+        func level(clockwise degrees: Double) throws -> HorizonLevel {
+            let pull = gravity(turn, clockwise: degrees)
+            return try #require(HorizonLevel(gravityX: pull.x, y: pull.y, z: 0, turn: turn))
+        }
+        #expect(try level(clockwise: 0).isLevel)
+        #expect(abs(try level(clockwise: 5).degrees + 5) < 1e-9)
+        #expect(abs(try level(clockwise: -30).degrees - 30) < 1e-9)
+        #expect(try level(clockwise: 0.49).isLevel)
+        #expect(try !level(clockwise: 0.51).isLevel)
     }
-    for homeSideLeft in [false, true] {
-        #expect(try turned(clockwise: 0, homeSideLeft: homeSideLeft).isLevel)
-        #expect(abs(try turned(clockwise: 5, homeSideLeft: homeSideLeft).degrees + 5) < 1e-9)
-        #expect(abs(try turned(clockwise: -30, homeSideLeft: homeSideLeft).degrees - 30) < 1e-9)
-        #expect(try turned(clockwise: 0.49, homeSideLeft: homeSideLeft).isLevel)
-        #expect(try !turned(clockwise: 0.51, homeSideLeft: homeSideLeft).isLevel)
+    #expect(HorizonLevel(gravityX: 0, y: 0, z: -1, turn: .homeRight) == nil)
+    #expect(HorizonLevel(gravityX: 0, y: 0, z: 0, turn: .homeRight) == nil)
+    #expect(HorizonLevel(gravityX: -0.7, y: 0, z: -0.7, turn: .homeRight)?.isLevel == true)
+}
+
+@Test func theScreenTurnsOnlyWhenThePhoneClearlyDoes() {
+    for old in ScreenTurn.allCases {
+        for new in ScreenTurn.allCases {
+            let pull = gravity(new)
+            #expect(old.following(gravityX: pull.x, y: pull.y, z: 0) == new)
+        }
+        // Flat on a table, upside down, and no reading at all.
+        #expect(old.following(gravityX: 0.1, y: -0.1, z: -0.99) == old)
+        #expect(old.following(gravityX: 0, y: 1, z: 0) == old)
+        #expect(old.following(gravityX: .nan, y: 0, z: 0) == old)
     }
-    #expect(HorizonLevel(gravityX: 0, y: 0, z: -1, homeSideLeft: false) == nil)
-    #expect(HorizonLevel(gravityX: 0, y: 0, z: 0, homeSideLeft: false) == nil)
-    #expect(HorizonLevel(gravityX: -0.7, y: 0, z: -0.7, homeSideLeft: false)?.isLevel == true)
+    // From upright towards home side right, which is counterclockwise.
+    let halfway = gravity(.upright, clockwise: -50), further = gravity(.upright, clockwise: -58)
+    #expect(ScreenTurn.upright.following(gravityX: halfway.x, y: halfway.y, z: 0) == .upright)
+    #expect(ScreenTurn.upright.following(gravityX: further.x, y: further.y, z: 0) == .homeRight)
+}
+
+@Test func filesTurnAsTheScreenDid() {
+    #expect(ScreenTurn.upright.fileDegrees(level: nil) == 90)
+    #expect(ScreenTurn.upright.fileDegrees(level: 0) == 90)       // the phone was just being turned
+    #expect(ScreenTurn.upright.fileDegrees(level: 270) == 270)    // upside down
+    #expect(ScreenTurn.homeRight.fileDegrees(level: 180) == 180)
+    #expect(ScreenTurn.homeLeft.fileDegrees(level: 180) == 180)
+    #expect(ScreenTurn.homeLeft.fileDegrees(level: 0) == 0)
 }

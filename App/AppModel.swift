@@ -49,6 +49,7 @@ import UIKit
     let screen: MainScreenModel
     let report: ReportModel
     let bench: BenchRunner
+    let turner = ScreenTurner()
     /// Names and writes photos. The only one, because it remembers the numbers of photos that aren't on disk yet.
     @ObservationIgnored let photoFiles: PhotoFiles
     /// Turns RAW photos into finished pictures.
@@ -176,6 +177,12 @@ import UIKit
         consumers += guests
         let all = consumers
         enqueue { camera in await camera.setConsumers(all) }
+    }
+
+    /// A take keeps the turn it began with. The calibration and the phone test are laid out for a phone held sideways.
+    var screenHold: ScreenTurner.Hold {
+        if screen.isTakeRunning { return .asItIs }
+        return calibration.isOpen || bench.isOpen ? .sideways : .free
     }
 
     // MARK: What the preview shows

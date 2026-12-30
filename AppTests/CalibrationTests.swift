@@ -103,7 +103,7 @@ actor LampCamera: CameraControlling {
     func setConsumers(_ consumers: [any FrameConsumer]) { source.setConsumers(consumers) }
     func startRecording(_ plan: TakePlan, to url: URL) async throws { throw FakeCameraError("No takes here.") }
     func stopRecording(reason: String) async throws -> TakeResult { throw FakeCameraError("No takes here.") }
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto { throw FakeCameraError("No photos here.") }
+    func capturePhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> CapturedPhoto { throw FakeCameraError("No photos here.") }
     func diagnostics() async -> CameraDiagnostics {
         CameraDiagnostics(layout: "singleStream", hardwareCost: 0, videoCodecs: [], outputPixelFormats: ["x420"],
                           droppedFrames: 0, framesCarryExif: false, formats: [])
