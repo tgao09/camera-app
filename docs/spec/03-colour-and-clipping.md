@@ -1,6 +1,6 @@
 # Colour and clipping
 
-All of this maths exists as tested Swift in the reference package, in `CamCore/Colour` and `CamCore/Video`. The Metal shaders must give the same numbers. Where a shader and the Swift version disagree by more than one 10-bit code, the shader is wrong.
+All of this maths is tested Swift in `CamCore/Colour` and `CamCore/Video`. The Metal shaders must give the same numbers. Where a shader and the Swift version disagree by more than one 10-bit code, the shader is wrong.
 
 ## The Apple Log curve
 
@@ -82,7 +82,7 @@ The camera’s highlights go flat at one Log code that depends on ISO. It stays 
 h(\mathrm{ISO}) = H_0 + \max\!\left(0,\ \log_2 \frac{\mathrm{ISO}}{\mathrm{ISO}_k}\right), \qquad P_c = \mathrm{encode}\!\left(0.18 \cdot 2^{h}\right)
 ```
 
-`h` is stops above middle grey. `ClipModel` holds H0 and the knee for one color channel of one lens. Published tests and tony’s screenshot agree with H0 near 3.2 and disagree on the knee: ISO 125, 250 or 400. The built-in default uses 400, which warns early rather than late.
+`h` is stops above middle grey. `ClipModel` holds H0 and the knee for one color channel of one lens. Published tests agree with H0 near 3.2 and disagree on the knee: ISO 125, 250 or 400. The built-in default uses 400, which warns early rather than late.
 
 With H0 3.2 and the knee at ISO 250:
 
@@ -93,7 +93,7 @@ With H0 3.2 and the knee at ISO 250:
 
 ## Calibration
 
-Run once per lens. WP-23 builds the screen, `ClipCurve.fit` does the maths.
+Run once per lens, from *Calibrate zebras* in the drawer. `Calibrator` takes the steps, `ClipCurve.fit` does the maths.
 
 1. Mode `log2` at 24 fps, 3840 x 2160. The person points the phone at a bright lamp or window, so close that it fills the middle of the frame. Focus is locked at 0, the near end, to blur it.
 2. White balance locks at 5600 K, tint 0. Shutter is 1/48 s. Iris is wide open. If the phone refuses all three by hand, `exposureChange` says so. Then leave the iris on auto, count a step only when the frames’ f-number is the same before and after the halved shutter of step 6, and skip the f/4 part of step 8. With fewer than 4 good points, keep the built-in curve and say so.
@@ -116,8 +116,8 @@ For each pixel, from the clean Log frame and before any look:
 - Example: at a clip code of 0.7561687 the amber line is 0.7278527.
 - Use the ISO that belongs to the frame. While ISO is changing, use the lower clip point of the two.
 - Stripes run diagonally, 8 points wide, and move at 20 points a second so they can’t be mistaken for the scene. Amber stripes are 3 points wide.
-- In RAW modes, turn the preview frames into Log 2 codes through their `FrameColour`, use the same rule, and mark the zebras *estimated* on screen. Reading the sensor values themselves would be exact, but no package builds that yet.
-- Before calibration the stripes work with the built-in default and a small *uncalibrated* label.
+- In RAW modes, turn the preview frames into Log 2 codes through their `FrameColour`, use the same rule, and mark the zebras *estimated* on screen. Reading the sensor values themselves would be exact, but the app doesn’t do that.
+- Before calibration the stripes work with the built-in default and a small *Zebras uncalibrated* label.
 
 ## False color
 
@@ -135,10 +135,10 @@ Bands follow the scene, in stops from middle grey, and the top two follow the me
 
 ## Our own Log from sensor data
 
-Used by the WP-14 benchmark and by WP-50. One compute pass per frame, straight from `btp2` to 4:2:2 Log 2 planes.
+Used by the own Log mode and by its speed test, bench check 12. One compute pass per frame, straight from `btp2` to 4:2:2 Log 2 planes.
 
 1. **Unpack.** Eight 12-bit samples sit in three little-endian 32-bit words w0, w1, w2: `w0 & FFF`, `(w0 >> 12) & FFF`, `(w0 >> 24) | ((w1 & F) << 8)`, `(w1 >> 4) & FFF`, `(w1 >> 16) & FFF`, `(w1 >> 28) | ((w2 & FF) << 4)`, `(w2 >> 8) & FFF`, `w2 >> 20`. Test bytes `23 c1 ab ff 1f 00 00 f8 7f 56 f4 de` give 123, ABC, FFF, 001, 800, 7FF, 456, DEF in hex. Respect `CVPixelBufferGetBytesPerRow`. **The order isn’t certain:** Apple documents none, and [one developer](https://developer.apple.com/forums/thread/824895) found the MIPI order on an iPhone 17 Pro Max: two samples in three bytes, the high eight bits of each, then the low half of the first in the low bits of the third byte and that of the second in its high bits. So `BayerPacking` knows both, and `BayerPacking.detect` picks the one that gives a smooth picture, or none for a frame that is black or blown all over. *Verify on phone.*
-2. **Normalize:** `(raw - black) / (white - black)` from the buffer’s `kCVPixelBufferProResRAWKey_BlackLevel` and `_WhiteLevel`. Levels above 4095 are on a 16-bit scale: divide by 16. Apple guarantees these attachments only for decoded RAW files (bp16), so camera frames may lack them, although the same developer reports that his carry them. `BayerFrameValues` reads them and lists what is missing. If something is, bench check 9 decodes a frame of its short 24 mm RAW take to bp16, and own Log takes levels, pattern and matrix from there, on that lens only. The gains always have to come with the live frame, because those of a file belong to another light. *Verify on phone.*
+2. **Normalize:** `(raw - black) / (white - black)` from the buffer’s `kCVPixelBufferProResRAWKey_BlackLevel` and `_WhiteLevel`. Levels above 4095 are on a 16-bit scale: divide by 16. Apple guarantees these attachments only for decoded RAW files (bp16), so camera frames may lack them, although the same developer reports that theirs carry them. `BayerFrameValues` reads them and lists what is missing. If something is, bench check 9 decodes a frame of its short 24 mm RAW take to bp16, and own Log takes levels, pattern and matrix from there, on that lens only. The gains always have to come with the live frame, because those of a file belong to another light. *Verify on phone.*
 3. **White balance:** multiply the red and blue sites by the buffer’s red and blue factors, scaled so the smallest of the three gains is 1. Then clip at 1.0. That clip keeps blown highlights white instead of pink. It comes before the demosaic, whose filters expect balanced channels.
 4. **Demosaic** with the 5 x 5 Malvar-He-Cutler filters, then clip every channel at 1.0 again, because the filters overshoot next to bright edges. `malvar` in `CamCore/Colour/Bayer.swift` is the reference and handles all four patterns. Edges mirror by two so a site keeps its color.
 5. **Color:** camera to XYZ with the buffer’s color matrix, then XYZ to AWG. Scale the matrix so that camera white has a luminance of 1, whatever scale the buffer uses. `GainFactor` isn’t needed then.
