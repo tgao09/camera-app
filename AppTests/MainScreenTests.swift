@@ -106,9 +106,14 @@ import UIKit
     #expect(focus.box == nil)
 }
 
-/// True once the live picture has its stand-in image, see `CameraUIView`.
+/// True once the live picture has its stand-in image, see `CameraUIView`, and that is of the screen as it stands now.
 @MainActor private func showsPicture(_ view: UIView) -> Bool {
-    if view is CameraUIView { return view.subviews.contains { ($0 as? UIImageView)?.image != nil } }
+    if view is CameraUIView {
+        return view.subviews.contains { sub in
+            guard let size = (sub as? UIImageView)?.image?.size else { return false }
+            return (size.height > size.width) == (view.bounds.height > view.bounds.width)
+        }
+    }
     return view.subviews.contains { showsPicture($0) }
 }
 
@@ -127,8 +132,10 @@ import UIKit
         window.rootViewController = nil
     }
     windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
-    try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
-    #expect((window.bounds.height > window.bounds.width) == (orientation == .portrait))
+    // The app starts upright, and on a busy Mac its first turn takes longer than a second.
+    try await eventually { (window.bounds.height > window.bounds.width) == (orientation == .portrait) }
+    try await Task.sleep(for: .seconds(1))      // the opening animations
+    model.turner.refresh()
     // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
     if other == nil, model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
        model.screen.sheet == nil {       // a sheet covers the picture

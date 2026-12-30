@@ -45,17 +45,26 @@ import UIKit
     func follow(hold: @MainActor () -> Hold) async {
         PhoneMotion.shared.begin()
         defer { PhoneMotion.shared.end() }
+        var asked = ContinuousClock.now
         while !Task.isCancelled {
             let gravity = PhoneMotion.shared.gravity
             if let gravity { held = held.following(gravityX: gravity.x, y: gravity.y, z: gravity.z) }
-            if let new = Self.mask(for: gravity == nil ? nil : held, hold: hold()), new != Self.allowed {
+            if let new = Self.mask(for: gravity == nil ? nil : held, hold: hold()),
+               // iOS can miss a request, for one while the app is just opening, so ask again.
+               new != Self.allowed || (!new.contains(turn.mask) && ContinuousClock.now - asked > .seconds(1)) {
                 Self.allowed = new
                 Self.apply()
+                asked = .now
             }
-            let now = InterfaceSide.turn
-            if now != turn { turn = now }
+            refresh()
             try? await Task.sleep(for: .milliseconds(150))
         }
+    }
+
+    /// Reads how the screen stands.
+    func refresh() {
+        let now = InterfaceSide.turn
+        if now != turn { turn = now }
     }
 
     /// nil = no change. `held` nil: nobody knows how the phone is held, so iOS decides.
@@ -77,6 +86,16 @@ import UIKit
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) { @Sendable error in
                 Log.warning(.app, "the screen didn't turn", ["error": "\(error)"])
             }
+        }
+    }
+}
+
+private extension ScreenTurn {
+    var mask: UIInterfaceOrientationMask {
+        switch self {
+        case .homeRight: .landscapeRight
+        case .upright: .portrait
+        case .homeLeft: .landscapeLeft
         }
     }
 }
