@@ -19,8 +19,26 @@ extension FramingGuide {
         }
     }
 
+    /// A guide belongs to the sensor and turns with the phone, as in Apple's Camera: 16:9 is 9:16 on an upright picture.
+    /// So files are cropped the same way however the phone was held, and only the name on the screen changes.
+    public func label(isUpright: Bool) -> String {
+        guard isUpright else { return label }
+        return switch self {
+        case .r16x9: "9:16"
+        case .r9x16: "16:9"
+        case .r239: "1:2.39"
+        case .r4x5: "5:4"
+        case .r4x3: "3:4"
+        case .none, .r1x1: label
+        }
+    }
+
     /// `rect(width:height:)` for a picture on the screen. It is worked out from the picture as it is shown.
-    public func frame(in picture: CGRect) -> CGRect {
+    public func frame(in picture: CGRect, isUpright: Bool = false) -> CGRect {
+        guard !isUpright else {
+            let sideways = frame(in: CGRect(x: picture.minY, y: picture.minX, width: picture.height, height: picture.width))
+            return CGRect(x: sideways.minY, y: sideways.minX, width: sideways.height, height: sideways.width)
+        }
         // `rect` counts whole, even pixels. In thousandths of a point that rounding can't be seen.
         let scale = 1000.0
         guard picture.width >= 1, picture.height >= 1, picture.width < 1e6, picture.height < 1e6 else { return picture }

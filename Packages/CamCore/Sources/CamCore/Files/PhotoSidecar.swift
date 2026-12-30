@@ -39,6 +39,8 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
     public var look: Look?
     /// What the finished picture is cropped to. The RAW file always keeps everything. nil = the full picture.
     public var framing: FramingGuide?
+    /// How the screen showed the picture. nil in older files.
+    public var turn: ScreenTurn?
     /// The same seed gives the same grain again.
     public var seed: UInt32
     /// False for "RAW only" and for Apple's own HEIF: nothing is waiting to be made.
@@ -50,7 +52,8 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
 
     public init(fileName: String, mode: PhotoMode, stop: FocalStop, takenAt: Date, width: Int, height: Int,
                 requested: ExposureRequest, frame: FrameInfo, wasExposureChanged: Bool,
-                whiteBalance: TakeSidecar.WhiteBalance, look: Look?, framing: FramingGuide? = nil, seed: UInt32 = .random(in: 0 ... .max),
+                whiteBalance: TakeSidecar.WhiteBalance, look: Look?, framing: FramingGuide? = nil, turn: ScreenTurn? = nil,
+                seed: UInt32 = .random(in: 0 ... .max),
                 wantsFinished: Bool, finished: Finished? = nil, appBuild: String, phoneModel: String, iosVersion: String) {
         self.fileName = fileName
         self.mode = mode
@@ -64,6 +67,7 @@ public struct PhotoSidecar: Codable, Hashable, Sendable {
         self.whiteBalance = whiteBalance
         self.look = look
         self.framing = framing == FramingGuide.none ? nil : framing
+        self.turn = turn
         self.seed = seed
         self.wantsFinished = wantsFinished
         self.finished = finished

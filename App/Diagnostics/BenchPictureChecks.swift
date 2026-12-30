@@ -171,7 +171,7 @@ struct PhotosCheck: BenchCheck {
             bench.snapshot.readout.map { BenchRules.isClose($0.shutterSeconds, to: shutter) && BenchRules.isClose($0.iso, to: iso) } ?? false
         }
         let began = ContinuousClock.now
-        let photo = try await bench.camera { try await $0.capturePhoto(mode) }
+        let photo = try await bench.camera { try await $0.capturePhoto(mode, turn: nil) }
         try Task.checkCancellation()
         bench.note("\(name).seconds", (ContinuousClock.now - began) / .seconds(1))
         bench.note("\(name).bytes", photo.fileData.count)

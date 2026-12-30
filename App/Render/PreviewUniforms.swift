@@ -93,17 +93,18 @@ struct PreviewUniforms {
     var overlay: UInt32 = 0
     var clipsOnCodes: UInt32 = 0
     var hasLook: UInt32 = 0
-    var isUpsideDown: UInt32 = 0
+    /// Quarter turns, clockwise.
+    var turn: UInt32 = 0
     var padding = SIMD2<UInt32>(0, 0)
 
     /// `clipISO` is the ISO for the clip point, see `RecentISO`.
-    init(frame: CameraFrame, settings: PreviewSettings, clipISO: Double, scale: Double, isUpsideDown: Bool) {
+    init(frame: CameraFrame, settings: PreviewSettings, clipISO: Double, scale: Double, turn: ScreenTurn) {
         self.init(colour: frame.colour, kind: frame.kind, seconds: frame.info.ptsSeconds, settings: settings,
-                  clipISO: clipISO, scale: scale, isUpsideDown: isUpsideDown)
+                  clipISO: clipISO, scale: scale, turn: turn)
     }
 
     init(colour: FrameColour, kind: FrameKind, seconds: Double, settings: PreviewSettings, clipISO: Double,
-         scale: Double, isUpsideDown: Bool) {
+         scale: Double, turn: ScreenTurn) {
         decode = FrameDecode(colour)
         if kind == .photoPreview {
             // Apple's finished picture has no Log clip point. A channel at 253 of 255 counts as clipped.
@@ -123,7 +124,7 @@ struct PreviewUniforms {
         let moved = (seconds * Self.stripeSpeed).truncatingRemainder(dividingBy: Self.stripePeriod)
         stripeOffset = moved.isFinite ? Float(moved) : 0
         pointsPerPixel = Float(1 / scale)
-        self.isUpsideDown = isUpsideDown ? 1 : 0
+        self.turn = UInt32(turn.rawValue)
     }
 }
 

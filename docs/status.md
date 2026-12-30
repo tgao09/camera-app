@@ -28,6 +28,7 @@ Not compiled on a Mac yet.
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
+- The camera works with the phone upright, for photos and videos. The screen turns by gravity, also while the rotation lock is on.
 
 ## What the phone test said
 
@@ -74,9 +75,12 @@ Proven by that test:
 13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
 14. Liquid Glass over the live picture: legible in front of a bright sky, and no dropped frames or extra heat in a 2-minute ProRes take.
 15. The histogram clear of the island and the round corner, whichever way the phone is held.
+16. Holding the phone upright: does the screen turn with the rotation lock on and off, does a tap focus where it landed, is the file upright in Photos, on Windows and in DaVinci Resolve?
 
 ## Known limits
 
+- No wide video while the phone is upright. The owner decided against it, see *Upright and sideways* in the camera rules.
+- The simulated anamorphic lens turns with the phone, as a real one does: its streaks run up and down in an upright take.
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.

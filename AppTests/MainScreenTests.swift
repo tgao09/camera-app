@@ -141,15 +141,17 @@ import UIKit
     Attachment.record([UInt8](data), named: "main-\(name).png")
 }
 
-/// Only once the app may turn that way, which `project.yml` decides.
 @MainActor private func takeScreenshotsUpright() async throws {
-    let allowed = Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations") as? [String] ?? []
-    guard allowed.contains("UIInterfaceOrientationPortrait") else { return }
     let model = try await makeRunningModel().model
     defer { model.sceneChanged(to: .background) }
     try await eventually { model.takes.secondsLeft != nil }
     model.scopes.showsHistogram = true
+    model.scopes.showsGrid = true
+    model.scopes.level.show(gravityX: 0.05, y: -1, z: 0, turn: .upright)
+    model.settings.framingGuides = [.r239]
     try await screenshot(model, "upright", orientation: .portrait)
+    model.scopes.showsGrid = false
+    model.settings.framingGuides = []
     model.dial.tap(.whiteBalance)
     model.banner.show("48 mm is a crop, and open gate always records the whole sensor.")
     try await screenshot(model, "upright-dial-and-banner", orientation: .portrait)
@@ -213,10 +215,10 @@ import UIKit
 
     model.scopes.showsHistogram = true
     model.scopes.showsGrid = true
-    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, homeSideLeft: false)
+    model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, turn: .homeRight)
     try await screenshot(model, "scopes")
     model.scopes.showsFalseColour = true
-    model.scopes.level.show(gravityX: -1, y: 0, z: 0, homeSideLeft: false)
+    model.scopes.level.show(gravityX: -1, y: 0, z: 0, turn: .homeRight)
     try await screenshot(model, "scopes-false-color")
 
     model.screen.show(photo: true)
@@ -247,4 +249,15 @@ import UIKit
     try await takeScreenshotsOfTheGuides()
     try await takeScreenshotsOfTheBakedLook()
     try await takeScreenshotsOfPhotoMode()
+}
+
+@MainActor @Test func theScreenTurnsWithThePhone() {
+    #expect(ScreenTurner.mask(for: .upright, hold: .free) == .portrait)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .free) == .landscapeLeft)
+    #expect(ScreenTurner.mask(for: .homeRight, hold: .free) == .landscapeRight)
+    // The calibration and the phone test stay sideways, and a take stays as it began.
+    #expect(ScreenTurner.mask(for: .upright, hold: .sideways) == .landscapeRight)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .sideways) == .landscapeLeft)
+    #expect(ScreenTurner.mask(for: .homeLeft, hold: .asItIs) == nil)
+    #expect(ScreenTurner.mask(for: nil, hold: .free) == .allButUpsideDown)
 }
