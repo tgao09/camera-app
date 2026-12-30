@@ -25,22 +25,26 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 | What | Upright | On its side |
 | --- | --- | --- |
 | Picture | As wide as the screen, from under the island. 3:4 is centered in the place of 9:16 | Centered, as large as fits |
-| Pill with timecode, format such as `4K 24 Log 2 LT`, and time left. The time is on red while recording. In Photo it holds the format. A tap changes the format | Top center | Top center |
+| Pill with the format, such as `4K 24 Log 2 LT`. During a take the timecode on red takes its place. The time left joins it from 2 minutes down. A tap changes the format | Top center | Top center |
 | Small labels, or one banner in their place | Under the pill | Under the pill |
 | Record button or shutter | Bottom center | Right, in the middle |
-| Lenses: 13, 24, 48, 100, 200 | Above the shutter | Left of the shutter |
+| Lenses: 13, 24, 48, 100, 200. During a take only those that can be used | Above the shutter | Left of the shutter |
 | Video and Photo | Under the shutter | Above the shutter |
 | Looks button, yellow while a look is active | Right of the shutter | Under the shutter |
 | Library, in Photo the last photo | Bottom left | Bottom right |
 | Button for the drawer | Bottom right | Top right |
-| The five values, with the dial above them while a value owns it. The bar of looks and the look editor open in their place | Above the lenses | Bottom center |
+| Eye that hides the controls | Left, in line with the looks button | Top, above the lenses |
+| A small pill that says *Auto*, or the values set by hand. A tap opens all five, with the dial above them while a value owns it. The bar of looks and the look editor open in their place | Above the lenses | Bottom center |
 | Histogram | Left of the island, above the picture | In the black bar, lower left |
 | False color legend | Left, under the labels | The same |
 
 - **The histogram never covers the picture**, in 16:9 and in 4:3. It is small and has no words: the white line is middle grey, the red one the clip point. In Photo the line is orange, because only the preview ends there and the RAW file keeps more. Only a screen without room beside the picture gets it on the picture.
+- **Hidden controls:** the eye takes everything away except the picture with its zebras, false color, look and framing guides, the record button, and what keeps a shot from being ruined: the timecode, the time left once it is short, dropped frames, heat, *Recorded look*, banners, and the reason why recording is blocked. The eye stays as a faint sign in the same place and brings the controls back. Focus by tap, the volume buttons and Camera Control still work. A new start of the app shows the controls. Moment's Pro Camera II does the same with its Zen Mode, and Blackmagic Camera with a swipe up or down. A swipe is not used here, because nothing on the screen would show the way back.
+- Video, Photo and the library go away during a take, which locks them anyway.
+- A label counts dropped frames during a take.
 - A banner leaves after 6 seconds unless it needs a tap.
 - *Recorded look* stays on the screen as a label while a look goes into the file, because that take has no clean copy.
-- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Calibrate zebras, Exports while there are any, and Settings.
+- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Calibrate zebras with how far the stripes can be trusted, Exports while there are any, and Settings.
 - **Focus:** tap the picture to focus there. The slider beside the yellow box changes the brightness from -3 to 3 stops while anything is on auto, and a double tap sets it to 0. A long press focuses once and then holds the lens position. While the looks are open and one is active, a hold compares with the normal view instead.
 - **Record button:** disabled with a reason while the gate blocks, a spinner while a take is finishing. The volume buttons do the same. Under a sheet they only stop a running take.
 - Recording format, lenses, mode switch, library and place are locked during a take, apart from 24 to 48 and 100 to 200 mm.
@@ -51,7 +55,7 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 
 ## Dial (WP-20)
 
-- Iris, shutter, ISO, focus and white balance in one row. On auto a value is white with an `A`, by hand it is yellow. Tap gives it the dial, double-tap switches between auto and manual.
+- Iris, shutter, ISO, focus and white balance in one row, open until the arrow at its end is tapped. On auto a value is white with an `A`, by hand it is yellow. Tap gives it the dial, double-tap switches between auto and manual.
 - `TickDial` moves one entry per 9 points. Two fingers make it four times slower, until both have left. At most 30 requests a second go to the camera, plus always the last one.
 - The dial shows the dialled value until the camera confirms it, for at most a second. After a refusal it goes back.
 - When the camera changes a request, the changed values flash once, and a line says what happened.

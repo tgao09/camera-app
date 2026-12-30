@@ -19,7 +19,7 @@ import SwiftUI
     /// The framing guides come first, so that they don't dim the scopes.
     @ViewBuilder static func overlays(_ model: AppModel, layout: MainLayout) -> some View {
         FramingOverlay(model: model, layout: layout)
-        ScopesOverlay(model: model, layout: layout)
+        if !model.screen.isClean { ScopesOverlay(model: model, layout: layout) }
     }
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { ModeSheet(model: model) }

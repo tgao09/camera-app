@@ -9,30 +9,23 @@ struct FramingRow: View {
         // Apple's own HEIF is a finished file, which the app doesn't crop.
         if !model.screen.isPhoto || model.photo.canBeCropped {
             let guides = model.settings.framingGuides, isUpright = model.turner.turn.isUpright
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 12) {
-                    Image(systemName: "crop").font(.system(size: 16)).frame(width: 24)
-                    Text("Aspect ratio guides").font(.system(size: 16))
+            DrawerMenu(title: "Aspect ratio guides", icon: "crop",
+                       value: guides.isEmpty ? "Off" : guides.map { $0.label(isUpright: isUpright) }.joined(separator: ", "),
+                       note: note(guides, isUpright: isUpright)) {
+                ForEach(FramingGuide.choices, id: \.self) { guide in
+                    Toggle(guide.label(isUpright: isUpright), isOn: Binding { guides.contains(guide) } set: { _ in
+                        model.settings.framingGuides.toggle(guide)
+                    })
                 }
-                .frame(minHeight: 32)
-                HStack(spacing: 6) {
-                    ForEach(FramingGuide.choices, id: \.self) { guide in
-                        ChoiceChip(title: guide.label(isUpright: isUpright), isOn: guides.contains(guide)) {
-                            model.settings.framingGuides.toggle(guide)
-                        }
-                    }
-                }
-                if !guides.isEmpty {
-                    Text(model.screen.isPhoto
-                        ? "The RAW file keeps the full picture. Exports are cropped to \(guides.main.label(isUpright: isUpright))."
-                        : "The file keeps the full picture. \(guides.main.label(isUpright: isUpright)) is noted beside it.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .menuActionDismissBehavior(.disabled)       // two can be on
             }
-            .foregroundStyle(.white)
-            .padding(.vertical, 6)
         }
+    }
+
+    private func note(_ guides: [FramingGuide], isUpright: Bool) -> String? {
+        guard !guides.isEmpty else { return nil }
+        let main = guides.main.label(isUpright: isUpright)
+        return model.screen.isPhoto ? "The RAW file keeps the full picture. Exports are cropped to \(main)."
+            : "The file keeps the full picture. \(main) is noted beside it."
     }
 }

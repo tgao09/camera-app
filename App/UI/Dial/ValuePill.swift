@@ -1,6 +1,36 @@
 import CamCore
 import SwiftUI
 
+/// What the bottom shows until the values are needed: *Auto*, or only the ones set by hand. A tap brings all five.
+struct ValueSummary: View {
+    let dial: DialModel
+
+    var body: some View {
+        let manual = DialControl.allCases.filter { !dial.isAuto($0) && dial.unavailableReason($0) == nil }
+        Button { dial.showsAll = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "dial.low").font(.system(size: 15, weight: .medium)).foregroundStyle(.white)
+                if manual.isEmpty {
+                    Text("Auto").foregroundStyle(.white)
+                } else {
+                    ForEach(manual, id: \.self) { Text(dial.text($0)).foregroundStyle(.yellow) }
+                }
+            }
+            .font(.system(size: 14, weight: .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .glassButton(in: Capsule())
+            .frame(height: MainLayout.touch)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Exposure, focus and white balance")
+        .accessibilityValue(manual.isEmpty ? "Auto" : manual.map { "\($0.name) \(dial.text($0))" }.joined(separator: ", "))
+    }
+}
+
 /// Iris, shutter, ISO, focus and white balance in one row. White with an `A` is auto, yellow is manual.
 struct ValuePill: View {
     let dial: DialModel
@@ -18,6 +48,15 @@ struct ValuePill: View {
     private func row(size: Double, padding: Double) -> some View {
         HStack(spacing: 2) {
             ForEach(DialControl.allCases, id: \.self) { ValueCell(dial: dial, control: $0, size: size, padding: padding) }
+            Button { dial.close() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 32, height: MainLayout.touch)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hide the values")
         }
         .padding(.horizontal, 6)
     }

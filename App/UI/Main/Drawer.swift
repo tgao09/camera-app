@@ -109,6 +109,41 @@ struct DrawerRow: View {
     }
 }
 
+/// One line that opens a few choices, with the current one at its end, and what that means below it if there is something to say.
+struct DrawerMenu<Choices: View>: View {
+    let title: String
+    let icon: String
+    let value: String
+    var note: String?
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Menu { choices } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: icon).font(.system(size: 16)).frame(width: 24)
+                    Text(title).font(.system(size: 16))
+                    Spacer(minLength: 8)
+                    Text(value).font(.system(size: 14)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+                }
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let note {
+                Text(note)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 36)
+                    .padding(.bottom, 6)
+            }
+        }
+    }
+}
+
 /// One line with a switch. The drawer stays open, so the effect can be seen on the picture.
 struct DrawerToggle: View {
     let model: AppModel

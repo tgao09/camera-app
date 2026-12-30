@@ -117,7 +117,7 @@ For each pixel, from the clean Log frame and before any look:
 - Use the ISO that belongs to the frame. While ISO is changing, use the lower clip point of the two.
 - Stripes run diagonally, 8 points wide, and move at 20 points a second so they can’t be mistaken for the scene. Amber stripes are 3 points wide.
 - In RAW modes, turn the preview frames into Log 2 codes through their `FrameColour`, use the same rule, and mark the zebras *estimated* on screen. Reading the sensor values themselves would be exact, but the app doesn’t do that.
-- Before calibration the stripes work with the built-in default and a small *Zebras uncalibrated* label.
+- Before calibration the stripes work with the built-in default and the drawer says *Not calibrated* in the line that opens the calibration.
 
 ## False color
 

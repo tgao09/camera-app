@@ -25,6 +25,7 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 - The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
+- **Hidden controls (WP-21):** an eye clears the picture down to the zebras, the record button, the timecode and warnings. The values fold into one small pill until they are needed. Checked on the screenshots of build 54, not yet on the phone.
 - The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on.
 
 ## What the phone test said
