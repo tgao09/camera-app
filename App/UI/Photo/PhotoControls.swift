@@ -1,37 +1,32 @@
 import CamCore
 import SwiftUI
 
-/// 48 RAW, 48 HEIF and 12 RAW above the shutter, as far as the lens offers them.
-struct PhotoStrip: View {
+/// 48 RAW, 48 HEIF and 12 RAW, as far as the lens offers them, behind the pill at the top.
+struct PhotoFormatMenu<Label: View>: View {
     let model: AppModel
+    @ViewBuilder let label: Label
 
     var body: some View {
         let offered = model.camera.snapshot.capabilities?.photoModes ?? []
-        HStack(spacing: 0) {
+        Menu {
             ForEach(PhotoMode.allCases.filter(offered.contains), id: \.self) { mode in
-                let isActive = model.camera.snapshot.mode == .photo(mode)
                 Button { Task { await model.photo.apply(mode) } } label: {
-                    Text(mode.title)
-                        .font(.system(size: 14, weight: isActive ? .bold : .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(isActive ? .yellow : .white)
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .frame(height: MainLayout.touch)
-                        .contentShape(Rectangle())
+                    if model.camera.snapshot.mode == .photo(mode) {
+                        SwiftUI.Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Text(mode.title)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
-        }
-        .fixedSize()        // `MainLayout.photoStrip` has room for all three
-        // Wider than the black side bar, so a part of it is always on the picture.
-        .controlBacking(true)
-        .task(id: model.photo.isDark) { await model.photo.hintAtDarkness() }
+        } label: { label }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Photo format")
+            .accessibilityValue(model.camera.snapshot.mode?.shortText ?? "")
+            .task(id: model.photo.isDark) { await model.photo.hintAtDarkness() }
     }
 }
 
-/// The last photo, under the looks button. Opens the viewer.
+/// The last photo, beside the shutter. Opens the viewer.
 struct PhotoThumbnail: View {
     let model: AppModel
 
@@ -48,9 +43,9 @@ struct PhotoThumbnail: View {
                     }
                     if isWorking { ProgressView().tint(.white) }
                 }
-                .frame(width: 58, height: MainLayout.touch)
-                .clipShape(.rect(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.6), lineWidth: 1) }
+                .frame(width: MainLayout.touch, height: MainLayout.touch)
+                .clipShape(.rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.6), lineWidth: 1) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -59,16 +54,6 @@ struct PhotoThumbnail: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: photo.inProgress) { old, new in new > old }
             .accessibilityLabel(isWorking ? "Last photo, still being processed" : "Last photo")
         }
-    }
-}
-
-/// In Settings.
-struct PhotoSettingsRow: View {
-    let model: AppModel
-
-    var body: some View {
-        @Bindable var settings = model.settings
-        Toggle("Export every RAW photo with its look", isOn: $settings.finishesPhotos)
     }
 }
 

@@ -8,7 +8,7 @@ struct SendReportButton: View {
 
     var body: some View {
         Button { sharing.start(report) } label: {
-            Label(sharing.isWorking ? "Making the report…" : "Send report", systemImage: "square.and.arrow.up")
+            SettingsLabel(sharing.isWorking ? "Making the report…" : "Send report", icon: "square.and.arrow.up")
         }
         .disabled(sharing.isWorking)
         .modifier(ReportSheet(sharing: sharing))

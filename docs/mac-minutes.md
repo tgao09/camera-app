@@ -44,5 +44,6 @@ If the repository becomes private again, about 190 minutes a month are free for 
 | 27 Dec | App build 33 | both | 8 | 158 | Green: stabilization while recording, final flares, 256 of 256 tests. Install file `ProCam-33` until 10 January |
 | 30 Dec | App build 34 | both | 0 | 158 | Stopped before it began: build 35 has one more change. First build on a public repository |
 | 30 Dec | App build 35 | both | 16, free | 158 | Green: pull requests 40, 41, 42, 44 and 45, 258 of 258 tests. Install file `ProCam-35` until 13 January |
+| 30 Dec | App build 39 | tests | 14, free | 158 | Green: Liquid Glass, both ways of holding the phone, 258 of 258 tests |
 
 From 27 December, 21:50 UTC, to 30 December GitHub started no jobs, not even the Linux check, and named failed payments or the spending limit. Jobs run again since the repository became public.

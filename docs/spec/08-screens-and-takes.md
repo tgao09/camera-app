@@ -2,26 +2,51 @@
 
 What the person sees and what happens to their files. The words on screen are defined in the overview.
 
+## The look of the app
+
+Modelled on Apple's Camera: the picture first, few controls, all of them Liquid Glass. The parts are in `App/UI/Main/MainStyle.swift`.
+
+| Use | For |
+| --- | --- |
+| `glassBacking(in:)` | A group of controls: lenses, the five values, Video and Photo |
+| `glassButton(in:)`, `GlassIconButton` | A single button. It answers to the finger |
+| `glassPanel(radius:)` | The drawer, cards, banners and the look editor. Tinted dark, so that text stays legible over a bright picture |
+| `selection(_:in:)` | The active choice inside a glass |
+
+- **Never glass on glass**, and no glass for what is only read, such as the histogram and small labels. [Apple's guide](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) asks for both.
+- Yellow is the only accent: what is active, on or set by hand. Red means recording, clipping or no time left.
+- Sheets, forms, menus and toolbars are Apple's own, without backgrounds of ours. `narrowForm()` keeps their lines together in landscape.
+- iOS makes glass solid by itself when *Reduce Transparency* is on.
+
 ## Main screen (WP-21)
 
-Landscape only. The picture is centered and as large as fits. Controls sit in the black side bars when there are any, otherwise over the picture on 35% black capsules. Nothing goes under the Dynamic Island or into the bottom 21 points.
+`MainLayout` in `CamCore` places everything, for the phone upright and on its side, and Linux tests prove that nothing overlaps. Nothing that takes touches goes under the Dynamic Island or into the bottom 21 points.
 
-| Place | Content |
-| --- | --- |
-| Left edge | Lens rail: 13, 24, 48, 100, 200. The active one is circled |
-| Top left | Timecode, red while recording. Under it the format, such as `4K 24 Log 2 LT`, and the time left |
-| Top center | One banner for errors and warnings, which leaves after 6 seconds unless it needs a tap |
-| Right edge | Video and Photo switch, record button or shutter, looks button |
-| Bottom center | The five values, with the dial above them while a value owns it. The looks strip and the look editor open in place of the dial |
-| Over the picture | Focus box, framing guides, grid. Histogram beside the lens rail, false color legend to its right, or in its place while the histogram is off |
-| Drawer from the right edge | Recording format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Zebras, Calibrate zebras, False color, Histogram, Grid and level, Library, Exports, Settings |
+| What | Upright | On its side |
+| --- | --- | --- |
+| Picture | As wide as the screen, from under the island. 3:4 is centered in the place of 9:16 | Centered, as large as fits |
+| Pill with timecode, format such as `4K 24 Log 2 LT`, and time left. The time is on red while recording. In Photo it holds the format. A tap changes the format | Top center | Top center |
+| Small labels, or one banner in their place | Under the pill | Under the pill |
+| Record button or shutter | Bottom center | Right, in the middle |
+| Lenses: 13, 24, 48, 100, 200 | Above the shutter | Left of the shutter |
+| Video and Photo | Under the shutter | Above the shutter |
+| Looks button, yellow while a look is active | Right of the shutter | Under the shutter |
+| Library, in Photo the last photo | Bottom left | Bottom right |
+| Button for the drawer | Bottom right | Top right |
+| The five values, with the dial above them while a value owns it. The looks strip and the look editor open in their place | Above the lenses | Bottom center |
+| Histogram | Left of the island, above the picture | In the black bar, lower left |
+| False color legend | Left, under the labels | The same |
 
+- **The histogram never covers the picture**, in 16:9 and in 4:3. It is small and has no words: the white line is middle grey, the red one the clip point. In Photo the line is orange, because only the preview ends there and the RAW file keeps more. Only a screen without room beside the picture gets it on the picture.
+- A banner leaves after 6 seconds unless it needs a tap.
+- *Recorded look* stays on the screen as a label while a look goes into the file, because that take has no clean copy.
+- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Calibrate zebras, Exports while there are any, and Settings.
 - **Focus:** tap the picture to focus there. The slider beside the yellow box changes the brightness from -3 to 3 stops while anything is on auto, and a double tap sets it to 0. A long press focuses once and then holds the lens position. While the looks are open and one is active, a hold compares with the normal view instead.
 - **Record button:** disabled with a reason while the gate blocks, a spinner while a take is finishing. The volume buttons do the same. Under a sheet they only stop a running take.
-- Recording format, lens rail, mode switch and place are locked during a take, apart from 24 to 48 and 100 to 200 mm.
+- Recording format, lenses, mode switch, library and place are locked during a take, apart from 24 to 48 and 100 to 200 mm.
 - Recording formats, library and settings are sheets. A banner would be under a sheet, so sheets show their problems themselves.
 - The camera can also be without permission, starting, interrupted, too hot, stopped with *Try again*, or on an unsupported phone, which means that it has no `capabilities` at all.
-- Settings holds what is rare: the recording format, frame rate and photo mode when the app opens, sound, automatic exports, the format of finished photos, the phone test, report and credits.
+- Settings holds what is rare, in four groups: *Start with*, *Recording*, *Automatic exports* and *Help*. The details of an automatic export show only while it is on.
 - Digits are monospaced, text is at least 13 points, touch targets are at least 44 points.
 
 ## Dial (WP-20)

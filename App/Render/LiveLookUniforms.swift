@@ -21,12 +21,17 @@ struct LiveLookUniforms {
     var anamorphic: Float
     /// The coating's color, and in w how much of it the flares take.
     var flare: SIMD4<Float>
+    /// Of a glow's own picture while `liveLookGather` adds the wider one: mist in the first three, halation in w.
+    var share = SIMD4<Float>(1, 1, 1, 1)
+    var farHalation: Float
 
     init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
         decode = FrameDecode(colour)
         gain = Float(exp2(effects.exposureEV))
         mist = Float(effects.mist * LiveLookMath.mistShare)
-        halation = Float(effects.halation * LiveLookMath.halationShare)
+        let halation = LiveLookMath.halation(effects.halation)
+        self.halation = Float(halation.near)
+        farHalation = Float(halation.far)
         grain = Float(effects.grain * LiveLookMath.grainAmplitude)
         vignette = Float(effects.vignette)
         anamorphic = Float(effects.anamorphic)

@@ -58,7 +58,7 @@ struct ExternalDriveInfo: View {
     var body: some View {
         if let drive = model.drive.state.drive {
             VStack(alignment: .leading, spacing: 4) {
-                LabeledContent(drive.name, value: space(of: drive))
+                LabeledContent { Text(space(of: drive)) } label: { SettingsLabel(drive.name, icon: "externaldrive") }
                 ForEach(drive.warnings, id: \.self) { warning in
                     Text(warning.text).font(.system(size: 13)).foregroundStyle(.orange)
                 }
