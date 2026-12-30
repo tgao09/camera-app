@@ -5,6 +5,8 @@ import SwiftUI
 /// The Done button comes from the sheet around it.
 struct PhotoViewer: View {
     let model: AppModel
+    /// Compact while the phone lies on its side.
+    @Environment(\.verticalSizeClass) private var height
     @State private var showsControls = true
     /// The best picture of the photo so far.
     @State private var picture: (photo: URL, image: CGImage)?
@@ -93,8 +95,8 @@ struct PhotoViewer: View {
         .monospacedDigit()
         .foregroundStyle(.white)
         .padding(10)
-        .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
-        .padding(.horizontal, 64)       // free of the Dynamic Island
+        .glassPanel()
+        .padding(.horizontal, height == .compact ? 64 : 8)     // free of the Dynamic Island
         .padding(.bottom, 21)           // and of the home indicator
     }
 
@@ -155,12 +157,7 @@ struct PhotoViewer: View {
 
     private func step(to photo: SavedPhoto?, icon: String, label: String) -> some View {
         Button { model.photo.viewedID = photo?.id } label: {
-            Image(systemName: icon)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: MainLayout.touch, height: MainLayout.touch)
-                .background(.black.opacity(0.4), in: .circle)
-                .contentShape(Circle())
+            GlassIcon(icon: icon)
         }
         .buttonStyle(.plain)
         .opacity(photo == nil ? 0 : 1)

@@ -1,22 +1,6 @@
 import CamCore
 import SwiftUI
 
-/// The library in the drawer. It reads and moves files, and nothing may do that while the camera writes one.
-struct LibraryRow: View {
-    let model: AppModel
-
-    var body: some View {
-        DrawerRow(model: model, title: "Library", icon: "photo.on.rectangle.angled") {
-            if model.screen.isTakeRunning {
-                model.banner.show("The library opens after the take.")
-            } else {
-                model.screen.sheet = .library
-            }
-        }
-        .opacity(model.screen.isTakeRunning ? 0.35 : 1)
-    }
-}
-
 /// What helps when recording is off, under the reason. At most two buttons fit side by side.
 struct BlockedActions: View {
     let model: AppModel

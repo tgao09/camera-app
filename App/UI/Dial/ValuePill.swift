@@ -6,17 +6,28 @@ struct ValuePill: View {
     let dial: DialModel
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(DialControl.allCases, id: \.self) { ValueCell(dial: dial, control: $0) }
+        // Upright, long values such as a slow shutter and a color temperature need the smaller one.
+        ViewThatFits(in: .horizontal) {
+            row(size: 16, padding: 10)
+            row(size: 14, padding: 6)
+            row(size: 13, padding: 3)
         }
-        .padding(.horizontal, 4)
-        .background(.black.opacity(0.35), in: .capsule)
+        .glassBacking(in: Capsule())
+    }
+
+    private func row(size: Double, padding: Double) -> some View {
+        HStack(spacing: 2) {
+            ForEach(DialControl.allCases, id: \.self) { ValueCell(dial: dial, control: $0, size: size, padding: padding) }
+        }
+        .padding(.horizontal, 6)
     }
 }
 
 private struct ValueCell: View {
     let dial: DialModel
     let control: DialControl
+    let size: Double
+    let padding: Double
 
     var body: some View {
         let isAuto = dial.isAuto(control)
@@ -25,15 +36,15 @@ private struct ValueCell: View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
             // A value that can't move is neither auto nor manual.
             if isAuto && isAvailable { Text("A").font(.system(size: 13, weight: .bold)) }
-            Text(dial.text(control)).font(.system(size: 16, weight: .medium))
+            Text(dial.text(control)).font(.system(size: size, weight: .medium))
         }
         .foregroundStyle(isAuto || !isAvailable ? .white : .yellow)
         .opacity(isAvailable ? 1 : 0.4)
         .lineLimit(1)
         .fixedSize()
-        .padding(.horizontal, 10)
+        .padding(.horizontal, padding)
         .frame(minWidth: 52, minHeight: 32)
-        .background(.white.opacity(isOwner ? 0.25 : 0), in: .capsule)
+        .selection(isOwner, in: Capsule())
         .phaseAnimator([false, true], trigger: dial.flashes[control, default: 0]) { content, isLit in
             content.background(.yellow.opacity(isLit ? 0.6 : 0), in: .capsule)
         } animation: { isLit in

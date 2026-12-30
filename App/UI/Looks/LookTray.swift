@@ -63,6 +63,8 @@ struct LookTray: View {
                     change(look, true)
                     showsFridge = false
                 }
+                .narrowForm()
+                .tint(.yellow)
                 .navigationTitle(LookFridge.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
