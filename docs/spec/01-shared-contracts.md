@@ -110,6 +110,7 @@ The types themselves are in the code and aren't repeated here. This tab says whe
 ### Looks (WP-22, 30, 40, 42, 60)
 
 - `looks`, `videoLook`, `photoLook` and `active` have the moved sliders in them. Pass such a look on as it is.
+- `looks` has every look, `bar` only the ones the person added. A screen that offers looks for something shows `looks(with: its look)`: the bar, and that look in front when it isn't in the bar. `LookBar` in `CamCore` keeps the order.
 - `move(_:to:)` while a finger drags a slider, `endMove()` when it lifts. `LookSlider` has names, ranges and steps. `usefulSliders` leaves out flare sliders that would do nothing. `worksForPhotos` is false for gate weave and the anamorphic sliders.
 - `Look.log(_:)` keeps only the light effects, for a Log 2 export. `Look.forPhotos` takes out what photos don't have.
 - One `LiveLookPipeline` is in both look places of the preview. Whoever renders beside the preview makes its own, in `.finish` quality, and calls `update(LiveLookConditions(focalLength35:))`, or the vignette is that of 24 mm.

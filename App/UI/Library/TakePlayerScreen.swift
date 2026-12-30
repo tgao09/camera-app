@@ -102,7 +102,7 @@ private struct PlayerControls: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Only how it looks here and in a graded export. The recorded file stays Log 2.")
                         .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
-                    LookTray(looks: model.looks.looks(with: player.take.plan?.look), look: player.look) { look, isFinal in
+                    LookTray(looks: model.looks, look: player.look) { look, isFinal in
                         player.show(look)
                         if isFinal { keep(look) }
                     }

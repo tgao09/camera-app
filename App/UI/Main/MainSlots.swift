@@ -24,6 +24,8 @@ import SwiftUI
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { ModeSheet(model: model) }
     @ViewBuilder static func library(_ model: AppModel) -> some View { LibraryScreen(model: model) }
+    /// All looks, and which of them are in the bar. The sheet `.fridge`.
+    @ViewBuilder static func fridge(_ model: AppModel) -> some View { CameraFridge(model: model) }
     /// The last photos, large. The sheet `.photos`.
     @ViewBuilder static func photos(_ model: AppModel) -> some View { PhotoViewer(model: model) }
     /// The mode strip above the shutter, 44 points high, right-aligned and up to 220 points wide.

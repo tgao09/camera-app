@@ -2,7 +2,7 @@ import CamCore
 import SwiftUI
 import UIKit
 
-/// The strip of looks in place of the dial.
+/// The strip of looks in place of the dial: the ones tony added, and the way to all others.
 struct LooksPanel: View {
     let model: AppModel
 
@@ -28,24 +28,18 @@ struct LooksPanel: View {
                     HStack(spacing: 8) {
                         LookChip(name: "No look", isActive: model.looks.active == nil) { model.looks.apply(nil) }
                             .id("")
-                        ForEach(LookGroup.list(model.looks.looks)) { group in
-                            if group.family != .effects { LookGroupLabel(group: group) }
-                            ForEach(group.looks) { look in chip(look).id(look.id) }
+                        ForEach(model.looks.looks(with: model.looks.active)) { look in chip(look).id(look.id) }
+                        if model.looks.bar.isEmpty {
+                            LookChip(name: "Add looks", isActive: false) { model.screen.sheet = .fridge }
                         }
-                        Button { model.looks.isPickingFiles = true } label: {
-                            Label("Import", systemImage: "plus")
-                                .font(.system(size: 15))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .frame(height: MainLayout.touch)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .scrollIndicators(.hidden)
                 .onAppear { reader.scrollTo(model.looks.active?.id ?? "", anchor: .center) }
+                // It may have come from the fridge or the Camera Control, and stand where nobody looks.
+                .onChange(of: model.looks.active?.id) { _, id in withAnimation { reader.scrollTo(id ?? "", anchor: .center) } }
             }
+            PanelButton(icon: LookFridge.icon, label: LookFridge.title) { model.screen.sheet = .fridge }
             PanelButton(icon: "slider.horizontal.3", label: "Grain, halation and more") {
                 // Without a look, the sliders work on the plain picture.
                 if model.looks.active == nil, let plain = model.looks.current(Look.effectsOnlyID) { model.looks.apply(plain) }
@@ -81,18 +75,6 @@ struct LookGroup: Identifiable {
             let own = looks.filter { $0.family == family }
             return own.isEmpty ? nil : LookGroup(family: family, looks: own)
         }
-    }
-}
-
-struct LookGroupLabel: View {
-    let group: LookGroup
-
-    var body: some View {
-        Text(group.family == .film ? "FILM" : "LUT")
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(.white.opacity(0.6))
-            .padding(.leading, 6)
-            .accessibilityLabel(group.family.title)
     }
 }
 

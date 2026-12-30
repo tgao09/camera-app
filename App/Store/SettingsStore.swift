@@ -39,6 +39,8 @@ struct AppSettings: Codable, Hashable, Sendable {
     var finishedPhotoFormat = FinishedPhotoFormat.heic
     var videoLookID: String?            // nil = the normal view
     var photoLookID: String?
+    /// The looks in the bars. nil = not asked yet, then `LooksModel` puts the ones in use there.
+    var lookBar: LookBar?
     /// Moved sliders that weren't saved as a look, by look ID and `LookSlider.rawValue`.
     var lookChanges: [String: [String: Double]] = [:]
     var showsZebras = true

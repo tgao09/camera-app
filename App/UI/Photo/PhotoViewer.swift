@@ -79,7 +79,7 @@ struct PhotoViewer: View {
         VStack(spacing: 4) {
             Text(details(of: photo)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
             if photo.isRAW {
-                LookTray(looks: model.looks.looks(with: photo.sidecar.look), look: photo.sidecar.look,
+                LookTray(looks: model.looks, look: photo.sidecar.look,
                          keepsRAWOnly: (!photo.sidecar.wantsFinished, { Task { await model.photo.keepRAWOnly(photo) } })) { look, isFinal in
                     // Developing takes seconds, so it starts when the finger has let go.
                     if isFinal { Task { await model.photo.setLook(look, of: photo) } }

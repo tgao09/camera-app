@@ -21,6 +21,12 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
+## New on `main` since build 35
+
+| Part | What |
+| --- | --- |
+| WP-22 | The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each |
+
 ## What the phone test said
 
 Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the report, 11 passed.

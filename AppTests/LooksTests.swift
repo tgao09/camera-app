@@ -1,5 +1,6 @@
 import CamCore
 import Foundation
+import SwiftUI
 import Testing
 @testable import ProCam
 
@@ -176,6 +177,69 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     let asked = try #require(model.looks.question)
     await model.looks.answer(asked, input: .appleLog2)
     #expect(model.looks.luts.map(\.name) == ["Dropped"] && model.looks.active == nil)
+    // It waits in the fridge, and the banner says so.
+    #expect(model.looks.bar.isEmpty && model.looks.rest.contains { $0.name == "Dropped" })
+    #expect(model.banner.message?.text.contains("Film Fridge") == true)
+}
+
+@MainActor @Test func theBarHasOnlyTheAddedLooks() async throws {
+    let folders = AppFolders.temporary()
+    let model = AppModel(environment: .fake(folders: folders)), looks = model.looks
+    let plain = try #require(looks.current("cube.neutral709"))
+    #expect(looks.bar.isEmpty && looks.rest == looks.looks)
+
+    // One that is only tried stands in the bar for as long as it is on.
+    looks.apply(plain)
+    #expect(looks.bar.isEmpty && looks.looks(with: looks.active) == [plain])
+    looks.apply(nil)
+    #expect(looks.looks(with: looks.active).isEmpty)
+
+    await looks.importFiles([try write(cubeText("Mine"), to: folders.documents, "Mine.cube")])
+    await looks.answer(try #require(looks.question), input: .appleLog2)
+    let mine = try #require(looks.active)
+    looks.addToBar(plain)
+    #expect(looks.bar.map(\.id) == [mine.id, plain.id])
+    looks.moveInBar(from: [1], to: 0)
+    #expect(looks.bar.map(\.id) == [plain.id, mine.id])
+    #expect(!looks.rest.contains { looks.isInBar($0) })
+
+    await model.settings.store.flush()
+    let later = AppModel(environment: .fake(folders: folders)).looks
+    #expect(later.bar.map(\.id) == [plain.id, mine.id])
+    // Out of the bar doesn't mean gone, or switched off.
+    later.removeFromBar(mine)
+    #expect(later.bar.map(\.id) == [plain.id] && later.active == mine && later.rest.contains(mine))
+    later.addToBar(mine)
+    await later.delete(mine)
+    #expect(later.bar.map(\.id) == [plain.id] && later.current(mine.id) == nil)
+}
+
+@MainActor @Test func theFirstLaunchKeepsTheLooksInUse() async throws {
+    let folders = AppFolders.temporary()
+    let store = SettingsStore(folders: folders)
+    store.update {
+        $0.videoLookID = "cube.neutral709"
+        $0.photoLookID = "film.day250.print83"
+        $0.lookChanges = ["film.mono400": ["grain": 0.5]]
+    }
+    await store.flush()
+    let model = AppModel(environment: .fake(folders: folders))
+    // The film looks follow when the engine has answered, and their places are kept until then.
+    #expect(model.settings.lookBar?.ids == ["cube.neutral709", "film.day250.print83", "film.mono400"])
+    try await eventually(60) { model.looks.bar.count == 3 }
+    #expect(model.looks.bar.map(\.id) == model.settings.lookBar?.ids)
+}
+
+@MainActor @Test func aSavedLookStandsBesideItsOrigin() async throws {
+    let looks = AppModel(environment: .fake()).looks
+    let plain = try #require(looks.current("cube.neutral709"))
+    try await eventually(60) { looks.current("film.mono400") != nil }
+    looks.addToBar(plain)
+    looks.addToBar(try #require(looks.current("film.mono400")))
+    looks.apply(plain)
+    looks.move(.grain, to: 1)
+    await looks.saveAsNew(plain, name: "Grainy")
+    #expect(looks.bar.map(\.name) == ["Effects only", "Grainy", "Mono 400"])
 }
 
 /// Part of `screenshotsOfTheMainScreen`, because two tests can't turn the same screen at the same time.
@@ -191,6 +255,12 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     model.looks.apply(model.looks.looks.first)
     model.screen.panel = .looks
     try await screenshot(model, "looks")
+    try await Task.sleep(for: .milliseconds(300))
+    try await eventually(60) { model.looks.current("film.mono400") != nil }
+    for id in ["film.gold200.print83", "film.mono400"] { model.looks.addToBar(try #require(model.looks.current(id))) }
+    try await screenshot(model, "fridge", other: AnyView(NavigationStack {
+        CameraFridge(model: model).navigationTitle(LookFridge.title).navigationBarTitleDisplayMode(.inline)
+    }.preferredColorScheme(.dark)))
     try await Task.sleep(for: .milliseconds(300))   // closing the last window also ends the editing, a moment later
     model.looks.move(.strength, to: 0.7)
     model.looks.move(.grain, to: 1)
