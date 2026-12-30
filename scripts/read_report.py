@@ -216,9 +216,6 @@ def print_numbers(checks):
         offset = number(photos["bayerOffsetEV"])
         lines.append(f"WP-32: set DevelopRAW.offsetEV(.bayer12) to {offset:+.2f}" if abs(offset) > 0.1
                      else f"WP-32: both kinds of RAW are equally bright ({offset:+.2f} stops)")
-    bright = [number(photos[key]) for key in photos if key.endswith(".brightest")]
-    if bright and max(bright) <= 1.02:
-        lines.append("WP-32: developed photos stop at 1.0. If a lamp was in the picture, raise extendedDynamicRangeAmount.")
     print("\n".join(f"  {line}" for line in lines) or "  None were measured.")
 
 
