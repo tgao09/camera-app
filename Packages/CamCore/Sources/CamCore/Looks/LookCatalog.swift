@@ -63,6 +63,11 @@ public struct LookCatalog: Sendable {
             ]
             if let problem = firstOutside(sliders) { return problem }
             if !(film.gateWidthMM > 0) { return "gateWidthMM must be above 0" }
+            guard let tone = film.tone else { return nil }
+            return firstOutside([
+                ("saturation", tone.saturation, 0...1), ("shadows", tone.shadows, 0...1),
+                ("softness", tone.softness, 0...4), ("grainColour", tone.grainColour, 0...1),
+            ])
         }
         return nil
     }

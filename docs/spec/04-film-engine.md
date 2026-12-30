@@ -2,7 +2,7 @@
 
 The app gets its film looks from **Vogel**, the engine inside the open source project `fotufilm-engine`. It models light hitting an emulsion, halation, dye layers affecting each other, grain, and the print, and it runs on the iPhone’s GPU for live video and for stills. Its makers ship it in an iPhone app of their own.
 
-All eight looks render on Linux with the engine’s own Vulkan backend and a software GPU, with Metal in the Simulator, and on the phone, where it passed the speed limit for the live picture (bench check 14, December 26). A gate and a fallback stay, because an iOS update or heat can change that.
+All nine looks render on Linux with the engine’s own Vulkan backend and a software GPU, with Metal in the Simulator, and on the phone, where the first eight passed the speed limit for the live picture (bench check 14, December 26). *Soft 100* came later and hasn’t run on the phone. A gate and a fallback stay, because an iOS update or heat can change that.
 
 | Item | Value |
 | --- | --- |
@@ -77,11 +77,25 @@ Names on buttons are ours. Film brand names appear only on the credits screen, w
 | `film.day250.print83` | Day 250 | `vision250d` | `vision2383` | The usual one for daylight |
 | `film.night500.print83` | Night 500 | `vision500t` | `vision2383` | Tungsten: shoot at 3200 K |
 | `film.portrait400.print83` | Portrait 400 | `portra400` | `vision2383` |  |
+| `film.soft100.print83` | Soft 100 | `reala100` | `vision2383` | Muted color, open shadows, soft detail, see below |
 | `film.gold200.print83` | Gold 200 | `gold200` | `vision2383` |  |
 | `film.glow800.print83` | Glow 800 | `cinestill800t` | `vision2383` | Strong red halation |
 | `film.slide50` | Vivid slide | `velvia50` | none | High contrast, clips early |
 | `film.slide64` | Old slide | `kodachrome64` | none |  |
 | `film.mono400` | Mono 400 | `trix400` | `vc_bw_multigrade` | Black and white |
+
+**Soft 100** is for the muted, soft kind of film picture. Its film settings carry a `FilmTone`, which the other looks don’t have and no slider shows. A saved copy keeps it.
+
+| `FilmTone` | Value | Engine field |
+| --- | --- | --- |
+| `saturation` | 0.5 of the light’s color | `scene_saturation_offset` = -0.5 |
+| `shadows` | 0.35 | `scene_shadows` |
+| `softness` | 3 times the print’s own blur | `output_softness_scale` |
+| `grainColour` | 0.3 | `grain_colour_scale` |
+
+- The base was chosen by measuring 23 color films of the pack on one twilight photo. `reala100` turned a violet blue sky furthest towards cyan and kept blue in the shadows.
+- The look doesn’t darken: middle grey stays where the other looks have it.
+- **Saturation in the live picture:** `scene_saturation_offset` switches the engine’s fast tables off. So for live pictures and video the app takes the color out itself, with `FilmTone.lessColour` in the matrix to Rec.2020 (`FilmEngineRenderer`, and `LiveLookPipeline` for frames it decodes). Photos use the engine’s field. On Linux both ways differ by at most 0.01 of full scale.
 
 At launch, check each ID with `ff_pack_has_stock`, `ff_pack_has_print` and `ff_pack_has_paper`. Show the baked LUT instead of a look whose parts are missing, and log it. `FilmEngine.usable(_:)` does both, and also in a build without the engine.
 
@@ -95,4 +109,4 @@ If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview
 2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
 3. Red changes fastest, and the header is `TITLE "<look id>"`.
 
-`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. It finds the LUT by film and print, so a saved look has one too. `CamCore` has a test for all eight: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.
+`FilmEngine.bakedLUT(for:)` gives the LUT version of a look, with its exposure, grain, halation, mist and vignette in `effects`. Print light and push or pull are lost. It finds the LUT by film and print, so a saved look has one too. `CamCore` has a test for all nine: middle grey (code 0.4883) neutral within 0.03, *Old slide* 0.05, between 0.35 and 0.55, and never darker for brighter input along the grey axis.

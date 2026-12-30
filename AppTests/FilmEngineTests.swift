@@ -46,7 +46,7 @@ private func shippedLooks() throws -> [Look] {
 @Test func everyLookCanBeShown() async throws {
     let looks = try shippedLooks()
     let film = looks.filter { if case .film = $0.kind { true } else { false } }
-    #expect(film.count == 8)
+    #expect(film.count == 9)
     #expect(film.allSatisfy { FilmEngine.bakedLUT(for: $0) != nil })
     let usable = await FilmEngine.usable(looks)
     #expect(usable.map(\.id) == looks.map(\.id))
@@ -56,8 +56,8 @@ private func shippedLooks() throws -> [Look] {
 
 @MainActor @Test func filmLooksReachTheStrip() async throws {
     let model = AppModel(environment: .fake())
-    try await eventually(60) { model.looks.looks.count == 9 }
-    #expect(model.looks.looks.filter { $0.id.hasPrefix("film.") }.count == 8)
+    try await eventually(60) { model.looks.looks.count == 10 }
+    #expect(model.looks.looks.filter { $0.id.hasPrefix("film.") }.count == 9)
 }
 
 // MARK: With the engine
@@ -104,6 +104,26 @@ private func shippedLooks() throws -> [Look] {
         for index in FilmEnginePattern.bars.indices {
             for (a, b) in zip(pattern.bar(index, in: picture).values, pattern.bar(index, in: linear).values) {
                 #expect(abs(a - b) < 0.03, "bar \(index)")
+            }
+        }
+    }
+
+    /// For live pictures the app takes the color out itself, for photos the engine does.
+    @Test func aMutedLookIsTheSameLiveAndInAPhoto() throws {
+        let soft = try look("film.soft100.print83").withoutTexture
+        let pattern = try FilmEnginePattern(width: width, height: height)
+        let renderer = FilmEngineRenderer(quality: .live)
+        try renderer.prepareLive(width: width, height: height, look: soft, colour: .appleLog2)
+        let live = try draw(renderer, pattern)
+        #expect(pattern.middleGrey(in: live).spread <= 0.03)
+
+        let output = try FilmEnginePattern.target(width: width, height: height)
+        try FilmEngineRenderer(quality: .finish).renderStill(input: FilmEnginePattern.photo(width: width, height: height), look: soft,
+                                                             rows: 0..<height, output: output, seed: 1)
+        let photo = FilmEnginePicture(output)
+        for index in FilmEnginePattern.bars.indices {
+            for (a, b) in zip(pattern.bar(index, in: live).values, pattern.bar(index, in: photo).values) {
+                #expect(abs(a - b) < 0.04, "bar \(index): \(a), \(b)")
             }
         }
     }

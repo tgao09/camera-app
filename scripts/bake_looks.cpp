@@ -25,13 +25,15 @@ struct Look {
     const char* stock;
     const char* print;
     ff_medium_kind_t medium;
+    float less_colour = 0, shadows = 0;     // FilmTone: 1 - saturation, and shadows
 };
 
-// The same eight as App/Resources/looks.json.
+// The same nine as App/Resources/looks.json.
 constexpr Look kLooks[] = {
     {"film.day250.print83", "vision250d", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT},
     {"film.night500.print83", "vision500t", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT},
     {"film.portrait400.print83", "portra400", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT},
+    {"film.soft100.print83", "reala100", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT, 0.5f, 0.35f},
     {"film.gold200.print83", "gold200", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT},
     {"film.glow800.print83", "cinestill800t", "vision2383", FF_MEDIUM_TRANSMISSION_PRINT},
     {"film.slide50", "velvia50", nullptr, FF_MEDIUM_DIRECT_VIEW},
@@ -106,6 +108,8 @@ void bake(ff_context_t context, const Look& look, const std::string& folder) {
     s.enable_grain = 0;
     s.enable_halation = 0;
     s.enable_mtf = 0;
+    s.scene_saturation_offset = -look.less_colour;
+    s.scene_shadows = look.shadows;
     // So large that what spreads inside the film stays within one pixel.
     s.gate_width_mm = 24900;
     s.gate_height_mm = s.gate_width_mm * kHeight / kWidth;

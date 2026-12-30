@@ -103,8 +103,9 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
 
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws {
-        try encode(commandBuffer, output: output, recordedWidth: luma.width, frameIndex: frameIndex) { settings, target, colour in
-            guard let matrix = colour.filmEngineMatrix else { throw FilmEngineError.needsLinearInput }
+        try encode(commandBuffer, output: output, recordedWidth: luma.width, frameIndex: frameIndex) { settings, target, colour, tone in
+            guard var matrix = colour.filmEngineMatrix else { throw FilmEngineError.needsLinearInput }
+            if let tone { matrix = tone.lessColour.times(Matrix3(matrix)).rows }
             guard luma.pixelFormat == .r16Unorm, chroma.pixelFormat == .rg16Unorm else {
                 throw FilmEngineError.wrongTexture("planes must be r16Unorm and rg16Unorm")
             }
@@ -128,10 +129,11 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
     }
 
     /// For frames that aren't 10-bit Apple Log, or that got mist or a vignette first.
-    /// `linear` is .rgba16Float, linear Rec.2020, and exactly as big as `output`.
+    /// `linear` is .rgba16Float, linear Rec.2020, and exactly as big as `output`. The caller has already taken out the
+    /// color that `FilmTone` wants gone.
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, linear: any MTLTexture, output: any MTLTexture,
                     frameIndex: Int, recordedWidth: Int? = nil) throws {
-        try encode(commandBuffer, output: output, recordedWidth: recordedWidth ?? linear.width, frameIndex: frameIndex) { settings, target, _ in
+        try encode(commandBuffer, output: output, recordedWidth: recordedWidth ?? linear.width, frameIndex: frameIndex) { settings, target, _, _ in
             guard linear.pixelFormat == .rgba16Float, linear.width == output.width, linear.height == output.height else {
                 throw FilmEngineError.wrongTexture("linear input must be rgba16Float and as big as the output")
             }
@@ -141,7 +143,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
         }
     }
 
-    private typealias EngineCall = (inout ff_stream_desc_t, inout ff_external_gpu_surface_t, FrameColour) throws -> ff_status_t
+    private typealias EngineCall = (inout ff_stream_desc_t, inout ff_external_gpu_surface_t, FrameColour, FilmTone?) throws -> ff_status_t
 
     private func encode(_ commandBuffer: any MTLCommandBuffer, output: any MTLTexture, recordedWidth: Int,
                         frameIndex: Int, _ call: EngineCall) throws {
@@ -162,7 +164,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
                                        realtime: quality != .finish, frameIndex: frameIndex)
             var target = surface(output, FF_FMT_RGBA16_FLOAT)
             do {
-                let status = try call(&settings, &target, now.colour)
+                let status = try call(&settings, &target, now.colour, film.tone)
                 try filmEngineCheck("encode frame", status)
             } catch {
                 frames.finish(frame)
