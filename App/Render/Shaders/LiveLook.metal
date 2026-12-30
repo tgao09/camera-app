@@ -222,7 +222,7 @@ kernel void liveLookLensRidge(texture2d<float> beam [[texture(0)]],
     output.write(light * (lamp * passed) * float4(1.0 + 0.10 * p.x, 1.0, 1.0 - 0.14 * p.x, 1.0), place);
 }
 
-/// `LiveLookMath.edgeSoftness`: how soft the lens is at a place, 0 in the middle and about 1 in its worst corner.
+/// `LiveLookMath.edgeSoftness`: how soft the lens is at a place, 0 in the middle and up to 1.2 in its worst corner.
 static float edgeSoftness(float x, float y) {
     const float turn = 2.0 * M_PI_F;
     float across = x - 0.10, down = y + 0.12;
@@ -245,18 +245,17 @@ static float3 throughEdge(texture2d<float> input, float2 uv, float amount) {
     float width = soft * 4.6 / 1600.0, shape = float(input.get_width()) / float(input.get_height());
     float2 wide = float2(1.0, 0.10 + 0.35 * x * y) * float2(width, width * shape);
     float2 high = float2(-0.12 * x * y, 1.0) * float2(width, width * shape) * (0.45 + 0.15 * x - 0.10 * y);
-    // Sixteen places on a spiral, each turned by the golden angle, so that a thin line at 4K doesn't fall into several.
-    float2 toward = float2(1.0, 0.0);
+    // Sixteen places in a disc, evenly spaced across it, so that a thin upright line at 4K hardly falls into several.
     float3 sum = float3(0.0);
     float weights = 0.0;
     for (int i = 0; i < 16; i++) {
-        float r2 = (float(i) + 0.5) / 16.0, weight = 1.0 - 0.6 * r2;
-        float2 spot = toward * sqrt(r2);
+        float across = (float(i) + 0.5) / 8.0 - 1.0, tall = sqrt(1.0 - across * across);
+        float2 spot = float2(across, (2.0 * fract(float(i) * 0.618034 + 0.5) - 1.0) * tall);
+        float weight = tall * (1.0 - 0.6 * dot(spot, spot));
         // Light from the inner side is what ends up on the outer one.
         spot.x *= 1.0 - (spot.x > 0.0 ? 0.25 : -0.25) * x;
         sum += input.sample(s, uv + wide * spot.x + high * spot.y, level(0.0)).rgb * weight;
         weights += weight;
-        toward = float2(-0.73737 * toward.x - 0.67549 * toward.y, 0.67549 * toward.x - 0.73737 * toward.y);
     }
     return sum / weights;
 }

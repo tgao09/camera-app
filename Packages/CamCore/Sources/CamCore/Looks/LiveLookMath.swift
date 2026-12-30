@@ -41,10 +41,10 @@ public enum LiveLookMath {
         return (x * scale, y * scale)
     }
 
-    /// How far light spreads where the lens is softest, in pixels of a picture `lensWidth` wide.
+    /// How far light spreads where `edgeSoftness` is 1, in pixels of a picture `lensWidth` wide.
     public static let edgeWidth = 4.6
 
-    /// How soft the lens is at a place, 0 in the middle and about 1 in its worst corner. Both are -1...1, `y` downward.
+    /// How soft the lens is at a place, 0 in the middle and up to 1.2 in its worst corner. Both are -1...1, `y` downward.
     /// Like a real lens that isn't perfectly centered: the sharpest place lies beside the middle, so one side is softer
     /// than the other and every corner is different. Only the place counts, so nothing moves during a clip.
     public static func edgeSoftness(x: Double, y: Double) -> Double {

@@ -96,13 +96,13 @@ This look went through four reviews and is finished. **Change it only if the own
 - *No fog:* no glow around lamps. Mist is there for glow.
 - *Color:* the lamp's own by default. *Flare tint* blends in the color of a coating (*Flare color*, usually blue), little near the lamp and fully far away. A clipped lamp is white in the file, so its own color comes from the light right around it.
 
-The sides are softer than the middle (`throughEdge`, up to about 5 pixels of 1600). A blur that is the same left and right and in every row looks like a filter, so it follows what lens tests show:
+The sides are softer than the middle (`throughEdge`, up to about 7 pixels of 1600 in the worst corner). A blur that is the same left and right and in every row looks like a filter, so it follows what lens tests show:
 
 - *Off center:* real lenses are slightly decentered or tilted, so [one side or corner is softer than the others](https://www.lensrentals.com/blog/2016/11/fun-with-field-of-focus-ii-copy-to-copy-variation-and-lens-testing/). In [a test of anamorphic lenses](https://neiloseman.com/?p=9515), a Hawk and a Cooke were sharp on the left and blurred on the right, and two opposite corners of the Cooke were stretched more. Here the sharpest place is a little right of and above the middle. The left side and the bottom left corner are the softest.
 - *Uneven:* `LiveLookMath.edgeSoftness` adds slow waves to where the softness starts and how strong it gets.
 - *Shape:* sideways and upright focus differ in an anamorphic lens, so the spot is an oval, wider than high. It leans differently in each corner and has a longer tail on its outer side.
 - *Fixed:* it depends on the place alone, like the flares. Every frame and every take gets the same lens.
-- *Sampling:* sixteen places on a spiral. Fewer make several copies of a thin line at 4K. The sharp middle takes one sample.
+- *Sampling:* sixteen places in a disc, evenly spaced from left to right. Fewer, or a spiral, make several copies of a thin upright line at 4K. The sharp middle takes one sample.
 
 A chip beside the slider switches the 2.39:1 guide.
 
