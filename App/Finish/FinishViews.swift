@@ -86,6 +86,12 @@ private struct FinishedExportRow: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let note = export.note {
+                        Text(note)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)

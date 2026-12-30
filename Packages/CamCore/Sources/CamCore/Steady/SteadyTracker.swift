@@ -59,6 +59,8 @@ public struct SteadyTracker {
     private static let fewest = 60
     /// How often there was nothing to follow: a dark lens, or a jump.
     public private(set) var losses = 0
+    /// How often it gave up on what it had followed and began anew on another picture. Nobody knows how far that is away.
+    public private(set) var restarts = 0
 
     public init() {}
 
@@ -87,7 +89,9 @@ public struct SteadyTracker {
         // A flash, or a hand before the lens. The start may well be there again in a moment.
         losses += 1
         missed += 1
-        return missed > Self.patience ? keep(Self.start(at: levels, motion: lastMotion), picture) : lastMotion
+        guard missed > Self.patience else { return lastMotion }
+        restarts += 1
+        return keep(Self.start(at: levels, motion: lastMotion), picture)
     }
 
     private mutating func keep(_ start: Start, _ picture: SteadyPicture) -> SteadyMotion {
