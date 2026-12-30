@@ -166,9 +166,22 @@ import UIKit
     model.screen.sheet = .settings
     try await screenshot(model, "upright-settings", orientation: .portrait)
     model.screen.sheet = nil
+    model.screen.toggleClean()
+    try await screenshot(model, "upright-hidden", orientation: .portrait)
+    model.screen.toggleClean()
     model.screen.show(photo: true)
     try await eventually { model.screen.isPhoto }
     try await screenshot(model, "upright-photo", orientation: .portrait)
+}
+
+@MainActor @Test func hidingTheControlsAlsoClosesWhatIsOpen() {
+    let screen = makeModel().model.screen
+    screen.isDrawerOpen = true
+    screen.panel = .looks
+    screen.toggleClean()
+    #expect(screen.isClean && !screen.isDrawerOpen && screen.panel == nil)
+    screen.toggleClean()
+    #expect(!screen.isClean)
 }
 
 @MainActor @Test func screenshotsOfTheMainScreen() async throws {
@@ -197,7 +210,12 @@ import UIKit
 
     model.takes.status = .recording(seconds: 12.34, dropped: 0)
     try await screenshot(model, "recording")
+    model.screen.toggleClean()
+    model.takes.status = .recording(seconds: 12.34, dropped: 2)
+    try await screenshot(model, "hidden-recording")
     model.takes.status = .idle
+    try await screenshot(model, "hidden")
+    model.screen.toggleClean()
     let storage = try #require(model.environment.proStorage as? FakeProStorage)
     storage.use(bytes: storage.state.remainingBytes - 1_500_000_000)
     try await eventually { model.takes.blockedReason != nil }

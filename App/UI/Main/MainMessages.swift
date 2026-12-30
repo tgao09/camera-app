@@ -64,12 +64,9 @@ struct StatusLabels: View {
                 label("Recorded look: \(look.name)", colour: .yellow)
             }
             if model.looks.isComparing { label("Without the look", colour: .white) }
-            // The stripes of photo mode show where Apple's small live picture clips, not the sensor.
-            if model.screen.isPhoto, model.scopes.showsZebras, !model.scopes.showsFalseColour,
-               model.camera.snapshot.phase == .running {
-                label("Stripes: preview clip", colour: .white)
+            if case .recording(_, let dropped) = model.takes.status, dropped > 0 {
+                label(dropped == 1 ? "1 frame dropped" : "\(dropped) frames dropped", colour: .orange)
             }
-            if let text = model.calibration.zebraLabel(for: model) { label(text, colour: .white) }
             if model.screen.isTakeRunning, CameraNotice(model.camera.snapshot) == .tooHot(isCameraOff: false) {
                 label("Too hot, the take is being stopped", colour: .red)
             } else if model.camera.snapshot.thermal == .serious {

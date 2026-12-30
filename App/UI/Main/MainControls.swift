@@ -1,13 +1,15 @@
 import CamCore
 import SwiftUI
 
-/// Timecode, format and time left in one pill. A tap opens the formats.
+/// The format, or the timecode during a take. The time left joins it only when it gets short. A tap opens the formats.
 struct TakeInfo: View {
     let model: AppModel
 
     var body: some View {
         Group {
-            if model.screen.isPhoto {
+            if model.screen.isClean, !isRunning, !isShort {
+                EmptyView()
+            } else if model.screen.isPhoto {
                 PhotoFormatMenu(model: model) { pill }
             } else {
                 Button { model.screen.openModes() } label: { pill }
@@ -19,27 +21,31 @@ struct TakeInfo: View {
 
     private var pill: some View {
         HStack(spacing: 10) {
-            if !model.screen.isPhoto { RunningTimecode(status: model.takes.status, rate: rate) }
-            if let mode = model.camera.snapshot.mode {
+            if isRunning {
+                RunningTimecode(status: model.takes.status, rate: rate)
+            } else if let mode = model.camera.snapshot.mode {
                 Text(mode.shortText).font(.system(size: 13, weight: .medium))
             }
-            if !model.screen.isPhoto, let left = TimeLeft(seconds: model.takes.secondsLeft) {
+            if !model.screen.isPhoto, let left = TimeLeft(seconds: model.takes.secondsLeft), left.level != .plenty {
                 Text(left.text)
                     .font(.system(size: 13))
                     .foregroundStyle(colour(of: left.level))
             }
-            if model.screen.isPhoto { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }
+            if !isRunning { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).opacity(0.7) }
         }
         .lineLimit(1)
         .monospacedDigit()
         .foregroundStyle(.white)
-        .padding(.leading, model.screen.isPhoto ? 14 : 6)
-        .padding(.trailing, 14)
+        .padding(.leading, isRunning ? 6 : 14)
+        .padding(.trailing, isRunning && !isShort ? 6 : 14)
         .frame(minHeight: 36)
         .glassButton(in: Capsule())
         .frame(minHeight: MainLayout.touch)
         .contentShape(Rectangle())
     }
+
+    private var isRunning: Bool { !model.screen.isPhoto && model.screen.isTakeRunning }
+    private var isShort: Bool { !model.screen.isPhoto && TimeLeft(seconds: model.takes.secondsLeft)?.level ?? .plenty != .plenty }
 
     private var rate: FrameRate {
         if case .video(let mode) = model.camera.snapshot.mode { mode.rate } else { .fps24 }
@@ -88,7 +94,7 @@ struct LensRail: View {
         let snapshot = model.camera.snapshot
         let stack = isUpright ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         stack {
-            ForEach(FocalStop.allCases, id: \.self) { stop in
+            ForEach(stops, id: \.self) { stop in
                 let isActive = stop == snapshot.stop
                 let isOff = lensBlockReason(stop, current: snapshot.stop, mode: snapshot.mode,
                                             isRecording: model.screen.isTakeRunning) != nil
@@ -112,6 +118,15 @@ struct LensRail: View {
         .glassBacking(in: Capsule())
         .animation(.snappy(duration: 0.2), value: snapshot.stop)
     }
+
+    /// During a take only the ones it can still go to.
+    private var stops: [FocalStop] {
+        let snapshot = model.camera.snapshot
+        guard model.screen.isTakeRunning else { return FocalStop.allCases }
+        return FocalStop.allCases.filter {
+            lensBlockReason($0, current: snapshot.stop, mode: snapshot.mode, isRecording: true) == nil
+        }
+    }
 }
 
 /// Video or Photo: under the shutter when the phone is upright, above it in landscape.
@@ -126,7 +141,6 @@ struct ModeSwitch: View {
             half("Photo", isActive: model.screen.isPhoto) { model.screen.show(photo: true) }
         }
         .glassBacking(in: .rect(cornerRadius: MainLayout.touch / 2))
-        .opacity(model.screen.isTakeRunning ? 0.35 : 1)
         .animation(.snappy(duration: 0.2), value: model.screen.isPhoto)
     }
 
@@ -146,6 +160,34 @@ struct ModeSwitch: View {
     }
 }
 
+/// Hides the controls. While they are hidden it is only a faint sign in the same place, so that the way back can be found.
+struct CleanViewButton: View {
+    let screen: MainScreenModel
+    let closeDial: () -> Void
+
+    var body: some View {
+        Group {
+            if screen.isClean {
+                Button { screen.toggleClean() } label: {
+                    Image(systemName: "eye")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.35))
+                        .frame(width: MainLayout.touch, height: MainLayout.touch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show the controls")
+            } else {
+                GlassIconButton(icon: "eye.slash", label: "Hide the controls") {
+                    closeDial()
+                    screen.toggleClean()
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: screen.isClean)
+    }
+}
+
 /// The last photo in photo mode, otherwise a symbol. Both open what was shot.
 struct LibraryButton: View {
     let model: AppModel
@@ -155,7 +197,6 @@ struct LibraryButton: View {
             PhotoThumbnail(model: model)
         } else {
             GlassIconButton(icon: "photo.on.rectangle.angled", label: "Library") { model.screen.openLibrary() }
-                .opacity(model.screen.isTakeRunning ? 0.35 : 1)
         }
     }
 }

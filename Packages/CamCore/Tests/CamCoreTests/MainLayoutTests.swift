@@ -38,7 +38,7 @@ private func layouts() -> [MainLayout] {
         let places: [(String, CGRect)] = [
             ("info", layout.info), ("lens rail", layout.lensRail), ("handle", layout.handle),
             ("mode switch", layout.modeSwitch), ("record", layout.record), ("looks", layout.looksButton),
-            ("library", layout.library), ("banner", layout.banner), ("dial", layout.dial), ("legend", layout.legend),
+            ("library", layout.library), ("clean view", layout.cleanView), ("banner", layout.banner), ("dial", layout.dial), ("legend", layout.legend),
             ("histogram", layout.histogram),
         ]
         for (index, first) in places.enumerated() {
@@ -87,7 +87,7 @@ private func layouts() -> [MainLayout] {
 
 @Test func touchTargetsAreLargeEnough() {
     for layout in layouts() {
-        for place in [layout.info, layout.handle, layout.modeSwitch, layout.record, layout.looksButton, layout.library] {
+        for place in [layout.info, layout.handle, layout.modeSwitch, layout.record, layout.looksButton, layout.library, layout.cleanView] {
             #expect(place.width >= 44 && place.height >= 44, "\(place) on \(layout.screen)")
         }
         #expect(max(layout.lensRail.width, layout.lensRail.height) / 5 >= 44)

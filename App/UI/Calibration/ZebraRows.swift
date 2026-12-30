@@ -6,7 +6,8 @@ struct ZebraRows: View {
     let model: AppModel
 
     var body: some View {
-        DrawerRow(model: model, title: "Calibrate zebras", icon: "scope", locksDuringTake: true) {
+        DrawerRow(model: model, title: "Calibrate zebras", icon: "scope",
+                  value: model.calibration.zebraState(for: model), locksDuringTake: true) {
             model.screen.panel = nil
             model.calibration.open(model.camera.snapshot.stop.lens)
         }
@@ -14,13 +15,15 @@ struct ZebraRows: View {
 }
 
 extension CalibrationModel {
-    /// The small label on the picture that says when not to trust the stripes fully.
-    func zebraLabel(for model: AppModel) -> String? {
-        guard model.scopes.showsZebras, !model.scopes.showsFalseColour, !isOpen else { return nil }
+    /// How far to trust the stripes, at the end of the drawer's line.
+    func zebraState(for model: AppModel) -> String? {
+        // The stripes of photo mode show where Apple's small live picture clips, not the sensor.
+        if model.screen.isPhoto { return "Preview only" }
         return switch basis(for: model.camera.snapshot) {
-        case .standard: "Zebras uncalibrated"
-        case .estimated: "Zebras estimated"
-        case .measured, nil: nil
+        case .standard: "Not calibrated"
+        case .estimated: "Estimated"
+        case .measured: "Calibrated"
+        case nil: nil
         }
     }
 }

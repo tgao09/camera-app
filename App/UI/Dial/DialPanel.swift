@@ -2,7 +2,7 @@ import Accessibility
 import CamCore
 import SwiftUI
 
-/// Everything at the bottom centre: the pill, the dial above it, and one line above both.
+/// Everything at the bottom centre: the values, the dial above them, and one line above both.
 /// 148 points high at most, which is the height of the place in `MainLayout`.
 struct DialPanel: View {
     let dial: DialModel
@@ -26,11 +26,12 @@ struct DialPanel: View {
             if isOpen, let scale = dial.scale {
                 TickDial(dial: dial, scale: scale)
             }
-            ValuePill(dial: dial)
+            if dial.showsAll || isOpen { ValuePill(dial: dial) } else { ValueSummary(dial: dial) }
         }
         .monospacedDigit()
         .animation(.easeOut(duration: 0.15), value: dial.owner)
         .animation(.easeOut(duration: 0.15), value: dial.note)
+        .animation(.snappy(duration: 0.2), value: dial.showsAll)
         .onChange(of: dial.note) { _, note in
             if let note { AccessibilityNotification.Announcement(note.text).post() }
         }

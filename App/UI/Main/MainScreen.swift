@@ -69,33 +69,41 @@ struct MainScreen: View {
                 controls(layout)
                 if let notice {
                     NoticeCard(notice: notice) { model.restartCamera() }.placed(layout.card)
-                } else if model.bench.isOffered, !model.screen.isTakeRunning, model.screen.panel == nil {
+                } else if model.bench.isOffered, !model.screen.isTakeRunning, model.screen.panel == nil, !model.screen.isClean {
                     BenchOffer(model: model).placed(layout.card)
-                } else {
+                } else if !model.screen.isClean {
                     bottom.placed(layout.dial, alignment: .bottom)
                 }
-                drawer(layout)
+                if !model.screen.isClean { drawer(layout) }
             }
             BannerView(banner: model.banner)
                 .placed(model.screen.isDrawerOpen ? layout.banner(besideDrawer: Drawer.width + 12) : layout.banner)
         }
         .animation(.snappy(duration: 0.25), value: model.screen.isDrawerOpen)
         .animation(.easeOut(duration: 0.2), value: model.banner.message)
+        .animation(.easeOut(duration: 0.2), value: model.screen.isTakeRunning)
+        .animation(.easeOut(duration: 0.25), value: model.screen.isClean)
         .animation(.easeInOut(duration: 0.3), value: model.modeFade.still?.id)
     }
 
     @ViewBuilder private func controls(_ layout: MainLayout) -> some View {
         TakeInfo(model: model).placed(layout.info)
-        LensRail(model: model, isUpright: layout.isUpright).placed(layout.lensRail)
-        ModeSwitch(model: model, isUpright: layout.isUpright).placed(layout.modeSwitch)
         RecordButton(model: model)
             .background(.black.opacity(layout.isOverPicture(layout.record) ? 0.25 : 0), in: .circle)
             .placed(layout.record)
-        MainSlots.looksButton(model)
-            .needsLiveFrames(model)
-            .needsRAWPhoto(model)
-            .placed(layout.looksButton)
-        MainSlots.libraryButton(model).placed(layout.library)
+        CleanViewButton(screen: model.screen, closeDial: { model.dial.close() }).placed(layout.cleanView)
+        if !model.screen.isClean {
+            LensRail(model: model, isUpright: layout.isUpright).placed(layout.lensRail)
+            // What a take locks goes away for as long.
+            if !model.screen.isTakeRunning {
+                ModeSwitch(model: model, isUpright: layout.isUpright).placed(layout.modeSwitch)
+                MainSlots.libraryButton(model).placed(layout.library)
+            }
+            MainSlots.looksButton(model)
+                .needsLiveFrames(model)
+                .needsRAWPhoto(model)
+                .placed(layout.looksButton)
+        }
         // The banner stands in the same place.
         if model.banner.message == nil { StatusLabels(model: model).placed(layout.status) }
         BlockedReason(model: model).placed(layout.blockedReason, alignment: layout.isUpright ? .bottom : .trailing)

@@ -8,26 +8,12 @@ struct SteadinessRow: View {
     var body: some View {
         let snapshot = model.camera.snapshot
         if snapshot.mode?.canBeSteadied == true {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 12) {
-                    Image(systemName: "hand.raised").font(.system(size: 16)).frame(width: 24)
-                    Text("Stabilization").font(.system(size: 16))
-                }
-                .frame(minHeight: 32)
-                HStack(spacing: 6) {
-                    ForEach(Steadiness.allCases, id: \.self) { choice in
-                        ChoiceChip(title: choice.title, isOn: snapshot.steadiness == choice) { pick(choice) }
-                    }
-                }
-                if let note = Self.note(for: snapshot) {
-                    Text(note)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .fixedSize(horizontal: false, vertical: true)
+            DrawerMenu(title: "Stabilization", icon: "hand.raised", value: snapshot.steadiness.title,
+                       note: Self.note(for: snapshot)) {
+                ForEach(Steadiness.allCases, id: \.self) { choice in
+                    Toggle(choice.title, isOn: Binding { snapshot.steadiness == choice } set: { _ in pick(choice) })
                 }
             }
-            .foregroundStyle(.white)
-            .padding(.vertical, 6)
             .opacity(model.screen.isTakeRunning ? 0.35 : 1)
         }
     }

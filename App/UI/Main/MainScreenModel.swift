@@ -18,6 +18,9 @@ import Observation
     }
 
     var isDrawerOpen = false
+    /// Hides everything but the picture, the record button and what keeps a shot from being ruined. Not kept for the
+    /// next launch, so nobody starts the app and misses its buttons.
+    private(set) var isClean = false
     var panel: Panel?
     var sheet: Sheet?
     /// Where the picture is, in points of the whole screen, as the renderer draws it. nil = worked out from the mode.
@@ -165,6 +168,13 @@ import Observation
     func openPhotos() {
         photo.viewedID = photo.photos.first?.id
         sheet = .photos
+    }
+
+    func toggleClean() {
+        isClean.toggle()
+        guard isClean else { return }
+        isDrawerOpen = false
+        panel = nil
     }
 
     func openModes() {

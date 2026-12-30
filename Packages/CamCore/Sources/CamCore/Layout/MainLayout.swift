@@ -34,6 +34,7 @@ public struct MainLayout: Equatable, Sendable {
     public var record: CGRect
     public var looksButton: CGRect
     public var library: CGRect
+    public var cleanView: CGRect            // hides the controls and brings them back
     public var status: CGRect               // small labels such as "Basic preview"
     public var banner: CGRect               // in the place of the labels while it shows
     public var dial: CGRect                 // value pill, dial, and the looks panel in their place
@@ -81,6 +82,7 @@ public struct MainLayout: Equatable, Sendable {
             record = CGRect(x: safe.midX - Self.recordSize / 2, y: row - gap - Self.recordSize,
                             width: Self.recordSize, height: Self.recordSize)
             looksButton = CGRect(x: handle.minX, y: record.midY - Self.touch / 2, width: Self.touch, height: Self.touch)
+            cleanView = CGRect(x: library.minX, y: looksButton.minY, width: Self.touch, height: Self.touch)
             lensRail = CGRect(x: safe.midX - railLength / 2, y: record.minY - gap - Self.touch, width: railLength, height: Self.touch)
             info = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: Self.touch)
             status = CGRect(x: safe.minX, y: info.maxY + gap, width: safe.width, height: 28)
@@ -109,6 +111,7 @@ public struct MainLayout: Equatable, Sendable {
         looksButton = inColumn(record.maxY + gap, width: Self.touch, height: Self.touch)
         library = inColumn(safe.maxY - Self.touch, width: Self.touch, height: Self.touch)
         lensRail = CGRect(x: columnX - 8 - Self.touch, y: safe.midY - railLength / 2, width: Self.touch, height: railLength)
+        cleanView = CGRect(x: lensRail.minX, y: safe.minY, width: Self.touch, height: Self.touch)
 
         let end = lensRail.minX - wideGap
         info = centred(from: safe.minX, to: end, y: safe.minY, height: Self.touch)

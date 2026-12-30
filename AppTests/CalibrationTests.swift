@@ -331,7 +331,7 @@ func cancellingPutsTheCameraBack(video: VideoMode, stop: FocalStop) async throws
     let folders = AppFolders.temporary()
     let camera = LampCamera()
     let model = try await makeRunningModel(camera, folders: folders)
-    #expect(model.calibration.zebraLabel(for: model) == "Zebras uncalibrated")
+    #expect(model.calibration.zebraState(for: model) == "Not calibrated")
     model.calibration.open(.wide24)
     try await screenshot(model, "calibration-ready")
     let record = try await model.calibration.run(.wide24, on: model)
@@ -343,7 +343,7 @@ func cancellingPutsTheCameraBack(video: VideoMode, stop: FocalStop) async throws
     model.calibration.close()
     #expect(model.previewSettings.calibration == record.calibration)
     #expect(model.calibration.basis(for: model.camera.snapshot) == .measured)
-    #expect(model.calibration.zebraLabel(for: model) == nil)
+    #expect(model.calibration.zebraState(for: model) == "Calibrated")
     model.sceneChanged(to: .background)
 
     let store = CalibrationStore(folders: folders)

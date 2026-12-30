@@ -263,6 +263,14 @@ enum DialControl: CaseIterable, Sendable {
         showsTint.toggle()
     }
 
+    /// All five values are on the screen, not only the ones set by hand.
+    var showsAll = false
+
+    func close() {
+        give(to: nil)
+        showsAll = false
+    }
+
     private func give(to control: DialControl?) {
         guard control != owner else { return }
         endMotion()
