@@ -13,7 +13,7 @@ Landscape only. The picture is centered and as large as fits. Controls sit in th
 | Top center | One banner for errors and warnings, which leaves after 6 seconds unless it needs a tap |
 | Right edge | Video and Photo switch, record button or shutter, looks button |
 | Bottom center | The five values, with the dial above them while a value owns it. The looks strip and the look editor open in place of the dial |
-| Over the picture | Focus box, framing guides, grid, histogram, false color legend |
+| Over the picture | Focus box, framing guides, grid. Histogram beside the lens rail, false color legend to its right, or in its place while the histogram is off |
 | Drawer from the right edge | Recording format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Zebras, Calibrate zebras, False color, Histogram, Grid and level, Library, Exports, Settings |
 
 - **Focus:** tap the picture to focus there. The slider beside the yellow box changes the brightness from -3 to 3 stops while anything is on auto, and a double tap sets it to 0. A long press focuses once and then holds the lens position. While the looks are open and one is active, a hold compares with the normal view instead.
