@@ -36,8 +36,8 @@ enum DevelopRAW {
         }
     }
 
-    /// How much light above white the decoder hands on. 0, Apple's default, squeezes the photo into what a normal screen
-    /// shows, and then a film look has no real highlights left to roll off or to glow. 2 is the most there is.
+    /// How much light above white the decoder hands on. 0, Apple's default, keeps the photo within what a normal screen
+    /// shows. 2 is the most there is. Whether that light is real in ProRAW is still open, see WP-32 in the spec.
     static let highlightRange: Float = 2
 
     /// `highlightRange` differs only where the two are compared.
@@ -81,11 +81,15 @@ enum DevelopRAW {
             + "lens correction \(raw.isLensCorrectionSupported ? "supported" : "not supported")"
     }
 
-    /// What the DNG says about its own light, which iOS may present in another way. White in the file is
-    /// 2 to the power of its baseline exposure, and nothing the sensor saw is brighter.
+    /// Only what is about light. A DNG can also hold serial numbers and names, which don't belong in a report.
+    private static let lightKeys = ["AsShotNeutral", "BaselineExposure", "BaselineExposureOffset", "BlackLevel",
+                                    "LinearResponseLimit", "WhiteLevel"]
+
+    /// What the DNG says about its own light, which iOS may present in another way. Neutral light in the file ends at
+    /// 2 to the power of its baseline exposure.
     static func fileFacts(_ url: URL) -> String {
         let dng = DevelopFile.properties(of: url)[kCGImagePropertyDNGDictionary as String] as? [String: Any] ?? [:]
-        return dng.keys.sorted().map { key in
+        return lightKeys.filter { dng[$0] != nil }.map { key in
             let value = "\(dng[key] ?? "")".split(whereSeparator: \.isWhitespace).joined(separator: " ")
             return "\(key) \(value.prefix(80))"
         }.joined(separator: "; ")

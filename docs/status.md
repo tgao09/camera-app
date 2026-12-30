@@ -70,7 +70,7 @@ Proven by that test:
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.
-- *Straighten lines* is one slider set by eye, for video exports. RAW photos get no lens correction from the app: Apple's decoder doesn't support it for ProRAW at 24 mm. Whether iOS corrects them before it writes the file is unknown.
+- *Straighten lines* is one slider set by eye, for video exports. ProRAW at 24 mm gets no lens correction from the app, because Apple's decoder doesn't support it there. 13 and 100 mm weren't asked. Whether iOS corrects ProRAW before it writes the file is unknown.
 - The anamorphic look and gate weave exist for video only.
 - ProRes above 30 fps needs a drive and is offered in 422 LT and RAW, not in HQ.
 

@@ -233,7 +233,7 @@ struct PhotosCheck: BenchCheck {
         bench.note("\(name).decoder", facts)
         bench.note("\(name).file", file)
         bench.note("\(name).tones", Self.text(card.tones))
-        // The same file as iOS prepares it for a normal screen. Below white, both should be equally bright.
+        // The same file as iOS prepares it for a normal screen. Where the two part, the curve of one begins.
         bench.note("\(name).limitedTones", Self.text(limited.tones))
         bench.note("\(name).limitedCardGreen", limited.green)
         bench.note("\(name).limitedBrightest", limited.brightest)
