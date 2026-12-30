@@ -21,7 +21,7 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 
 ## Merged after build 35
 
-Not compiled on a Mac yet.
+Passed all 259 Simulator tests in build 46, which made no install file.
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
