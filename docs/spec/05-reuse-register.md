@@ -1,6 +1,6 @@
 # Reuse register
 
-Five open source projects cover most of the hard parts, with licenses that let a private or public app copy from them. Each license was read in the repository itself. Read any file at its pin through `https://raw.githubusercontent.com/<owner>/<repo>/<commit>/<path>`.
+Five open source projects cover most of the hard parts, with licenses that let a private or public app copy from them. Each license was read in the repository itself. The app also carries a projector spectrum from `colour-science` (BSD-3-Clause) and FlatBuffers (Apache-2.0), both inside the film engine. `App/Resources/licences.json` has every notice, and the app shows them under Settings, *Credits*. Read any file at its pin through `https://raw.githubusercontent.com/<owner>/<repo>/<commit>/<path>`.
 
 ## Copy or adapt from these
 
@@ -30,7 +30,7 @@ Five open source projects cover most of the hard parts, with licenses that let a
 | spektrafilm, PocketFilm-iOS, Silverphase | GPL-3.0 would force the whole app under the GPL |
 | BlitzRecorder, SideStore | AGPL-3.0, same problem |
 
-An agent that has opened a file from this second list must not write the matching part of our app from it. Facts such as “this format list has no 4:3 Log” are fine to use.
+Whoever has opened a file from this second list must not write the matching part of the app from it. Facts such as “this format list has no 4:3 Log” are fine to use.
 
 ## Not worth adding
 

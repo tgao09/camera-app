@@ -1,24 +1,24 @@
 # Tests and report file
 
-Four layers of testing, cheapest first. Only the last one needs tony.
+Four layers of testing, cheapest first. Only the last one needs the phone. What it said so far is in [`docs/status.md`](../status.md).
 
 | Layer | Where | Covers |
 | --- | --- | --- |
 | `CamCore` tests | Linux, seconds, free in Claude’s container | All maths and logic |
 | Syntax and rules check | Linux | Every Swift file parses, no banned calls |
 | `AppTests` | iPhone Simulator on a cloud Mac | Shaders on synthetic frames, writers, state, the bench on fakes, screenshots |
-| Phone bench | tony’s iPhone | Everything about the real camera |
+| Phone test | The iPhone, *Phone test* in Settings | Everything about the real camera |
 
 ## AppTests
 
 - Test shaders by rendering offscreen and reading pixels back. Compare with the `CamCore` function that defines the result, never with a saved picture.
 - Give every asynchronous test a 10-second limit.
-- **Screenshots:** one test launches each main screen in landscape with the fake camera and adds a PNG of each to the test result as an attachment. `scripts/publish-screenshots.sh` puts them on the `ci/screenshots` branch, where agents can fetch them. A window snapshot leaves out Metal layers, so in tests `CameraView` draws the last frame offscreen and shows it as an image. An agent looks at them before calling a screen done. Compare them with the plan’s sketch of the screen, described in WP-21.
+- **Screenshots:** one test launches each main screen in landscape with the fake camera and adds a PNG of each to the test result as an attachment. `scripts/publish-screenshots.sh` puts them on the `ci/screenshots` branch, where Claude can fetch them. A window snapshot leaves out Metal layers, so in tests `CameraView` draws the last frame offscreen and shows it as an image. Look at them before calling a screen done.
 - The Simulator has no camera, no Pro Video Storage and no ProRes encoder. Tests that need those are skipped with a reason, not faked.
 
-## The phone bench
+## The phone test
 
-IDs are fixed, because packages refer to them.
+The code calls it the bench. About 20 minutes. IDs are fixed, because code and docs refer to them.
 
 | ID | Check | What it records | Settles |
 | --- | --- | --- | --- |
@@ -27,20 +27,18 @@ IDs are fixed, because packages refer to them.
 | 3 | Layouts | Runs each layout for 5 seconds: `hardwareCost` from `diagnostics()`, size of the first frame, frames, drops, codec and pixel format lists, whether frames carry Exif | Default layout |
 | 4 | Lenses | Switches 13, 24, 100, 48, 200 and times each. Reads `lensAperture` | Lens rail |
 | 5 | Pro Video Storage | Supported, size, left, busy reasons, one refill with its time and, if it failed, iOS’s reason. A failed refill is a note and no failure | Works with this signing |
-| 6 | ProRes Log 2 | 20 seconds, 3840 x 2160 at 24, `singleStream`, live preview on | Main path |
+| 6 | ProRes Log 2 | 20 seconds, 3840 x 2160 at 24, in 422 HQ, the heaviest codec, `singleStream`, live preview on | Main path |
 | 7 | ProRes, fallback | The same with `movieFile` | Fallback path |
 | 8 | HEVC Log 2 | 20 seconds into the app’s folder, without Pro Video Storage | Recording without reserved space |
-| 9 | Open gate | 10 seconds small Log, 10 seconds ProRes RAW with `rawDual`, and with `movieFile` only if that fails. One that records is enough. Iris moved from f/2.8 to f/4 halfway. Decodes one RAW frame and lists its attachments | RAW path, own-Log inputs, iris during a take |
-| 10 | Preview | GPU time and skipped frames over 20 seconds. tony answers: does the color look right, are the stripes on the lamp? | Preview |
-| 11 | Clip point | The calibration from WP-23 on the 24 mm lens. Offers the other two | Zebras |
-| 12 | Own Log speed | 3 minutes at 24 fps, full size, first to nowhere, then 30 seconds each to HEVC and ProRes | Whether WP-50 is worth showing |
+| 9 | Open gate | 10 seconds small Log, 10 seconds ProRes RAW with `rawDual`, and with `movieFile` only if that fails. One that records is enough, and `rawWay` names it. Iris moved from f/2.8 to f/4 halfway. Decodes one RAW frame and lists its attachments | RAW path, own-Log inputs, iris during a take |
+| 10 | Preview | GPU time and skipped frames over 20 seconds. The person answers: does the color look right, are the stripes on the lamp? | Preview |
+| 11 | Clip point | The calibration on the 24 mm lens. Offers the other two | Zebras |
+| 12 | Own Log speed | 3 minutes at 24 fps, full size, first to nowhere, then 30 seconds each to HEVC and ProRes | Whether the app offers own Log |
 | 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared. Also ProRAW at 48 and 200 mm, a Bayer photo at 1/15 s, and how bright a card comes out in both kinds of RAW. Without a Bayer photo, the RAW types iOS lists in other setups (`rawTypes…`) | Photo sizes, exposure promise |
 | 14 | Film engine | 10 seconds live for 3 looks, one 12MP still, GPU times, a color-bar frame through 4:2:2 chroma | Engine or fallback |
-| 15 | Interruption | tony locks the phone during a take, unlocks it, and the app checks the file | No lost takes |
+| 15 | Interruption | The person locks the phone during a take, unlocks it, and the app checks the file | No lost takes |
 
-A check for a part that isn’t built yet reports `skipped` with the package ID.
-
-The report also has an entry with ID 0, *Before the test*: battery, Low Power Mode, free space, Pro Video Storage and heat. It is `unsure` when tony went on although something wasn’t ready.
+The report also has an entry with ID 0, *Before the test*: battery, Low Power Mode, free space, Pro Video Storage and heat. It is `unsure` when the person went on although something wasn’t ready.
 
 ### What counts as a pass
 
@@ -85,4 +83,4 @@ The numbers above are made up to show the shape. `status` is `passed`, `failed`,
 
 A part of a check that couldn’t run, such as ProRes without Pro Video Storage, leaves a value `<part>.skipped` with the reason. That is no failure. Check 14 gives no `isGoodForLive` when the phone was still hot and the engine was too slow.
 
-`scripts/read_report.py` (written by WP-13) runs on Linux, prints the verdict for every check against the pass rules above, and lists what each failure changes: which layout becomes the default, and which package has to act.
+`scripts/read_report.py` runs on Linux, prints the verdict for every check against the pass rules above, and lists what each failure changes. The rules are there and in `BenchRules` in `CamCore`, so change both.

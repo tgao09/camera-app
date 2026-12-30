@@ -1,8 +1,8 @@
 # Film engine
 
-The app gets its film looks from **Vogel**, the engine inside the open source project `fotufilm-engine`. It models light hitting an emulsion, halation, dye layers affecting each other, grain, and the print, and it runs on the iPhone’s GPU for live video and for stills. That is the same chain the build plan describes. Its makers ship it in an iPhone app of their own.
+The app gets its film looks from **Vogel**, the engine inside the open source project `fotufilm-engine`. It models light hitting an emulsion, halation, dye layers affecting each other, grain, and the print, and it runs on the iPhone’s GPU for live video and for stills. Its makers ship it in an iPhone app of their own.
 
-WP-30 built it for iOS and ran it on Linux with the engine’s own Vulkan backend and a software GPU. All eight looks render there, in the camera’s 4:2:2 format too, and the same tests pass with Metal in the Simulator. Its speed on the phone is still unknown, so there is a gate and a fallback.
+All eight looks render on Linux with the engine’s own Vulkan backend and a software GPU, with Metal in the Simulator, and on the phone, where it passed the speed limit for the live picture (bench check 14, December 26). A gate and a fallback stay, because an iOS update or heat can change that.
 
 | Item | Value |
 | --- | --- |
@@ -11,11 +11,11 @@ WP-30 built it for iOS and ran it on Linux with the engine’s own Vulkan backen
 | Code license | Apache-2.0. Keep `LICENSE` and `NOTICE` |
 | Film profiles | 49, CC BY-SA 4.0. Credit *Fotufilm*, link https://fotufilm.com, keep the MUAStudio Inc. notice. Pictures you render carry no obligation. A changed profile file must stay CC BY-SA |
 | Print and paper data | Apache-2.0 |
-| Speed its authors report | 14.3 ms a 4K frame with every effect on an M4 Pro. No iPhone figure for this engine is published, so WP-30 measures it. A `realtime` switch cuts the work to a third or less |
+| Speed its authors report | 14.3 ms a 4K frame with every effect on an M4 Pro. Bench check 14 measures it on the phone. A `realtime` switch cuts the work to a third or less |
 
-## Build it once
+## The build
 
-`film-engine.yml` runs by hand on a cloud Mac, uploads the result as a release asset named `film-engine-04abfa62`, and nobody rebuilds it until the pin changes. It took 2 Mac minutes.
+The engine is built already: `film-engine.yml` made the release asset `film-engine-04abfa62` on a cloud Mac in 2 minutes. Nobody rebuilds it until the pin changes.
 
 The script is `scripts/build-film-engine.sh`. It pins the engine and the Slang shader compiler, builds one slice for the phone and one for the Simulator so that AppTests can run the engine, links one call of each kind against both, and packs the XCFramework with the shaders, the film pack and the license files.
 
@@ -25,7 +25,7 @@ The CMake file looks for the shader compiler in SLANG\_ROOT/bin. If it still doe
 
 ## Use it for live video
 
-Make two `ff_context_t`: `live` for the preview, and `work` for finished copies, photos and takes with the look in the file (`Quality.recording`, WP-51), made when it is first needed. **Why two:** sessions of one context share caches that have no lock, so two threads must never be inside the same context at once. Every call returns `ff_status_t`. On anything but `FF_OK`, log `ff_last_error_message()`, read right after the failed call on the same thread because it is kept per thread, and switch the preview to its normal view.
+Make two `ff_context_t`: `live` for the preview, and `work` for finished copies, photos and takes with the look in the file (`Quality.recording`), made when it is first needed. **Why two:** sessions of one context share caches that have no lock, so two threads must never be inside the same context at once. Every call returns `ff_status_t`. On anything but `FF_OK`, log `ff_last_error_message()`, read right after the failed call on the same thread because it is kept per thread, and switch the preview to its normal view.
 
 **One lock per context, held for every engine call.** `prepareLive` waits for the lock and for the frames still in flight, then prepares. `encodeLive` may wait for another encode, but never for a prepare: while one is running or waiting in the `live` context, it throws `LookBusy`, and the preview keeps its last picture for up to 500 ms, then draws the normal view until the look is ready. Work in the `work` context never blocks the preview.
 
@@ -54,7 +54,7 @@ The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_
 **Output textures need the usage `.renderTarget`**, live and for stills, because the engine draws into them.
 
 - **4:2:2 chroma:** the engine documents 4:2:0 input. 4:2:2 works as well: color bars match our own decode within 0.01, and their edges within 2 pixels. Frames in any other format are decoded to linear Rec.2020 in our own shader first and go through `ff_stream_encode_metal_command_buffer`, which takes an RGBA16F texture.
-- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, WP-40 adds them as our own passes before the engine.
+- **Mist and vignette** (`lens_bloom_strength`, `lens_vignette_cos4`) exist only in the still settings, not in the stream settings. For video, `LiveLookPipeline` adds them as our own passes before the engine.
 
 ## Use it for photos and finished copies
 
@@ -62,19 +62,21 @@ The input is `ff_ycbcr_input_desc_t`: luma as `FF_FMT_R16_UNORM`, chroma as `FF_
 
 - Input is linear Rec.2020 in RGBA16F, `color_space = 0`. Output is RGBA16F with the same display fields as above.
 - `ff_graph_desc_t` takes the same names plus `lens_bloom_strength` = `mist * 0.35`, `lens_bloom_sigma_px` = 1.2% of the image width, `lens_vignette_cos4` = `vignette`, `frame_seed` = a number stored with the photo so a re-render has the same grain, and `print_or_paper_id`.
-- 48 megapixels in RGBA16F is about 390 MB. Render in strips of 2,048 rows through `optional_roi`. The engine refuses an output texture that isn’t exactly as big as the strip, so use a strip-sized one (132 MB), and a shorter one for the last strip. After each strip, our own shader writes it into the finished 10-bit picture, as WP-32 describes. Pass 0 as `input_content_hash`. With fixed tone the engine measures nothing in the picture, so a shared hash saves no time, and a reused texture could show an older photo. Strips came out identical to the whole picture.
-- Phone photos look finer than film at the same size, so still grain is 2 times the slider value. `FilmEngineRenderer` does that itself (`FilmSettings.stillGrain`). tony’s check C settles it.
+- 48 megapixels in RGBA16F is about 390 MB. Render in strips of 2,048 rows through `optional_roi`. The engine refuses an output texture that isn’t exactly as big as the strip, so use a strip-sized one (132 MB), and a shorter one for the last strip. After each strip, our own shader writes it into the finished 10-bit picture. Pass 0 as `input_content_hash`. With fixed tone the engine measures nothing in the picture, so a shared hash saves no time, and a reused texture could show an older photo. Strips came out identical to the whole picture.
+- Phone photos look finer than film at the same size, so still grain is 2 times the slider value. `FilmEngineRenderer` does that itself (`FilmSettings.stillGrain`).
 - Finished video copies use the **stream** session with `realtime = 0`, because its grain changes per frame.
 
-## The first looks
+## The looks
+
+`looks.json` holds them. Every look starts with grain at 25 of 100, halation at 100, and everything else at 0. They stand beside *Effects only*, a neutral LUT of our own without film.
 
 Names on buttons are ours. Film brand names appear only on the credits screen, which says they identify the measured material and that nobody endorses the app.
 
 | Look ID | Button | Stock | Print | Notes |
 | --- | --- | --- | --- | --- |
-| `film.day250.print83` | Day 250 | `vision250d` | `vision2383` | Default for video |
+| `film.day250.print83` | Day 250 | `vision250d` | `vision2383` | The usual one for daylight |
 | `film.night500.print83` | Night 500 | `vision500t` | `vision2383` | Tungsten: shoot at 3200 K |
-| `film.portrait400.print83` | Portrait 400 | `portra400` | `vision2383` | Default for photo |
+| `film.portrait400.print83` | Portrait 400 | `portra400` | `vision2383` |  |
 | `film.gold200.print83` | Gold 200 | `gold200` | `vision2383` |  |
 | `film.glow800.print83` | Glow 800 | `cinestill800t` | `vision2383` | Strong red halation |
 | `film.slide50` | Vivid slide | `velvia50` | none | High contrast, clips early |
@@ -85,9 +87,9 @@ At launch, check each ID with `ff_pack_has_stock`, `ff_pack_has_print` and `ff_p
 
 ## Fallback without the engine
 
-If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview frame on the phone, the app still has looks. `CubeRenderer` from WP-22 applies a 33-point LUT, and WP-40 adds bloom and grain.
+If the engine doesn’t build, doesn’t run, or costs more than 12 ms a preview frame on the phone, the app still has looks. `CubeRenderer` applies a 33-point LUT, and `LiveLookPipeline` adds glow and grain.
 
-`scripts/bake-looks.sh` makes those LUTs on Linux with the film engine itself, so a LUT has the same colors as the look it stands in for. `spectral_film_lut`, the first plan, would have been a second film model with different ones. The results are in `App/Resources/LUTs/<look id>.cube`:
+`scripts/bake-looks.sh` makes those LUTs on Linux with the film engine itself, so a LUT has the same colors as the look it stands in for. The results are in `App/Resources/LUTs/<look id>.cube`:
 
 1. `scripts/bake_looks.cpp` draws a 33 x 33 x 33 grid of Log 2 codes, one pixel each, with grain, halation and blur off and a huge film format, and stops if a pixel depends on its neighbors.
 2. The output is Rec.709 with gamma 2.4, which is how `CubeRenderer` reads a LUT. Colors outside Rec.709 are clipped, so the LUT is a little less vivid than the engine.
