@@ -4,10 +4,29 @@ import Testing
 
 // MARK: The numbers
 
-@Test func onlyHighlightsGlow() {
-    #expect(LiveLookMath.excess(0.99, over: 1) == 0)
-    #expect(LiveLookMath.excess(1.01, over: 1) < 0.001)
-    #expect(abs(LiveLookMath.excess(8, over: 1) - 6.5333) < 0.001)
+@Test func onlyLampsHaveHiddenLight() {
+    // Diffuse white is 0.9, and a lamp at low ISO ends at about 1.65.
+    #expect(LiveLookMath.lampLight(0.9) == 0 && LiveLookMath.lampLight(1) == 0)
+    #expect(LiveLookMath.lampLight(1.02) < 0.1)
+    #expect(LiveLookMath.lampLight(1.65) > 11.9)
+    let steps = (0...300).map { LiveLookMath.lampLight(0.8 + Double($0) * 0.04) }
+    #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 <= $1 && $1 - $0 < 1.3 })
+    #expect(abs((steps.last ?? 0) - 24.6) < 0.3)
+}
+
+@Test func halationGrowsFasterFurtherOut() {
+    #expect(LiveLookMath.halation(0) == (0, 0))
+    let film = LiveLookMath.halation(1), withoutBacking = LiveLookMath.halation(2)
+    #expect(film.far < film.near / 4)
+    #expect(withoutBacking.far / film.far > withoutBacking.near / film.near)
+    #expect(LiveLookMath.haloLight(-1, most: 6) == 0 && LiveLookMath.haloLight(1000, most: 6) < 6)
+}
+
+@Test func glowsKeepAllTheirLight() {
+    // The widest has no other to take light from, and the first is used alone.
+    let shares = LiveLookMath.glowShares
+    #expect(shares.first?.mist == 1 && shares.first?.halation == 1 && shares.last?.mist == 1 && shares.last?.halation == 1)
+    #expect(shares.allSatisfy { (0...1).contains($0.mist) && (0...1).contains($0.halation) })
 }
 
 @Test func vignetteFollowsTheLens() {
@@ -136,8 +155,9 @@ private struct Run {
 
 @Test func aPhotoGlowsAndGrainsLikeThePreview() {
     #expect(LiveLookMath.photoGrain(scale: 1) == 1 && LiveLookMath.photoGrain(scale: 4) == 1.7)
-    // Never larger than for the preview, and never empty.
-    for (width, height, wanted) in [(8064, 6048, (960, 720)), (4032, 3024, (960, 720)), (256, 144, (128, 72)), (1, 1, (1, 1))] {
-        #expect(LiveLookMath.photoGlowSize(width: width, height: height) == wanted)
+    // Close to 960 on the long side in a whole number of steps, and never empty.
+    for (width, height, wanted) in [(8064, 6048, (1008, 756)), (4032, 3024, (1008, 756)), (3840, 2160, (960, 540)),
+                                    (1920, 1080, (960, 540)), (2160, 3840, (540, 960)), (256, 144, (128, 72)), (1, 1, (1, 1))] {
+        #expect(LiveLookMath.glowSize(width: width, height: height) == wanted)
     }
 }

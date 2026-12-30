@@ -6,8 +6,8 @@ struct LiveLookUniforms {
     float2 chromaOffset;        // where chroma sits beside its luma, as a part of the picture
     float2 blurStep;            // from one tap to the next, as a part of the picture
     float gain;                 // exposure, for a LUT that stands in for a film
-    float mist;                 // the finished share, 0...0.35
-    float halation;
+    float mist;                 // the finished share of the light that the filter scatters
+    float halation;             // the finished share near a lamp
     float grain;                // the finished amplitude
     float vignette;
     float cornerTangent;
@@ -17,17 +17,27 @@ struct LiveLookUniforms {
     uint firstRow;              // of the photo, for a strip
     float anamorphic;           // 0...1, the simulated lens
     float4 flare;               // the coating's color, and in w how much of it the flares take
+    float4 share;               // of a glow's own picture, the rest comes from the wider one: mist in rgb, halation in a
+    float farHalation;          // the finished share further out
 };
 
-static float glowExcess(float level, float start) {
-    float over = max(level - start, 0.0);
-    return over * over / (over + 0.5);
+static float brightest(float3 light) { return max(light.r, max(light.g, light.b)); }
+
+/// `LiveLookMath.lampLight` in CamCore: the light a lamp really had above what the camera could record.
+static float lampLight(float level) {
+    float stops = log2(max(level, 1.0));
+    return 12.0 * smoothstep(0.0, 0.7, stops) * (1.0 + 0.35 * max(stops - 0.7, 0.0));
 }
 
-/// What mist takes from a pixel to spread it. All channels are scaled alike, so the hue stays.
-static float3 mistPart(float3 light) {
-    float level = max(light.r, max(light.g, light.b));
-    return max(light, 0.0) * (glowExcess(level, 1.0) / max(level, 1.0));
+/// What a pixel sends into the glow: all of its light and a lamp's hidden part for mist, and the red of lamps for halation.
+/// `around` is the light at the rim of lamps, blurred. A clipped lamp is white in the file, so its color comes from there.
+static float4 glowSource(float3 light, float3 around) {
+    float level = brightest(light), lamp = lampLight(level);
+    if (lamp <= 0.0) { return float4(light, 0.0); }
+    float nearby = brightest(around);
+    float3 color = mix(max(light, 0.0) / level, around / max(nearby, 1e-5),
+                       smoothstep(1.0, 1.5, level) * saturate(nearby / 0.005));
+    return float4(light + color * lamp, color.r * lamp);
 }
 
 /// The last steps before the film or the LUT: the lens darkens its corners, then the exposure.
@@ -67,35 +77,41 @@ kernel void liveLookDecode(texture2d<float> luma [[texture(0)]],
     output.write(float4(light, 1.0), place);
 }
 
-/// Half the size, and only what glows: mist in RGB, red halation in alpha.
-kernel void liveLookBright(texture2d<float, access::read> input [[texture(0)]],
-                           texture2d<float, access::write> output [[texture(1)]],
-                           uint2 place [[thread_position_in_grid]]) {
-    if (place.x >= output.get_width() || place.y >= output.get_height()) { return; }
-    uint2 last = uint2(input.get_width() - 1, input.get_height() - 1);
-    float4 sum = float4(0.0);
-    for (uint index = 0; index < 4; index++) {
-        float3 light = input.read(min(place * 2 + uint2(index & 1, index >> 1), last)).rgb;
-        sum += float4(mistPart(light), glowExcess(light.r, 2.0));
-    }
-    output.write(sum * 0.25, place);
-}
-
-/// The same for a whole photo of any size, which goes into small blurred pictures at once.
-kernel void liveLookPhotoBright(texture2d<float, access::read> input [[texture(0)]],
-                                texture2d<float, access::write> output [[texture(1)]],
-                                uint2 place [[thread_position_in_grid]]) {
+/// Light that is bright but not clipped, so it surely has its own color: the rim of lamps. A quarter of the size of what glows.
+kernel void liveLookRim(texture2d<float, access::read> input [[texture(0)]],
+                        texture2d<float, access::write> output [[texture(1)]],
+                        uint2 place [[thread_position_in_grid]]) {
     uint2 size = uint2(output.get_width(), output.get_height());
     if (any(place >= size)) { return; }
     uint2 whole = uint2(input.get_width(), input.get_height());
     uint2 from = place * whole / size;
     uint2 to = max((place + 1) * whole / size, from + 1);
-    float4 sum = float4(0.0);
+    float3 sum = float3(0.0);
     for (uint y = from.y; y < to.y; y++) {
         for (uint x = from.x; x < to.x; x++) {
-            float3 light = input.read(uint2(x, y)).rgb;
-            sum += float4(mistPart(light), glowExcess(light.r, 2.0));
+            float3 light = max(input.read(uint2(x, y)).rgb, 0.0);
+            float level = brightest(light);
+            sum += light * (smoothstep(0.6, 1.0, level) * (1.0 - smoothstep(1.0, 1.5, level)));
         }
+    }
+    output.write(float4(sum / float((to.x - from.x) * (to.y - from.y)), 1.0), place);
+}
+
+/// The light that glows, for a picture of any size: mist in rgb, halation in alpha.
+kernel void liveLookBright(texture2d<float, access::read> input [[texture(0)]],
+                           texture2d<float> rim [[texture(1)]],
+                           texture2d<float, access::write> output [[texture(2)]],
+                           uint2 place [[thread_position_in_grid]]) {
+    uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(place >= size)) { return; }
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float3 around = rim.sample(linearSampler, (float2(place) + 0.5) / float2(size), level(0.0)).rgb;
+    uint2 whole = uint2(input.get_width(), input.get_height());
+    uint2 from = place * whole / size;
+    uint2 to = max((place + 1) * whole / size, from + 1);
+    float4 sum = float4(0.0);
+    for (uint y = from.y; y < to.y; y++) {
+        for (uint x = from.x; x < to.x; x++) { sum += glowSource(input.read(uint2(x, y)).rgb, around); }
     }
     output.write(sum / float((to.x - from.x) * (to.y - from.y)), place);
 }
@@ -108,6 +124,19 @@ kernel void liveLookHalve(texture2d<float> input [[texture(0)]],
     if (any(place >= size)) { return; }
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     output.write(input.sample(linearSampler, (float2(place) + 0.5) / float2(size), level(0.0)), place);
+}
+
+/// Adds the wider glow to a narrower one. Each is blurred after this, so the coarse pixels of the wide one don't show.
+kernel void liveLookGather(texture2d<float, access::read> own [[texture(0)]],
+                           texture2d<float> wider [[texture(1)]],
+                           texture2d<float, access::write> output [[texture(2)]],
+                           constant LiveLookUniforms &u [[buffer(0)]],
+                           uint2 place [[thread_position_in_grid]]) {
+    uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(place >= size)) { return; }
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float4 wide = wider.sample(linearSampler, (float2(place) + 0.5) / float2(size), level(0.0));
+    output.write(mix(wide, own.read(place), u.share), place);
 }
 
 /// Nine taps along one direction, a bell curve with a width of two taps.
@@ -128,8 +157,6 @@ kernel void liveLookBlur(texture2d<float> input [[texture(0)]],
     }
     output.write(sum, place);
 }
-
-static float brightest(float3 light) { return max(light.r, max(light.g, light.b)); }
 
 /// Colors of flares are equally bright, only blue can't be as bright as white.
 static float3 evenly(float3 color) { return color * (0.62 / max(dot(color, float3(0.2627, 0.6780, 0.0593)), 0.25)); }
@@ -311,29 +338,41 @@ kernel void liveLookLensJoin(texture2d<float> input [[texture(0)]],
     output.write(float4(light + flare * (flareShare * u.gain * u.anamorphic / (1.0 + level0 * level0)), 1.0), place);
 }
 
-/// Mist moves a part of each highlight into its glow. Halation adds red light around the brightest ones.
-static float3 withGlow(float3 light, float2 uv, texture2d<float> glow2, texture2d<float> glow4, texture2d<float> glow8,
-                       texture2d<float> glow16, constant LiveLookUniforms &u) {
+/// `LiveLookMath.haloLight` in CamCore: a window is as white as a lamp in the file, but far less bright, so light from a
+/// large area counts for less. It never passes `most`.
+static float haloLight(float light, float most) {
+    float some = max(light, 0.0);
+    return some / (1.0 + some / most);
+}
+
+/// A mist filter scatters the same share of all light, so lamps glow in their own color and the darks near them lift a
+/// little. Halation is the light of lamps that comes back from behind the film: orange right at the lamp, where it still
+/// reaches the green layer, and red further out. Both leave an evenly lit area as it is, and never darken a lamp.
+static float3 withGlow(float3 light, float2 uv, texture2d<float> rim, texture2d<float> fine, texture2d<float> wide,
+                       constant LiveLookUniforms &u) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
-    float4 glow = (glow2.sample(linearSampler, uv, level(0.0)) + glow4.sample(linearSampler, uv, level(0.0))
-                   + glow8.sample(linearSampler, uv, level(0.0)) + glow16.sample(linearSampler, uv, level(0.0))) * 0.25;
-    light += (glow.rgb - mistPart(light)) * u.mist;
-    light.r += glow.a * u.halation;
-    return light;
+    float4 near = fine.sample(linearSampler, uv, level(0.0)), far = wide.sample(linearSampler, uv, level(0.0));
+    float4 own = glowSource(light, rim.sample(linearSampler, uv, level(0.0)).rgb);
+    float3 scattered = mix(far.rgb, near.rgb, 0.12) - own.rgb;
+    float added = brightest(scattered);
+    if (added > 0.0) { scattered *= haloLight(added, 3.0) / added; }
+    float3 halo = float3(1.0, 0.30, 0.02) * (haloLight(near.a - own.a, 6.0) * u.halation)
+        + float3(1.0, 0.12, 0.02) * (haloLight(far.a - own.a, 6.0) * u.farHalation);
+    float plain = 1.0 - smoothstep(1.0, 1.5, brightest(light));
+    return light + max(scattered, -max(light, 0.0) * plain) * u.mist + halo;
 }
 
 kernel void liveLookCompose(texture2d<float, access::read> input [[texture(0)]],
-                            texture2d<float> glow2 [[texture(1)]],
-                            texture2d<float> glow4 [[texture(2)]],
-                            texture2d<float> glow8 [[texture(3)]],
-                            texture2d<float> glow16 [[texture(4)]],
-                            texture2d<float, access::write> output [[texture(5)]],
+                            texture2d<float> rim [[texture(1)]],
+                            texture2d<float> fine [[texture(2)]],
+                            texture2d<float> wide [[texture(3)]],
+                            texture2d<float, access::write> output [[texture(4)]],
                             constant LiveLookUniforms &u [[buffer(0)]],
                             uint2 place [[thread_position_in_grid]]) {
     uint2 size = uint2(output.get_width(), output.get_height());
     if (any(place >= size)) { return; }
     float2 uv = (float2(place) + 0.5) / float2(size);
-    float3 light = withGlow(input.read(place).rgb, uv, glow2, glow4, glow8, glow16, u);
+    float3 light = withGlow(input.read(place).rgb, uv, rim, fine, wide, u);
     output.write(float4(throughLens(light, place, size, u), 1.0), place);
 }
 
@@ -359,11 +398,10 @@ kernel void liveLookGrain(texture2d<float, access::read> input [[texture(0)]],
 kernel void liveLookPhoto(texture2d<float, access::read> input [[texture(0)]],
                           texture3d<float, access::read> table [[texture(1)]],
                           texture2d<float> noise [[texture(2)]],
-                          texture2d<float> glow2 [[texture(3)]],
-                          texture2d<float> glow4 [[texture(4)]],
-                          texture2d<float> glow8 [[texture(5)]],
-                          texture2d<float> glow16 [[texture(6)]],
-                          texture2d<float, access::write> output [[texture(7)]],
+                          texture2d<float> rim [[texture(3)]],
+                          texture2d<float> fine [[texture(4)]],
+                          texture2d<float> wide [[texture(5)]],
+                          texture2d<float, access::write> output [[texture(6)]],
                           constant LiveLookUniforms &u [[buffer(0)]],
                           constant CubeUniforms &cube [[buffer(1)]],
                           uint2 strip [[thread_position_in_grid]]) {
@@ -372,7 +410,7 @@ kernel void liveLookPhoto(texture2d<float, access::read> input [[texture(0)]],
     uint2 size = uint2(input.get_width(), input.get_height());
     float3 light = input.read(place).rgb;
     if (u.mist > 0.0 || u.halation > 0.0) {
-        light = withGlow(light, (float2(place) + 0.5) / float2(size), glow2, glow4, glow8, glow16, u);
+        light = withGlow(light, (float2(place) + 0.5) / float2(size), rim, fine, wide, u);
     }
     float3 look = cubeLook(float3(0.0), throughLens(light, place, size, u), table, cube);
     if (u.grain > 0.0) {

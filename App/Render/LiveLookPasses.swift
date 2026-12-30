@@ -12,10 +12,59 @@ final class LiveLookPasses: @unchecked Sendable {
     /// As big as the picture. `encodeLight` fills one, and then the other is free for a LUT's result.
     private let first: any MTLTexture
     private let second: any MTLTexture
-    /// A half, a quarter, an eighth and a sixteenth, each with a partner for the first half of its blur.
-    private let glows: [(any MTLTexture, any MTLTexture)]
+    private let glow: Glow?
     private let lens: Lens?
     private let noise: Noise?
+
+    /// What mist and halation need, the same for a frame and a photo. `encode` fills it.
+    struct Glow: @unchecked Sendable {      // the textures never change places
+        /// Each half as large as the one before. `own` is free again once it has been blurred.
+        private let levels: [(own: any MTLTexture, blurred: any MTLTexture)]
+        private let rim, rimPartner: any MTLTexture
+        private let reach: Float
+
+        /// The size is that of the picture.
+        init(width: Int, height: Int) throws {
+            let size = LiveLookMath.glowSize(width: width, height: height)
+            func texture(_ halvings: Int) throws -> any MTLTexture {
+                try LiveLookPasses.texture(width: max(1, size.width >> halvings), height: max(1, size.height >> halvings))
+            }
+            levels = try LiveLookMath.glowShares.indices.map { (try texture($0), try texture($0)) }
+            (rim, rimPartner) = (try texture(2), try texture(2))
+            // As wide in every size of the picture.
+            reach = Float(min(max(Double(max(size.width, size.height)) * 2 / LiveLookMath.designWidth, 0.5), 2))
+        }
+
+        /// For `withGlow` in the shader: the color at the rim of lamps, the light right around them, and that further out.
+        var result: [any MTLTexture] { [rim, levels[0].blurred, levels[1].blurred] }
+
+        func encode(_ input: any MTLTexture, _ pipelines: Pipelines, _ uniforms: LiveLookUniforms,
+                    _ encoder: any MTLComputeCommandEncoder) {
+            var uniforms = uniforms
+            /// `to` may be `from`, but not `between`.
+            func blur(_ from: any MTLTexture, by between: any MTLTexture, to: any MTLTexture) {
+                uniforms.blurStep = SIMD2(reach / Float(from.width), 0)
+                LiveLookPasses.run(pipelines.blur, [from, between], uniforms, encoder)
+                uniforms.blurStep = SIMD2(0, reach / Float(from.height))
+                LiveLookPasses.run(pipelines.blur, [between, to], uniforms, encoder)
+            }
+            LiveLookPasses.run(pipelines.rim, [input, rim], uniforms, encoder)
+            blur(rim, by: rimPartner, to: rim)
+            LiveLookPasses.run(pipelines.bright, [input, rim, levels[0].own], uniforms, encoder)
+            for (level, next) in zip(levels, levels.dropFirst()) {
+                LiveLookPasses.run(pipelines.halve, [level.own, next.own], uniforms, encoder)
+            }
+            // The widest first, because each hands its light to the one before it.
+            for (index, share) in LiveLookMath.glowShares.enumerated().reversed() {
+                let level = levels[index], mist = Float(share.mist)
+                uniforms.share = SIMD4(mist, mist, mist, Float(share.halation))
+                // The last has no wider one and the first stands alone. Their shares are 1.
+                let wider = index + 1 < levels.count ? levels[index + 1].blurred : level.own
+                LiveLookPasses.run(pipelines.gather, [level.own, wider, level.blurred], uniforms, encoder)
+                blur(level.blurred, by: level.own, to: level.blurred)
+            }
+        }
+    }
 
     /// Everything here is a quarter of the picture. Even the thin line of a flare is a few pixels high there.
     private struct Lens {
@@ -44,10 +93,7 @@ final class LiveLookPasses: @unchecked Sendable {
         pipelines = try Pipelines.shared.get()
         first = try Self.texture(width: width, height: height)
         second = try Self.texture(width: width, height: height)
-        glows = try hasGlow ? (1...4).map { level in
-            let width = max(1, width >> level), height = max(1, height >> level)
-            return (try Self.texture(width: width, height: height), try Self.texture(width: width, height: height))
-        } : []
+        glow = try hasGlow ? Glow(width: width, height: height) : nil
         lens = try hasStreaks ? Lens(width: max(1, width / 4), height: max(1, height / 4)) : nil
         noise = hasGrain ? try Self.sharedNoise.get() : nil
     }
@@ -63,17 +109,10 @@ final class LiveLookPasses: @unchecked Sendable {
         // Chroma sits on the left one of its two pixels, not between them.
         uniforms.chromaOffset.x = chroma.width < luma.width ? 0.5 / Float(luma.width) : 0
         Self.run(pipelines.decode, [luma, chroma, first], uniforms, encoder)
-        guard hasGlow else { return throughGlass(first, into: second, uniforms, encoder) }
+        guard let glow else { return throughGlass(first, into: second, uniforms, encoder) }
 
-        var source = first
-        for (index, (glow, _)) in glows.enumerated() {
-            Self.run(index == 0 ? pipelines.bright : pipelines.halve, [source, glow], uniforms, encoder)
-            source = glow
-        }
-        // As wide on a 4K copy as in the smaller preview.
-        let reach = Float(min(max(Double(width) / LiveLookMath.designWidth, 0.5), 2))
-        Self.blur(glows, pipelines, reach: reach, uniforms, encoder)
-        Self.run(pipelines.compose, [first] + glows.map(\.0) + [second], uniforms, encoder)
+        glow.encode(first, pipelines, uniforms, encoder)
+        Self.run(pipelines.compose, [first] + glow.result + [second], uniforms, encoder)
         // `first` has been read by now, because the GPU works through an encoder in order.
         return throughGlass(second, into: first, uniforms, encoder)
     }
@@ -130,18 +169,6 @@ final class LiveLookPasses: @unchecked Sendable {
         encoder.endEncoding()
     }
 
-    /// After all halvings, because each level is made from the unblurred one above it.
-    static func blur(_ glows: [(any MTLTexture, any MTLTexture)], _ pipelines: Pipelines, reach: Float,
-                     _ uniforms: LiveLookUniforms, _ encoder: any MTLComputeCommandEncoder) {
-        var uniforms = uniforms
-        for (glow, partner) in glows {
-            uniforms.blurStep = SIMD2(reach / Float(glow.width), 0)
-            Self.run(pipelines.blur, [glow, partner], uniforms, encoder)
-            uniforms.blurStep = SIMD2(0, reach / Float(glow.height))
-            Self.run(pipelines.blur, [partner, glow], uniforms, encoder)
-        }
-    }
-
     static func encoder(_ commandBuffer: any MTLCommandBuffer) throws -> any MTLComputeCommandEncoder {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw LiveLookError.metal("no encoder") }
         return encoder
@@ -166,7 +193,7 @@ final class LiveLookPasses: @unchecked Sendable {
     // MARK: Pieces
 
     struct Pipelines: @unchecked Sendable {     // never changes, and pipelines may be used from any thread
-        let lensParts, lensSource, lensRidge, lensJoin, decode, bright, halve, blur, compose, grain, photoBright, photo: any MTLComputePipelineState
+        let lensParts, lensSource, lensRidge, lensJoin, decode, rim, bright, halve, gather, blur, compose, grain, photo: any MTLComputePipelineState
 
         static let shared = Result { try Pipelines() }
 
@@ -181,12 +208,13 @@ final class LiveLookPasses: @unchecked Sendable {
             lensSource = try pipeline("liveLookLensSource")
             lensRidge = try pipeline("liveLookLensRidge")
             lensJoin = try pipeline("liveLookLensJoin")
+            rim = try pipeline("liveLookRim")
             bright = try pipeline("liveLookBright")
             halve = try pipeline("liveLookHalve")
+            gather = try pipeline("liveLookGather")
             blur = try pipeline("liveLookBlur")
             compose = try pipeline("liveLookCompose")
             grain = try pipeline("liveLookGrain")
-            photoBright = try pipeline("liveLookPhotoBright")
             photo = try pipeline("liveLookPhoto")
         }
     }

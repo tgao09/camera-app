@@ -169,6 +169,7 @@ public struct ClipPoint: Codable, Hashable, Sendable {
 
 /// A point measured again with one thing changed. The clip point should not care.
 public struct ClipVariant: Codable, Hashable, Sendable {
+    /// `iris` is only in the files of older versions.
     public enum Change: String, Codable, Sendable { case iris, shutter, whiteBalance }
     public var change: Change
     public var point: ClipPoint
@@ -225,7 +226,7 @@ public struct ClipMeasurement: Sendable {
     private var notes: [String] {
         var notes: [String] = []
         if irisWasAutomatic {
-            notes.append("The phone kept the iris on auto, so other f-numbers weren't compared.")
+            notes.append("The phone kept the iris on auto.")
         }
         let missing = points.filter { !$0.isComplete }.map { "\(Int($0.iso.rounded()))" }
         if !missing.isEmpty {

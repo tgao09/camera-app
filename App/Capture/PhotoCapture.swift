@@ -197,6 +197,45 @@ extension CaptureEngine {
                 try setUpPhotoOutput(for: other, proRAW: false, responsive: false, large: false)
             }
         }
+        // The next mode starts it again.
+        if session.isRunning { session.stopRunning() }
+        for (setup, types) in freshRAWTypes() { answers[setup] = types }
+        return answers
+    }
+
+    /// The same question to sessions that never run and have nothing else in them, with every lens. They show whether
+    /// something in our own session is in the way, such as the small live picture or the format chosen by hand.
+    private func freshRAWTypes() -> [String: String] {
+        var answers: [String: String] = [:]
+        for lens in Lens.allCases {
+            guard let camera = FormatCatalog.device(for: lens) else { continue }
+            for proRAW in [false, true] {
+                for hasFrames in [false, true] {
+                    let name = "fresh \(lens.rawValue), photo preset, proRAW \(proRAW)" + (hasFrames ? ", with frames" : "")
+                    do {
+                        try leaveCustomExposure(of: camera)     // the preset changes the format
+                        let session = AVCaptureSession(), output = AVCapturePhotoOutput()
+                        let input = try AVCaptureDeviceInput(device: camera)
+                        guard session.canAddInput(input), session.canSetSessionPreset(.photo) else {
+                            throw CameraError.layout("input or preset refused")
+                        }
+                        try ObjC.catching("sessionPreset") {
+                            session.sessionPreset = .photo
+                            session.addInput(input)
+                        }
+                        for output: AVCaptureOutput in hasFrames ? [output, AVCaptureVideoDataOutput()] : [output] {
+                            guard session.canAddOutput(output) else { throw CameraError.layout("output refused") }
+                            try ObjC.catching("addOutput") { session.addOutput(output) }
+                        }
+                        if output.isAppleProRAWSupported {
+                            try ObjC.catching("isAppleProRAWEnabled") { output.isAppleProRAWEnabled = proRAW }
+                        }
+                        let types = output.availableRawPhotoPixelFormatTypes.map(FormatCatalog.fourCharacters)
+                        answers[name] = types.isEmpty ? "none" : types.joined(separator: " ")
+                    } catch { answers[name] = "\(error)" }
+                }
+            }
+        }
         return answers
     }
 

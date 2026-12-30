@@ -111,7 +111,7 @@ Space the person reserves in Settings. It is shared by every app, holds only hig
 | Nearly empty | under 2 GB, or under 20 seconds at this data rate, whichever is more | Refuses to start, offers refill or HEVC |
 | Ready | none of the above | Records |
 
-**ProRes RAW inside the phone is unproven.** iOS’s own advice says no: `recommendedVideoSettings(…outputFileURL:)` raised *Capturing ProRes Raw codec is supported only on external storage device* on iOS 27.3, and the movie file output said `isProVideoStorageSupported` is false for RAW. Blackmagic Camera records it there all the same, and nobody documents how. So the app tries, in this order, and the log names each step:
+**ProRes RAW inside the phone works** (iOS 27.4, build 35: 10 seconds in ordinary space with settings made without the URL). iOS’s own advice still says no: `recommendedVideoSettings(…outputFileURL:)` raised *Capturing ProRes Raw codec is supported only on external storage device* on iOS 27.3, and the movie file output said `isProVideoStorageSupported` is false for RAW. Blackmagic Camera records it there all the same, and nobody documents how. So the app tries, in this order, and the log names each step:
 
 1. Settings from the call without the file’s place, then codec and size alone. If the metadata call refuses too, the take is made without it.
 2. Pro Video Storage through `AVAssetWriter`. If that is refused, or the take breaks within its first two seconds, `SampleRecorder` starts the file again in ordinary space and stops before the phone is full.
@@ -127,7 +127,7 @@ Space the person reserves in Settings. It is shared by every app, holds only hig
 ## ProRes RAW
 
 1. Device format `btp2`, 4224 x 3024. Codec `.proResRAW`.
-2. Lock white balance before asking for `recommendedMovieMetadata(forVideoCodecType:assetWriterOutputFileType:)`, or it throws. Set the result as `writer.metadata` before `startWriting`. Without it, editing software can’t develop the file correctly.
+2. Lock white balance at least 0.3 seconds before the first recorded frame. The property says *locked* sooner than the frames do, and one older frame ends the file with error -11891, *White balance mode is not locked*. Lock it before asking for `recommendedMovieMetadata(forVideoCodecType:assetWriterOutputFileType:)`, or it throws. Set the result as `writer.metadata` before `startWriting`. Without it, editing software can’t develop the file correctly.
 3. Every connection’s `videoRotationAngle` stays 0. RAW can’t be rotated. Write the angle into the track transform instead: `video.transform`.
 4. Zoom stays 1.0. For RAW, iOS only attaches stabilization and lens correction as metadata, so both stay off.
 5. **Preview:** add a second `AVCaptureVideoDataOutput`, set `automaticallyConfiguresOutputBufferDimensions = false`, then `deliversPreviewSizedOutputBuffers = true`. Its frames are 4:2:2 and screen-sized. The header calls them usable as proxy video. *Verify on phone* which color tags they carry, and use those tags to pick the decode.
@@ -140,7 +140,7 @@ Space the person reserves in Settings. It is shared by every app, holds only hig
 
 | Photo mode | Settings |
 | --- | --- |
-| `bayer12` | A photo output setup of its own: ProRAW and responsive capture off, 12 MP. Beside them, the tested phone listed no Bayer type. If iOS refuses it all the same, ProRAW comes on. `rawPixelFormatType` = the first entry of `availableRawPhotoPixelFormatTypes` that passes `AVCapturePhotoOutput.isBayerRAWPixelFormat`. `photoQualityPrioritization = .speed`. Zoom must be exactly 1.0 |
+| `bayer12` | A photo output setup of its own: ProRAW and responsive capture off, 12 MP. Even so, the tested phone listed no Bayer type on any lens (iOS 27.4, build 35), so ProRAW comes on. The phone test asks plain sessions with the `.photo` preset too. `rawPixelFormatType` = the first entry of `availableRawPhotoPixelFormatTypes` that passes `AVCapturePhotoOutput.isBayerRAWPixelFormat`. `photoQualityPrioritization = .speed`. Zoom must be exactly 1.0 |
 | `proRAW48` | The first type that passes `isAppleProRAWPixelFormat`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
 | `heif48` | `AVVideoCodecType.hevc`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
 
