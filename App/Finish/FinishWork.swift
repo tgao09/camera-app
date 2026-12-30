@@ -115,7 +115,7 @@ private final class FinishCopy {
     private var inFlight: [(frame: FinishRenderer.Frame, time: CMTime)] = []
     private var progress = FinishProgress(totalFrames: 0, pixelsPerFrame: 0)
     private var paused = Duration.zero
-    private var steady: (motions: [SteadyMotion], losses: Int, fps: Double)?
+    private var steady: (motions: [SteadyMotion], losses: Int, restarts: Int, fps: Double)?
     private var steadyProblem: String?
 
     /// Two frames keep the GPU busy while the encoder takes the one before.
@@ -208,8 +208,8 @@ private final class FinishCopy {
         }) {}
         guard let reader = readers.first, reader.status == .completed else { throw unreadable(readers.first?.error) }
         readers = []
-        steady = (motions, tracker.losses, fps)
-        Log.info(.finish, "picture followed", ["frames": motions.count, "losses": tracker.losses,
+        steady = (motions, tracker.losses, tracker.restarts, fps)
+        Log.info(.finish, "picture followed", ["frames": motions.count, "losses": tracker.losses, "restarts": tracker.restarts,
                                                "seconds": (ContinuousClock.now - began) / .seconds(1)])
     }
 
@@ -221,7 +221,7 @@ private final class FinishCopy {
         let plan = SteadyPlan(motions: steady.motions, fps: steady.fps, height: Double(height) / wide,
                               crop: (Double(crop.width) / Double(stretched), Double(crop.height) / wide))
         Log.info(.finish, "steady plan", ["zoom": plan.zoom, "still": plan.isStill])
-        steadyProblem = plan.problem(losses: steady.losses)
+        steadyProblem = plan.problem(losses: steady.losses, restarts: steady.restarts)
         return plan
     }
 

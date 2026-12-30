@@ -52,16 +52,19 @@ public struct SteadyPlan: Hashable, Sendable {
     }
 
     /// What to tell about an export that was asked to hold still and doesn't, or not all the time. nil = it stands.
-    /// `losses` come from `SteadyTracker`, one for each frame that showed nothing to follow.
-    public func problem(losses: Int) -> String? {
-        // A flash or a hand before the lens for a moment is nothing to talk about.
-        if Double(losses) > Double(frames.count) * 0.05 {
-            return "Not held still all the time: \(losses >= frames.count - 1 ? "the picture was" : "parts of the take were") too dark, too plain or covered, so there was nothing to follow."
+    /// `losses` and `restarts` come from `SteadyTracker`.
+    public func problem(losses: Int, restarts: Int) -> String? {
+        if losses > 0, losses >= frames.count - 1 {
+            return "Not held still: the picture was too dark, too plain or covered, so there was nothing to follow."
         }
-        if isStill { return nil }
-        // Not even a part of the smoothing fitted in.
-        if zoom <= 1 { return "Not held still: the camera moved too far, so the movement stayed as it was." }
-        return "Not held still: the camera moved too far, so the movement was only made smoother."
+        // A flash or a hand before the lens for a moment is nothing to talk about.
+        let isPatchy = restarts > 0 || Double(losses) > Double(frames.count) * 0.05
+        let lost = "Parts of the take couldn’t be followed: too dark, too plain, covered, or moved too fast."
+        if isStill { return isPatchy ? "Not held still all the time. " + lost : nil }
+        // At 1 not even a part of the smoothing fitted in.
+        let moved = zoom <= 1 ? "Not held still: the camera moved too far, so the movement stayed as it was."
+            : "Not held still: the camera moved too far, so the movement was only made smoother."
+        return isPatchy ? moved + " " + lost : moved
     }
 
     private static func corrections(_ motions: [SteadyMotion], towards path: [SteadyMotion]) -> [SteadyMotion] {
