@@ -21,6 +21,12 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
+## Merged after build 35
+
+Not compiled on a Mac yet.
+
+- The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
+
 ## What the phone test said
 
 Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the report, 11 passed.
