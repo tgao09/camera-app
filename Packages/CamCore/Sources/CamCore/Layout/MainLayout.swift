@@ -38,8 +38,8 @@ public struct MainLayout: Equatable, Sendable {
     public var status: CGRect               // small labels such as "Basic preview"
     public var dial: CGRect                 // value pill, dial, and the looks panel in their place
     public var blockedReason: CGRect        // beside the record button
-    public var legend: CGRect               // of the false colors, at the left edge of the picture
-    public var histogram: CGRect
+    public var histogram: CGRect            // beside the lens rail, as near to the edge as the buttons allow
+    public var legend: CGRect               // of the false colors, beside the histogram
     public var card: CGRect                 // no permission, too hot and so on, in place of the dial
 
     public init(screen size: CGSize, insets: Insets, picture: CGRect) {
@@ -83,10 +83,13 @@ public struct MainLayout: Equatable, Sendable {
         blockedReason = CGRect(x: columnX - wideGap - 220, y: status.maxY + gap,
                                width: 220, height: dial.minY - status.maxY - 2 * gap)
         // Side by side, because there isn't enough height for both on top of each other.
-        legend = CGRect(x: lensRail.maxX + wideGap, y: status.maxY + gap, width: 120, height: 112)
-        histogram = CGRect(x: legend.maxX + 8, y: legend.minY, width: 200, height: 90)
+        histogram = CGRect(x: lensRail.maxX + wideGap, y: status.maxY + gap, width: 200, height: 90)
+        legend = CGRect(x: histogram.maxX + 8, y: histogram.minY, width: 120, height: 112)
         card = CGRect(x: size.width / 2 - 170, y: status.maxY + gap, width: 340, height: 190)
     }
+
+    /// The legend while the histogram is off: in its place beside the lens rail.
+    public var legendAlone: CGRect { CGRect(origin: histogram.origin, size: legend.size) }
 
     /// The banner while the drawer is open: in the space that is left.
     public func banner(besideDrawer width: Double) -> CGRect {

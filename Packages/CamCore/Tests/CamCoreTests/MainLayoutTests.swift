@@ -35,6 +35,12 @@ private func layouts() -> [MainLayout] {
                 #expect(!first.1.intersects(second.1), "\(first.0) and \(second.0) on \(layout.screen)")
             }
         }
+        // Both start at the lens rail, so the middle of the picture stays free.
+        #expect(layout.histogram.minX - layout.lensRail.maxX <= 12)
+        #expect(layout.legendAlone.minX == layout.histogram.minX)
+        for control in [layout.lensRail, layout.info, layout.status, layout.dial, layout.blockedReason] {
+            #expect(!layout.legendAlone.intersects(control))
+        }
         // The reason stands beside the button and may cover the picture, but no control.
         for control in [layout.record, layout.modeSwitch, layout.looksButton, layout.dial, layout.banner, layout.lensRail,
                         layout.legend, layout.histogram] {
