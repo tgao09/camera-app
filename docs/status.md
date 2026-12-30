@@ -25,6 +25,7 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 
 Not compiled on a Mac yet.
 
+- Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 
 ## What the phone test said
@@ -58,7 +59,7 @@ Proven by that test:
 ## Only the phone can tell
 
 1. Whether ProRes RAW records inside the phone, and in which way (`rawWay` in check 9).
-2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, a red glow around lamps with halation up.
+2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: they were tuned on a drawn night scene.
 3. *Hold still* on a 20-second handheld shot at 24 and 100 mm: does it stand like on a tripod, how long does the first reading take, how much does it crop?
 4. *Straighten lines* on a wall at 13 mm: which value makes it straight?
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.

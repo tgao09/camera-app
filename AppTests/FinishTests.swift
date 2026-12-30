@@ -280,15 +280,24 @@ private struct Bench {
             compare(got, (Double(patch.y), Double(patch.cb), Double(patch.cr)), within: 3, "patch \(index)")
         }
         // The dark beside a lamp turns red, far away it doesn't, and exposure or grain never get in.
-        let picture = try makePicture { x, y in
-            let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 60
-            return .init(y: isLamp ? 880 : 200, cb: 512, cr: 512)
+        func lamp(_ code: UInt16) throws -> CVPixelBuffer {
+            try makePicture { x, y in
+                let isLamp = hypot(Double(x) - Double(width) / 2, Double(y) - Double(height) / 2) < 60
+                return .init(y: isLamp ? code : 200, cb: 512, cr: 512)
+            }
         }
+        let picture = try lamp(880)
         let before = try make(LookEffects(exposureEV: 1, grain: 1), picture), after = try make(LookEffects(halation: 1), picture)
         let near = (x: width / 2 + 66, y: height / 2), far = (x: 4, y: 4)
         #expect(try pixel(of: after, x: near.x, y: near.y).cr > pixel(of: before, x: near.x, y: near.y).cr + 4)
         let (one, two) = (try pixel(of: before, x: far.x, y: far.y), try pixel(of: after, x: far.x, y: far.y))
         #expect(abs(Int(one.y) - Int(two.y)) <= 2 && abs(Int(one.cr) - Int(two.cr)) <= 2)
+        // At low ISO every lamp ends at 726. White paper at 640 is no lamp. Neither changes itself.
+        for (code, glows) in [(UInt16(726), true), (640, false)] {
+            let made = try make(LookEffects(halation: 1), lamp(code))
+            #expect(try (Int(pixel(of: made, x: near.x, y: near.y).cr) > 520) == glows, "\(code)")
+            #expect(try abs(Int(pixel(of: made, x: width / 2, y: height / 2).y) - Int(code)) <= 2, "\(code)")
+        }
     }
 
     private func withFlares(_ effects: LookEffects, _ picture: CVPixelBuffer) throws -> CVPixelBuffer {

@@ -2,10 +2,8 @@ import Foundation
 
 /// The numbers behind the app's own mist, halation, vignette and grain, as the reference for LiveLook.metal.
 public enum LiveLookMath {
-    /// Light above these levels glows. 1.0 is 100% reflectance.
-    public static let mistStart = 1.0, halationStart = 2.0
-    /// What the full mist slider moves from a highlight into its glow, and what halation 1 adds in red.
-    public static let mistShare = 0.35, halationShare = 0.12
+    /// The part of all light that the full mist slider scatters.
+    public static let mistShare = 0.12
     /// Of the whole signal range, in the mid-tones at grain 1.
     public static let grainAmplitude = 0.02
     /// Pictures of this width get one noise value per pixel, and glow as wide as the blur was designed for.
@@ -57,10 +55,35 @@ public enum LiveLookMath {
         return min(t * t.squareRoot() * uneven, 1.2)
     }
 
-    /// The part of `level` that glows. It starts with no slope, so there is no edge around a highlight.
-    public static func excess(_ level: Double, over start: Double) -> Double {
-        let over = max(level - start, 0)
-        return over * over / (over + 0.5)
+    /// The light a lamp had above what the camera could record. At low ISO the picture ends about 3.2 stops above middle
+    /// grey, at 1.65, however bright the lamp was. Nothing up to diffuse white, a smooth rise to where a lamp clips,
+    /// then slowly more, because at high ISO the picture goes up to 12.
+    public static func lampLight(_ level: Double) -> Double {
+        let stops = log2(max(level, 1)), t = min(stops / 0.7, 1)
+        return 12 * t * t * (3 - 2 * t) * (1 + 0.35 * max(stops - 0.7, 0))
+    }
+
+    /// The shares of a lamp's light that come back right beside it and further out. 1 is 35 mm film with its black backing,
+    /// which leaves a thin rim. 2 is the same film without the backing, so what comes back from the base grows faster.
+    public static func halation(_ amount: Double) -> (near: Double, far: Double) {
+        (0.03 * amount, 0.005 * amount * amount * amount)
+    }
+
+    /// What a dark place gets of the light around it. A window is as white as a lamp in the file, but far less bright, so
+    /// light from a large area counts for less. It never passes `most`, which is 6 for halation and 3 for mist.
+    public static func haloLight(_ light: Double, most: Double) -> Double { max(light, 0) / (1 + max(light, 0) / most) }
+
+    /// The blurred pictures behind mist and halation: each is half as large as the one before. In each, a share is its own
+    /// light and the rest comes from the next, wider one, so the last takes only its own. The first stands alone.
+    /// Mist gets light from every width, a little more from the wider ones. Halation stops at the fourth, because
+    /// light in the film base can't get further.
+    public static let glowShares: [(mist: Double, halation: Double)] = [(1, 1), (0.12, 0), (0.18, 0.3), (0.29, 1), (0.49, 1), (1, 1)]
+
+    /// The largest of them, 960 pixels wide or close to it. A whole number of pixels goes into each of its own, or small
+    /// lamps would flicker as they move.
+    public static func glowSize(width: Int, height: Int) -> (width: Int, height: Int) {
+        let step = max(2, Int((Double(width) / designWidth * 2).rounded()))
+        return (max(1, width / step), max(1, height / step))
     }
 
     /// The tangent of half the angle that the picture's diagonal covers. A 35 mm frame is 36 x 24 mm.
@@ -86,13 +109,6 @@ public enum LiveLookMath {
     /// Photos blend the noise values that `grainScale` spreads over several pixels, or single ones would show as squares.
     /// That takes contrast away, and this gives it back. Measured on `blueNoise`: 1.8, 1.5 and 1.7 for a scale of 2, 3 and 4.
     public static func photoGrain(scale: Int) -> Double { scale > 1 ? 1.7 : 1 }
-
-    /// The largest of the blurred pictures behind a photo's mist and halation: half the photo, but never more than half
-    /// of `designWidth`.
-    public static func photoGlowSize(width: Int, height: Int) -> (width: Int, height: Int) {
-        let small = max(1, min(width / 2, Int(designWidth) / 2))
-        return (small, max(1, height * small / max(width, 1)))
-    }
 
     /// Where the noise tile starts for a frame. The same frame always gets the same grain.
     public static func grainOffset(frameIndex: Int, side: Int) -> (x: Int, y: Int) {

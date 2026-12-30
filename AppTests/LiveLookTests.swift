@@ -83,23 +83,27 @@ private let stored = [
         (4, 24, 0, 0, 0), (68, 24, 0.0197, 0.0197, 0.0197), (124, 24, 0.1724, 0.1724, 0.1724),
         (188, 24, 0.8715, 0.8715, 0.8715), (252, 24, 0.9864, 0.9864, 0.9864), (116, 96, 0.1810, 0.1810, 0.1810),
     ]),
-    // The ramp's bright end glows too, but what is darker than 100% keeps its level.
+    // Mist spreads a part of all light, so the darks beside bright places lift, and a lamp stays as bright as it was.
     Stored(effects: LookEffects(mist: 1), values: [
-        (68, 24, 0.0197, 0.0197, 0.0197), (124, 24, 0.1724, 0.1724, 0.1724), (188, 24, 0.8765, 0.8765, 0.8765),
-        (128, 96, 0.9844, 0.9844, 0.9844), (116, 96, 0.6600, 0.6600, 0.6600), (110, 96, 0.3313, 0.3313, 0.3313),
-        (100, 96, 0.2203, 0.2203, 0.2203), (84, 96, 0.1878, 0.1878, 0.1878), (20, 130, 0.1810, 0.1810, 0.1810),
+        (68, 24, 0.0493, 0.0493, 0.0493), (124, 24, 0.2441, 0.2441, 0.2441), (188, 24, 0.8712, 0.8712, 0.8712),
+        (128, 96, 0.9864, 0.9864, 0.9864), (116, 96, 0.3616, 0.3616, 0.3616), (110, 96, 0.2963, 0.2963, 0.2963),
+        (100, 96, 0.2522, 0.2522, 0.2522), (84, 96, 0.2237, 0.2237, 0.2237), (20, 130, 0.1906, 0.1906, 0.1906),
+    ]),
+    // Orange beside the lamp, then red, and nothing far away.
+    Stored(effects: LookEffects(halation: 1), values: [
+        (116, 96, 0.2276, 0.1883, 0.1815), (110, 96, 0.1893, 0.1814, 0.1811), (100, 96, 0.1851, 0.1812, 0.1811),
     ]),
     Stored(effects: LookEffects(halation: 2), values: [
-        (124, 24, 0.1724, 0.1724, 0.1724), (116, 96, 0.5990, 0.1603, 0.1815), (110, 96, 0.3058, 0.1747, 0.1811),
-        (100, 96, 0.2123, 0.1793, 0.1810), (128, 110, 0.3906, 0.1705, 0.1813), (20, 130, 0.1810, 0.1810, 0.1810),
+        (124, 24, 0.1730, 0.1725, 0.1724), (116, 96, 0.3489, 0.1992, 0.1832), (110, 96, 0.2511, 0.1841, 0.1820),
+        (100, 96, 0.2143, 0.1825, 0.1815), (128, 110, 0.2653, 0.1849, 0.1822), (20, 130, 0.1810, 0.1810, 0.1810),
     ]),
     Stored(effects: LookEffects(vignette: 1), values: [
         (124, 24, 0.1461, 0.1461, 0.1461), (188, 24, 0.7924, 0.7924, 0.7924), (84, 96, 0.1509, 0.1509, 0.1509),
         (20, 130, 0.0740, 0.0740, 0.0740), (0, 143, 0.0556, 0.0556, 0.0556),
     ]),
     Stored(effects: LookEffects(exposureEV: -1, halation: 2, mist: 1, vignette: 1), values: [
-        (124, 24, 0.0732, 0.0732, 0.0732), (116, 96, 0.5200, 0.3128, 0.3230), (100, 96, 0.1138, 0.0989, 0.0997),
-        (0, 143, 0.0277, 0.0277, 0.0277),
+        (124, 24, 0.1039, 0.1037, 0.1037), (116, 96, 0.2509, 0.1802, 0.1724), (100, 96, 0.1296, 0.1147, 0.1143),
+        (0, 143, 0.0291, 0.0291, 0.0291),
     ]),
 ]
 
@@ -362,13 +366,13 @@ private final class FakeLook: LinearLookRendering {
 }
 
 #if canImport(FilmEngineC)
-/// Mist changes nothing at middle grey and hardly anything in the bars, so there our own decode and the engine's must
-/// give the same film picture.
+/// So little mist can't be seen, but it makes our own decode run instead of the engine's, and both must give the same
+/// film picture.
 @Test(.timeLimit(.minutes(3))) func theEngineTakesOurLight() async throws {
     let pattern = try FilmEnginePattern(width: 1280, height: 720)
     let pipeline = LiveLookPipeline(cube: realCube(), film: FilmEngine.makeRenderer(.live))
     var pictures: [FilmEnginePicture] = []
-    for mist in [0, 1.0] {
+    for mist in [0, 0.01] {
         let look = film { $0.mist = mist }.withoutTexture
         try pipeline.prepareLive(width: 1280, height: 720, look: look, colour: .appleLog2)
         let output = try target(1280, 720)
