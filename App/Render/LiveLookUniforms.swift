@@ -24,6 +24,8 @@ struct LiveLookUniforms {
     /// Of a glow's own picture while `liveLookGather` adds the wider one: mist in the first three, halation in w.
     var share = SIMD4<Float>(1, 1, 1, 1)
     var farHalation: Float
+    /// Of the light that a film gets, see `FilmTone`.
+    var saturation: Float = 1
 
     init(colour: FrameColour, effects: LookEffects, focalLength35: Double, isFilm: Bool, width: Int, frameIndex: Int) {
         decode = FrameDecode(colour)

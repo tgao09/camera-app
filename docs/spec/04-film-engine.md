@@ -95,7 +95,7 @@ Names on buttons are ours. Film brand names appear only on the credits screen, w
 
 - The base was chosen by measuring 23 color films of the pack on one twilight photo. `reala100` turned a violet blue sky furthest towards cyan and kept blue in the shadows.
 - The look doesn’t darken: middle grey stays where the other looks have it.
-- **Saturation in the live picture:** `scene_saturation_offset` switches the engine’s fast tables off. So for live pictures and video the app takes the color out itself, with `FilmTone.lessColour` in the matrix to Rec.2020 (`FilmEngineRenderer`, and `LiveLookPipeline` for frames it decodes). Photos use the engine’s field. On Linux both ways differ by at most 0.01 of full scale.
+- **Saturation in the live picture:** `scene_saturation_offset` switches the engine’s fast tables off. So for live pictures and video `LiveLookPipeline` decodes the frame itself, as it does for mist, and `liveLookDecode` takes the color out. It clips negative light first and then uses the weights of BT.2020, in the same order as the engine does for photos. The other way round, strong blue and magenta come out different. `FilmEngineRenderer` refuses camera planes for such a look with `needsLinearInput`.
 
 At launch, check each ID with `ff_pack_has_stock`, `ff_pack_has_print` and `ff_pack_has_paper`. Show the baked LUT instead of a look whose parts are missing, and log it. `FilmEngine.usable(_:)` does both, and also in a build without the engine.
 

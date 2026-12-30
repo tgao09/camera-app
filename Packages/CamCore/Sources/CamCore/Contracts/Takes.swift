@@ -103,12 +103,6 @@ public struct FilmTone: Codable, Hashable, Sendable {
         self.softness = softness
         self.grainColour = grainColour
     }
-
-    /// Takes color out of linear Rec.2020, exactly as the engine does it.
-    public var lessColour: Matrix3 {
-        let weights = [0.2627002120, 0.6779980715, 0.0593017165]
-        return Matrix3((0..<9).map { (1 - saturation) * weights[$0 % 3] + ($0 % 4 == 0 ? saturation : 0) })
-    }
 }
 
 public struct FilmSettings: Codable, Hashable, Sendable {
@@ -142,6 +136,8 @@ public struct FilmSettings: Codable, Hashable, Sendable {
         get { flareHuePlace ?? LookSlider.usualFlareHue }
         set { flareHuePlace = newValue == LookSlider.usualFlareHue ? nil : newValue }
     }
+    /// The film gets light with less color than the camera saw.
+    public var isMuted: Bool { (tone?.saturation ?? 1) != 1 }
     public init(stockID: String, printID: String?) {
         self.stockID = stockID
         self.printID = printID

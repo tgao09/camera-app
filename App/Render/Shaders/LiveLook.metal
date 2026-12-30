@@ -19,6 +19,7 @@ struct LiveLookUniforms {
     float4 flare;               // the coating's color, and in w how much of it the flares take
     float4 share;               // of a glow's own picture, the rest comes from the wider one: mist in rgb, halation in a
     float farHalation;          // the finished share further out
+    float saturation;           // 1 = the light as it is
 };
 
 static float brightest(float3 light) { return max(light.r, max(light.g, light.b)); }
@@ -72,6 +73,8 @@ kernel void liveLookDecode(texture2d<float> luma [[texture(0)]],
                              chroma.sample(linearSampler, uv + u.chromaOffset, level(0.0)).rg, u.decode);
     float3 light = u.decode.toRec2020 * frameLinear(code, u.decode);
     if (u.clipsBlack != 0) { light = max(light, 0.0); }
+    // After the clip and with these weights, as the film engine does it for photos.
+    if (u.saturation != 1.0) { light = mix(float3(dot(light, float3(0.2627002, 0.6779981, 0.0593017))), light, u.saturation); }
     // With mist or halation, `liveLookCompose` does this after the glow.
     if (u.mist == 0.0 && u.halation == 0.0) { light = throughLens(light, place, size, u); }
     output.write(float4(light, 1.0), place);

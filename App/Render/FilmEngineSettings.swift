@@ -75,8 +75,8 @@ extension FilmSettings {
         s.grain_scale = Float(grain)
         s.halation_scale = Float(halation)
         if let tone {
-            // Without the saturation: with it the engine leaves its fast way for live pictures. The app takes the color
-            // out of the light before it gets here, see `FilmTone.lessColour`.
+            // Without the saturation: with it the engine leaves its fast way for live pictures. `LiveLookPipeline` takes
+            // the color out of the light before it gets here.
             s.scene_shadows = Float(tone.shadows)
             s.output_softness_scale = Float(tone.softness)
             s.grain_colour_scale = Float(tone.grainColour)

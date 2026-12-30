@@ -47,9 +47,6 @@ struct FrameDecode {
         isLog2 = colour.transfer == .appleLog && colour.primaries == .appleWideGamut ? 1 : 0
     }
 
-    /// Changes the light that comes out as linear Rec.2020.
-    mutating func apply(_ change: Matrix3) { toRec2020 = Self.matrix { change($0) } * toRec2020 }
-
     /// The columns of a linear function are its answers for the three unit vectors.
     private static func matrix(_ apply: ((Double, Double, Double)) -> (Double, Double, Double)) -> simd_float3x3 {
         func column(_ v: (Double, Double, Double)) -> SIMD3<Float> {

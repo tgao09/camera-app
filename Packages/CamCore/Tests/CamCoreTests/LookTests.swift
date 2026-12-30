@@ -178,21 +178,12 @@ func shippedLooksAreValid() throws {
     }
 }
 
-@Test func aToneTakesColourOutAndNothingElse() throws {
-    var tone = FilmTone(saturation: 0.65, shadows: 0.35, softness: 3, grainColour: 0.3)
-    let grey = tone.lessColour((0.18, 0.18, 0.18)), red = tone.lessColour((1, 0, 0))
-    #expect(abs(grey.0 - 0.18) < 1e-9 && abs(grey.1 - 0.18) < 1e-9 && abs(grey.2 - 0.18) < 1e-9)
-    // As bright as before, with 65% of the distance to grey.
-    #expect(abs(0.2627002120 * red.0 + 0.6779980715 * red.1 + 0.0593017165 * red.2 - 0.2627002120) < 1e-9)
-    #expect(abs(red.0 - red.1 - 0.65) < 1e-9 && abs(red.1 - red.2) < 1e-9)
-    tone.saturation = 1
-    #expect(tone.lessColour.rows == [1, 0, 0, 0, 1, 0, 0, 0, 1])
-
-    tone.softness = 4.1
+@Test func aToneIsCheckedAndMayBeMissing() throws {
+    let tone = FilmTone(saturation: 0.5, shadows: 0.35, softness: 4.1, grainColour: 0.3)
     let looks = try LookCatalog(data: Data(contentsOf: shippedLooks)).looks
     var soft = try #require(looks.first { $0.id == "film.soft100.print83" })
     guard case .film(var film) = soft.kind else { return }
-    #expect(film.tone != nil && looks.filter { if case .film(let other) = $0.kind { other.tone != nil } else { false } }.count == 1)
+    #expect(film.isMuted && looks.filter { if case .film(let other) = $0.kind { other.tone != nil } else { false } }.count == 1)
     film.tone = tone
     soft.kind = .film(film)
     #expect(LookCatalog.problem(with: soft) != nil)

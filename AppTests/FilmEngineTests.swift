@@ -108,26 +108,6 @@ private func shippedLooks() throws -> [Look] {
         }
     }
 
-    /// For live pictures the app takes the color out itself, for photos the engine does.
-    @Test func aMutedLookIsTheSameLiveAndInAPhoto() throws {
-        let soft = try look("film.soft100.print83").withoutTexture
-        let pattern = try FilmEnginePattern(width: width, height: height)
-        let renderer = FilmEngineRenderer(quality: .live)
-        try renderer.prepareLive(width: width, height: height, look: soft, colour: .appleLog2)
-        let live = try draw(renderer, pattern)
-        #expect(pattern.middleGrey(in: live).spread <= 0.03)
-
-        let output = try FilmEnginePattern.target(width: width, height: height)
-        try FilmEngineRenderer(quality: .finish).renderStill(input: FilmEnginePattern.photo(width: width, height: height), look: soft,
-                                                             rows: 0..<height, output: output, seed: 1)
-        let photo = FilmEnginePicture(output)
-        for index in FilmEnginePattern.bars.indices {
-            for (a, b) in zip(pattern.bar(index, in: live).values, pattern.bar(index, in: photo).values) {
-                #expect(abs(a - b) < 0.04, "bar \(index): \(a), \(b)")
-            }
-        }
-    }
-
     @Test func sameFrameHasTheSameGrain() throws {
         let pattern = try FilmEnginePattern(width: width, height: height)
         let renderer = FilmEngineRenderer(quality: .finish)
