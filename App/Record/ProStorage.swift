@@ -1,6 +1,7 @@
 import AVFoundation
 import CamCore
 import Foundation
+import Synchronization
 import UIKit
 
 /// The space the person reserved in Settings for high data rates. Every app shares it.
@@ -12,6 +13,7 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
     private var observation: NSKeyValueObservation?
     private var timer: (any DispatchSourceTimer)?
     private var takes = 0
+    private let problem = Mutex<String?>(nil)
 
     init() {
         storage = AVProVideoStorage.shared      // nil = not on this phone
@@ -27,6 +29,7 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
     }
 
     var state: ProStorageState { broadcaster.value }
+    var refillProblem: String? { problem.withLock { $0 } }
     func states() -> AsyncStream<ProStorageState> { broadcaster.stream() }
 
     /// The recorders call this around a take, which is read once a second.
@@ -63,10 +66,12 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
                     try ObjC.catching("replenishCapacity") {
                         storage.replenishCapacity { remaining, error in
                             if let error = error as NSError? {
-                                // -11897: not enough free space.
-                                Log.warning(.storage, "refill failed", ["domain": error.domain, "code": error.code,
-                                                                        "error": error.localizedDescription])
+                                // -11897: not enough free space. For anything else, only the error underneath says something.
+                                let cause = Self.describe(error)
+                                self.problem.withLock { $0 = cause }
+                                Log.warning(.storage, "refill failed", ["error": cause, "busy": Self.busyReasons(storage)])
                             } else {
+                                self.problem.withLock { $0 = nil }
                                 Log.info(.storage, "refilled", ["remaining": remaining])
                             }
                             self.queue.async {
@@ -76,10 +81,25 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
                         }
                     }
                 } catch {
+                    self.problem.withLock { $0 = "\(error)" }
                     done.resume()       // already logged
                 }
             }
         }
+    }
+
+    private static func busyReasons(_ storage: AVProVideoStorage) -> String {
+        storage.busyReasons.map(\.rawValue).sorted().joined(separator: ",")
+    }
+
+    /// The error and those underneath it: "AVFoundationErrorDomain -11800: ... < NSOSStatusErrorDomain -12780: ..."
+    static func describe(_ error: NSError) -> String {
+        var parts: [String] = [], next: NSError? = error
+        while let error = next, parts.count < 5 {
+            parts.append("\(error.domain) \(error.code): \(error.localizedFailureReason ?? error.localizedDescription)")
+            next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return parts.joined(separator: " < ")
     }
 
     @MainActor func openSettings() {
@@ -99,7 +119,7 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
         if new.status != old.status {
             Log.info(.storage, "Pro Video Storage", [
                 "status": new.status.rawValue, "initial": new.initialBytes, "remaining": new.remainingBytes,
-                "busy": storage.busyReasons.map(\.rawValue).sorted().joined(separator: ","),
+                "busy": Self.busyReasons(storage),
             ])
         }
     }

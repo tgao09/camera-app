@@ -24,13 +24,14 @@ public enum FormatChoice {
         switch mode {
         case .video(let video):
             fps = video.rate.value
-            let pixelFormat = pixelFormat(for: video)
-            fitting = formats.indices.filter { index in
-                let format = formats[index]
-                return format.width == video.width && format.height == video.height
-                    && format.pixelFormat == pixelFormat && format.runs(at: fps)
-                    && (!video.usesAppleLog || format.colorSpaces.contains("appleLog2"))
-            }
+            fitting = pixelFormats(for: video).lazy.map { pixelFormat in
+                formats.indices.filter { index in
+                    let format = formats[index]
+                    return format.width == video.width && format.height == video.height
+                        && format.pixelFormat == pixelFormat && format.runs(at: fps)
+                        && (!video.usesAppleLog || format.colorSpaces.contains("appleLog2"))
+                }
+            }.first { !$0.isEmpty } ?? []
         case .photo(let photo):
             fps = 30
             let candidates = formats.indices.filter { index in
@@ -51,10 +52,12 @@ public enum FormatChoice {
         }
     }
 
-    public static func pixelFormat(for mode: VideoMode) -> String {
+    /// Of the camera format, best first. The iPhone 18 Pro has Log 2 only in x422 formats, whose frames the video output
+    /// also hands out as x420, which is what HEVC takes.
+    static func pixelFormats(for mode: VideoMode) -> [String] {
         switch mode.source {
-        case .rawOpenGate, .ownLogOpenGate: "btp2"
-        case .log2, .log2OpenGate: mode.codec == .hevc10 ? "x420" : "x422"
+        case .rawOpenGate, .ownLogOpenGate: ["btp2"]
+        case .log2, .log2OpenGate: mode.codec == .hevc10 ? ["x420", "x422"] : ["x422"]
         }
     }
 

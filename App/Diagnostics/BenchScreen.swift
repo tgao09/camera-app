@@ -62,10 +62,16 @@ struct BenchScreen: View {
             .font(.system(size: 15))
         HStack(spacing: 10) {
             Button(beginTitle) { bench.begin() }.buttonStyle(BenchButtonStyle(isMain: true))
+            if !bench.hasBegun, !bench.openIDs.isEmpty { Button(againTitle) { bench.beginAgain() }.buttonStyle(BenchButtonStyle()) }
             if bench.hasBegun { Button("Start over") { bench.startOver() }.buttonStyle(BenchButtonStyle()) }
             Spacer(minLength: 0)
             closeButton
         }
+    }
+
+    /// After an update of the app, this is all that's left to do.
+    private var againTitle: String {
+        bench.openIDs.count == 1 ? "Only check \(bench.openIDs[0]) again" : "Only the \(bench.openIDs.count) that didn’t pass"
     }
 
     private var beginTitle: String {
@@ -149,6 +155,7 @@ struct BenchScreen: View {
         HStack(spacing: 10) {
             SendReportButton(report: model.report).buttonStyle(BenchButtonStyle(isMain: true))
             Spacer(minLength: 0)
+            if bench.openIDs.count > 1 { Button(againTitle) { bench.beginAgain() }.buttonStyle(BenchButtonStyle()) }
             if let last = bench.last, last.status != .passed {
                 Button("Repeat check \(last.id)") { bench.repeatLast(on: model) }.buttonStyle(BenchButtonStyle())
             }

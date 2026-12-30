@@ -26,15 +26,15 @@ IDs are fixed, because packages refer to them.
 | 2 | Controls | Sets three values each for iris, shutter, ISO, focus and white balance, reads them back, times the change. For the format of every mode, asks `supportsExposureModeCustom` about every auto and manual mix, all three by hand included, once with plain numbers and once with the `.current…` constants | Which mixes work, how fast |
 | 3 | Layouts | Runs each layout for 5 seconds: `hardwareCost` from `diagnostics()`, size of the first frame, frames, drops, codec and pixel format lists, whether frames carry Exif | Default layout |
 | 4 | Lenses | Switches 13, 24, 100, 48, 200 and times each. Reads `lensAperture` | Lens rail |
-| 5 | Pro Video Storage | Supported, size, left, busy reasons, one refill with its time | Works with this signing |
+| 5 | Pro Video Storage | Supported, size, left, busy reasons, one refill with its time and, if it failed, iOS’s reason. A failed refill is a note and no failure | Works with this signing |
 | 6 | ProRes Log 2 | 20 seconds, 3840 x 2160 at 24, `singleStream`, live preview on | Main path |
 | 7 | ProRes, fallback | The same with `movieFile` | Fallback path |
 | 8 | HEVC Log 2 | 20 seconds into the app’s folder, without Pro Video Storage | Recording without reserved space |
-| 9 | Open gate | 10 seconds small Log, 10 seconds ProRes RAW in both layouts, iris moved from f/2.8 to f/4 halfway. Decodes one RAW frame and lists its attachments | RAW path, own-Log inputs, iris during a take |
+| 9 | Open gate | 10 seconds small Log, 10 seconds ProRes RAW with `rawDual`, and with `movieFile` only if that fails. One that records is enough. Iris moved from f/2.8 to f/4 halfway. Decodes one RAW frame and lists its attachments | RAW path, own-Log inputs, iris during a take |
 | 10 | Preview | GPU time and skipped frames over 20 seconds. tony answers: does the color look right, are the stripes on the lamp? | Preview |
 | 11 | Clip point | The calibration from WP-23 on the 24 mm lens. Offers the other two | Zebras |
 | 12 | Own Log speed | 3 minutes at 24 fps, full size, first to nowhere, then 30 seconds each to HEVC and ProRes | Whether WP-50 is worth showing |
-| 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared. Also ProRAW at 48 and 200 mm, a Bayer photo at 1/15 s, and how bright a card comes out in both kinds of RAW | Photo sizes, exposure promise |
+| 13 | Photos | One of each kind per lens, at a fixed 1/60 s and ISO 200, Exif compared. Also ProRAW at 48 and 200 mm, a Bayer photo at 1/15 s, and how bright a card comes out in both kinds of RAW. Without a Bayer photo, the RAW types iOS lists in other setups (`rawTypes…`) | Photo sizes, exposure promise |
 | 14 | Film engine | 10 seconds live for 3 looks, one 12MP still, GPU times, a color-bar frame through 4:2:2 chroma | Engine or fallback |
 | 15 | Interruption | tony locks the phone during a take, unlocks it, and the app checks the file | No lost takes |
 
@@ -44,7 +44,7 @@ The report also has an entry with ID 0, *Before the test*: battery, Low Power Mo
 
 ### What counts as a pass
 
-- **Takes (6 to 9):** RAW files carry metadata, 0 failed appends, no more than 1 dropped frame in 20 seconds, frame gaps within 1 ms of 1/24 s, color tags right, file closed within 10 seconds of stop.
+- **Takes (6 to 9):** RAW files carry metadata, 0 failed appends, no more than 1 dropped frame in 20 seconds, frame gaps within 1 ms of 1/24 s (1.7 ms for `movieFile`, because iOS counts those files in 1/600 s), color tags right, file closed within 10 seconds of stop.
 - **Preview (10):** at least 23 of 24 frames drawn each second, GPU under 12 ms.
 - **Own Log (12):** 95th percentile GPU time under 30 ms, no missed frames after 3 minutes, thermal level below serious.
 - **Photos (13):** size as asked at 13, 24 and 100 mm, and for 12MP Bayer both shutter and ISO within 5%.

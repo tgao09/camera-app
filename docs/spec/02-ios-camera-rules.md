@@ -28,7 +28,7 @@ Pick by property, never by index:
 | Mode | Dimensions | Pixel format of the device format | Color space | Rate |
 | --- | --- | --- | --- | --- |
 | `log2`, ProRes | 3840 x 2160 | `x422` (10-bit 4:2:2 video range) | `.appleLog2` | supports the wanted rate |
-| `log2`, HEVC | 3840 x 2160 | `x420` (10-bit 4:2:0 video range) | `.appleLog2` | same |
+| `log2`, HEVC | 3840 x 2160 | `x420` (10-bit 4:2:0 video range) if one has Log 2, otherwise `x422`. On tony’s phone only `x422` does | `.appleLog2` | same. The video output is set to `x420`, which it also offers on an `x422` format |
 | `log2OpenGate` | 1920 x 1440 | `x422` | `.appleLog2` | up to 60 |
 | `rawOpenGate`, `ownLogOpenGate` | 4224 x 3024 | `btp2` (packed 12-bit Bayer) | leave as the format’s default | up to 60 |
 | photo modes | 4:3, with the largest `supportedMaxPhotoDimensions` | `x420` or `420f` | `.P3_D65` | 30 |
@@ -76,7 +76,8 @@ let settings = videoOutput.recommendedVideoSettings(forVideoCodecType: .proRes42
 let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings,
                                sourceFormatHint: firstFrame.formatDescription)
 video.expectsMediaDataInRealTime = true
-video.mediaTimeScale = videoOutput.recommendedMediaTimeScaleForAssetWriter
+// iOS recommends 600 for Log, which moves frames by up to 1.7 ms. 24000 holds them exactly.
+video.mediaTimeScale = rate.mediaTimeScale(recommended: videoOutput.recommendedMediaTimeScaleForAssetWriter)
 writer.add(video)
 guard writer.startWriting() else { throw writer.error ?? RecordError.writerRefused }
 writer.startSession(atSourceTime: firstFrame.presentationTimeStamp)
@@ -109,6 +110,16 @@ Space the user reserves in Settings. It is shared by every app, holds only high-
 | Nearly empty | under 2 GB, or under 20 seconds at this data rate, whichever is more | Refuses to start, offers refill or HEVC |
 | Ready | none of the above | Records |
 
+**ProRes RAW inside the phone.** iOS’s own advice says no: `recommendedVideoSettings(…outputFileURL:)` raised *Capturing ProRes Raw codec is supported only on external storage device* on iOS 27.3, and the movie file output said `isProVideoStorageSupported` is false for RAW. Blackmagic Camera records it there all the same, and nobody documents how. So the app tries, in this order, and the log names each step:
+
+1. Settings from the call without the file’s place, then codec and size alone. If the metadata call refuses too, the take is made without it.
+2. Pro Video Storage through `AVAssetWriter`. If that is refused, or the take breaks within its first two seconds, `SampleRecorder` starts the file again in ordinary space and stops before the phone is full.
+3. The movie file output, with the reserved space turned on while ProRes 422 HQ is set.
+
+*Verify on phone:* bench check 9. `rawWay` says which one worked.
+
+**What tony’s phone does with exposure by hand:** iris, shutter and ISO together are accepted. ISO alone and iris with ISO are refused on every lens, and shutter with ISO on 24 mm, so the app sets the missing value by hand as well. ProRAW and HEIF at 13 and 24 mm may come with another shutter and ISO of the same brightness, because only `.speed` promises them. Apple’s Log 2 open gate ends at 1920 x 1440.
+
 - During a take, read `remainingCapacity` once a second. At 1 GB or 8 seconds left, whichever is more, stop the take cleanly with the reason `storageLow`. A take that runs out can lose the whole file.
 - After each take, once the file is finished, call `replenishCapacity`. It is best effort, may return less than the initial size, and calls back on any queue. Error -11897 means there isn’t enough free space.
 - Observe `busyReasons` with key-value observation. It becomes `.replenishing`, `.capturing` or `.adjustingCapacity`.
@@ -131,7 +142,7 @@ Space the user reserves in Settings. It is shared by every app, holds only high-
 
 | Photo mode | Settings |
 | --- | --- |
-| `bayer12` | `rawPixelFormatType` = the first entry of `availableRawPhotoPixelFormatTypes` that passes `AVCapturePhotoOutput.isBayerRAWPixelFormat`. `photoQualityPrioritization = .speed`. Zoom must be exactly 1.0 |
+| `bayer12` | A photo output setup of its own: ProRAW and responsive capture off, 12 MP. Beside them, tony’s phone listed no Bayer type. `rawPixelFormatType` = the first entry of `availableRawPhotoPixelFormatTypes` that passes `AVCapturePhotoOutput.isBayerRAWPixelFormat`. `photoQualityPrioritization = .speed`. Zoom must be exactly 1.0 |
 | `proRAW48` | The first type that passes `isAppleProRAWPixelFormat`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
 | `heif48` | `AVVideoCodecType.hevc`, `maxPhotoDimensions` = 8064 x 6048, `.balanced` |
 

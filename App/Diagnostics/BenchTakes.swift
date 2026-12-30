@@ -4,14 +4,15 @@ import Foundation
 /// The takes of the bench: made like tony's own, then read back frame by frame, and deleted unless he keeps them.
 extension BenchContext {
     /// Reasons for a broken take that say nothing about the layout. The capture engine leaves out the same ones.
-    static let unrelated = [RecordError.tooSlow, .storageRefused, .badSound].map { "error: \($0.reason)" }
+    static let unrelated = [RecordError.tooSlow, .storageRefused, .badSound, .diskFull].map { "error: \($0.reason)" }
 
     /// A take of the camera itself. `body` runs while it records, and the take is stopped whatever happens in it.
+    /// `isTry`: there is another way, so the caller decides what a problem means.
     func record(_ mode: VideoMode, layout: CaptureLayout, seconds: Double, keeps: Bool = false, endReason: String = "user",
-                while body: (UUID) async throws -> Void) async throws -> BenchTake {
+                isTry: Bool = false, while body: (UUID) async throws -> Void) async throws -> BenchTake {
         try await setUp(.video(mode), layout: layout)
         let plan = TakePlan(mode: mode, stop: .mm24, fileName: "", usesProStorage: mode.codec.usesProStorage, recordsAudio: true)
-        return try await take(plan, layout: layout, seconds: seconds, keeps: keeps, endReason: endReason) { plan, url in
+        return try await take(plan, layout: layout, seconds: seconds, keeps: keeps, endReason: endReason, isTry: isTry) { plan, url in
             do {
                 try await self.camera { try await $0.startRecording(plan, to: url) }
             } catch {
@@ -31,7 +32,7 @@ extension BenchContext {
     func hasEnded(_ id: UUID) -> Bool { snapshot.endedTake?.plan.id == id }
 
     /// Everything around a take that is the same for each kind of recorder.
-    func take(_ plan: TakePlan, layout: CaptureLayout, seconds: Double, keeps: Bool, endReason: String = "user",
+    func take(_ plan: TakePlan, layout: CaptureLayout, seconds: Double, keeps: Bool, endReason: String = "user", isTry: Bool = false,
               start: (TakePlan, URL) async throws -> Void, while body: () async throws -> Void,
               stop: () async throws -> TakeResult) async throws -> BenchTake {
         guard model.takes.status == .idle else { throw BenchProblem("Another take is running.") }
@@ -75,10 +76,10 @@ extension BenchContext {
         // A take that is meant to be cut off proves the file and not the layout, and own Log isn't the camera's layout.
         if endReason != "user" || layout == .rawDual && !plan.mode.isRAW { trial = nil }
         keep(take, trial: trial)
-        take.problems.forEach(problem)
+        if !isTry { take.problems.forEach(problem) }
 
         if plan.mode.isRAW, take.readBack != nil { await noteRAWFrame(of: place.movie, layout: layout) }
-        if keeps {
+        if keeps, !isTry || (take.readBack != nil && !result.endReason.hasPrefix("error")) {
             await noteUnfinishedTake(nil)
             var record = place.record
             record.result = result
@@ -121,6 +122,8 @@ extension BenchContext {
         say("Making room again.")
         if try await !finishes(within: 30, { await storage.replenish() }) {
             Log.warning(.bench, "refill takes longer than 30 seconds")
+        } else if let problem = storage.refillProblem {
+            note("refillError", problem)
         }
     }
 
@@ -148,8 +151,8 @@ extension BenchContext {
             note("\(name).missing", frame.missing.isEmpty ? "none" : frame.missing.joined(separator: ", "))
             for (key, value) in frame.attachments { note("\(name).\(key)", value) }
         } catch {
+            // Own Log needs the live frames more than this file, and says so itself. The take is good either way.
             note("\(name).error", "\(error)")
-            problem("The RAW file couldn’t be decoded.")
         }
     }
 }

@@ -142,7 +142,13 @@ protocol ProStorageProviding: AnyObject, Sendable {
     var state: ProStorageState { get }
     func states() -> AsyncStream<ProStorageState>
     func replenish() async
+    /// Why the last refill didn't work, in iOS's words. nil = it did, or there was none.
+    var refillProblem: String? { get }
     @MainActor func openSettings()
+}
+
+extension ProStorageProviding {
+    var refillProblem: String? { nil }
 }
 
 /// Everything the preview needs to draw. AppModel builds it, PreviewRenderer applies it to the next frame.

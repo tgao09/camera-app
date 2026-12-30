@@ -49,6 +49,8 @@ struct BenchTools: Sendable {
     /// The result of the check before the one on the screen.
     private(set) var last: BenchCheckResult?
     private var isPutOff = false
+    /// The checks that run again, in order. Empty = the whole list, from the first one without a result.
+    private var repeats: [Int] = []
 
     @ObservationIgnored var tools = BenchTools()
     @ObservationIgnored private let environment: AppEnvironment
@@ -115,7 +117,9 @@ struct BenchTools: Sendable {
 
     var hasBegun: Bool { file.startedAt != nil && file.finishedAt == nil }
     /// The first check without a result.
-    var nextID: Int? { BenchChecks.all.first { file.result(of: $0.id) == nil }?.id }
+    var nextID: Int? { repeats.first ?? BenchChecks.all.first { file.result(of: $0.id) == nil }?.id }
+    /// The checks worth running again after a new version of the app.
+    var openIDs: [Int] { BenchChecks.all.map(\.id).filter { file.result(of: $0).map { $0.status != .passed } ?? false } }
 
     func count(_ status: BenchCheckResult.Status) -> Int {
         file.checks.count { $0.id > 0 && $0.status == status }
@@ -182,17 +186,32 @@ struct BenchTools: Sendable {
             file = BenchFile(startedAt: .now, keepsClips: keepsClips)
         }
         // Number 0 is the look at the phone itself.
+        noteWarnings()
+        save()
+        goOn()
+    }
+
+    /// Only the checks that didn't pass. The other results stay, so the report is complete again afterwards.
+    func beginAgain() {
+        guard stage == .intro || stage == .finished, !openIDs.isEmpty else { return }
+        repeats = openIDs
+        last = nil
+        noteWarnings()
+        save()
+        goOn()
+    }
+
+    private func noteWarnings() {
         file.put(BenchCheckResult(id: 0, name: "Before the test", status: warnings.isEmpty ? .passed : .unsure,
                                   values: Dictionary(uniqueKeysWithValues: warnings.map { ($0.id, .text("not ready")) }),
                                   errors: warnings.map(\.text)))
-        save()
-        goOn()
     }
 
     func startOver() {
         guard stage == .intro || stage == .finished else { return }
         file = BenchFile(keepsClips: file.keepsClips)
         last = nil
+        repeats = []
         stage = .intro
         save()
     }
@@ -213,6 +232,7 @@ struct BenchTools: Sendable {
         switch stage {
         case .ready(let id):
             guard let check = Self.check(id) else { return }
+            if repeats.contains(id), let old = file.result(of: id) { return finish(old) }       // better than "skipped"
             finish(BenchCheckResult(id: id, name: check.name, status: .skipped, errors: ["Skipped by hand."]))
         case .running:
             isEnding = true
@@ -240,6 +260,7 @@ struct BenchTools: Sendable {
     func close(on model: AppModel) {
         guard !isRunning, isOpen else { return }
         stage = .closed
+        repeats = []
         holdOtherWork(false, on: model)
         guard let before else { return }
         self.before = nil
@@ -316,6 +337,7 @@ struct BenchTools: Sendable {
     private func finish(_ result: BenchCheckResult) {
         file.put(result)
         last = result
+        repeats.removeAll { $0 == result.id }
         save()
         goOn()
     }

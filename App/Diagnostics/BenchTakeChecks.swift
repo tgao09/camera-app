@@ -48,25 +48,50 @@ extension BenchContext {
 struct OpenGateCheck: BenchCheck {
     let id = 9, name = "Open gate"
     let title = "Record the whole sensor"
-    let instruction = "Three short recordings that use the full height of the sensor. In the middle of two of them the iris, the opening in the lens, closes a little, and you may see the picture change. You don’t need to do anything."
+    let instruction = "Two or three short recordings that use the full height of the sensor, because the app looks for a way to record RAW without a drive. The iris, the opening in the lens, closes a little in between, and you may see the picture change. You don’t need to do anything."
     let estimatedSeconds = 80.0
 
+    /// How RAW may get into the phone. iOS documents neither, so the second is only tried when the first fails.
+    private static let rawLayouts = [CaptureLayout.rawDual, .movieFile]
+
     func measure(_ bench: BenchContext) async throws {
-        let first = try await bench.part("log") {
-            try await take("log", FormatChoice.standardMode(.log2OpenGate), .singleStream, movesIris: false, keeps: false, bench)
+        let log = try await bench.part("log") {
+            let mode = FormatChoice.standardMode(.log2OpenGate)
+            _ = try await take("log", mode, .singleStream, movesIris: false, keeps: false, isTry: false, bench)
         }
-        // The two RAW takes don't depend on each other, and the second is the way out if the first fails.
-        let second = try await bench.part("rawDual") {
-            try await take("rawDual", FormatChoice.standardMode(.rawOpenGate), .rawDual, movesIris: true, keeps: bench.keepsClips, bench)
+        let raw = try await recordRAW(bench)
+        if let log, raw != nil { throw log }
+    }
+
+    /// Returns the reason when no way could be tried, which is no failure.
+    private func recordRAW(_ bench: BenchContext) async throws -> BenchSkip? {
+        var problems: [String] = [], skip: BenchSkip?
+        for layout in Self.rawLayouts {
+            let name = layout.rawValue
+            do {
+                let take = try await take(name, FormatChoice.standardMode(.rawOpenGate), layout, movesIris: true, keeps: bench.keepsClips, isTry: true, bench)
+                // A take with a flaw still shows that iOS allows this way.
+                if !take.result.endReason.hasPrefix("error"), take.readBack != nil {
+                    bench.note("rawWay", name)
+                    take.problems.forEach(bench.problem)
+                    return nil
+                }
+                problems += take.problems.map { "\(name): \($0)" }
+            } catch let error as BenchSkip {
+                bench.note("\(name).skipped", error.localizedDescription)
+                skip = error
+            } catch let error where !(error is CancellationError) {
+                bench.note("\(name).error", "\(error)")
+                problems.append("\(name): \(error.localizedDescription)")
+            }
         }
-        let third = try await bench.part("movieFile") {
-            try await take("movieFile", FormatChoice.standardMode(.rawOpenGate), .movieFile, movesIris: true, keeps: false, bench)
-        }
-        if let first, second != nil, third != nil { throw first }
+        bench.note("rawWay", "none")
+        problems.forEach(bench.problem)
+        return problems.isEmpty ? skip : nil
     }
 
     private func take(_ name: String, _ mode: VideoMode, _ layout: CaptureLayout, movesIris: Bool, keeps: Bool,
-                      _ bench: BenchContext) async throws {
+                      isTry: Bool, _ bench: BenchContext) async throws -> BenchTake {
         try await bench.watching { frames in
             if layout == .rawDual {
                 // Looked at before the take, because own Log needs these values even if iOS refuses to record RAW.
@@ -74,7 +99,7 @@ struct OpenGateCheck: BenchCheck {
                 _ = try await bench.eventually(3) { frames.raw != nil && frames.packing != nil }
                 noteLive(frames, bench)
             }
-            let take = try await bench.record(mode, layout: layout, seconds: 10, keeps: keeps) { take in
+            let take = try await bench.record(mode, layout: layout, seconds: 10, keeps: keeps, isTry: isTry) { take in
                 @MainActor func iris() -> Double { bench.snapshot.readout?.aperture ?? 0 }
                 if movesIris { bench.model.camera.setIris(.manual(2.8)) }
                 try await bench.wait(5, "Recording \(name).", until: { bench.hasEnded(take) })
@@ -83,7 +108,7 @@ struct OpenGateCheck: BenchCheck {
                     bench.model.camera.setIris(.manual(4))
                 }
                 try await bench.wait(5, "Recording \(name).", until: { bench.hasEnded(take) })
-                if movesIris {
+                if movesIris, !bench.hasEnded(take) {
                     bench.note("\(name).irisSecond", iris())
                     if !BenchRules.isClose(iris(), to: 4) { bench.problem("\(name): the iris didn’t move during the take.") }
                 }
@@ -91,6 +116,7 @@ struct OpenGateCheck: BenchCheck {
             bench.model.camera.setIris(.auto)
             bench.note(take, name)
             if layout == .rawDual { noteLive(frames, bench) }
+            return take
         }
     }
 

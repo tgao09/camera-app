@@ -9,6 +9,8 @@ import json
 import sys
 
 MOST_GAP_ERROR_MS, MOST_CLOSE_SECONDS, MOST_PREVIEW_MS = 1.0, 10.0, 12.0
+# iOS counts the times of its own recordings in 600 a second.
+MOST_MOVIE_FILE_GAP_ERROR_MS = 1.7
 LEAST_DRAWN, MOST_DEVELOP_MS, MOST_EXPOSURE_ERROR = 23.0, 30.0, 0.05
 CODECS = {"proRes422HQ": ["apch"], "proRes422": ["apcn"], "proRes422LT": ["apcs"], "proResRAW": ["aprn", "aprh"], "hevc10": ["hvc1", "hev1"]}
 NAMES = {1: "Formats", 2: "Controls", 3: "Layouts", 4: "Lenses", 5: "Pro Video Storage", 6: "ProRes Log 2",
@@ -72,7 +74,7 @@ def judge_take(take):
         found.append(f"{file['width']}x{file['height']} instead of {mode['width']}x{mode['height']}")
     if file["codec"] not in CODECS.get(mode["codec"], []):
         found.append(f"codec {file['codec']}")
-    if not number(file["gapWorstErrorMs"]) <= MOST_GAP_ERROR_MS:
+    if not number(file["gapWorstErrorMs"]) <= (MOST_MOVIE_FILE_GAP_ERROR_MS if take["layout"] == "movieFile" else MOST_GAP_ERROR_MS):
         found.append(f"frames up to {number(file['gapWorstErrorMs']):.2f} ms off")
     if mode["codec"] != "proResRAW" and (file.get("logTransfer"), file.get("matrix")) != ("AppleLog2", "ITU_R_2020"):
         found.append(f"color tags {file.get('logTransfer')}, {file.get('matrix')}")
@@ -131,14 +133,34 @@ def judge_photos(values):
     return found
 
 
+def judge_open_gate(values, takes):
+    """RAW may go into the phone in two ways, and one that works is enough."""
+    found, raw, works = [], [], False
+    for take in takes:
+        problems = [f"{take['layout']}: {problem}" for problem in judge_take(take)]
+        if take["result"]["plan"]["mode"]["codec"] == "proResRAW":
+            if take["result"]["endReason"] == "user" and take.get("readBack"):
+                works, raw = True, problems
+            elif not works:
+                raw += problems
+        else:
+            found += problems
+    # What isn't about a take, such as a part that never started.
+    for key, text in values.items():
+        name = key.split(".")[0]
+        if key.endswith(".error") and not key.endswith("decoded.error") and (name == "log" or not works):
+            (found if name == "log" else raw).append(f"{name}: {text}")
+    return found + raw
+
+
 def judge(check, takes):
     """What the numbers say. Checks without a number to compare keep the errors of the app."""
     values = check["values"]
-    if check["id"] in (6, 7, 8, 9, 15) and takes:
+    if check["id"] == 9:
+        return judge_open_gate(values, takes)
+    if check["id"] in (6, 7, 8, 15) and takes:
         found = [f"{take['layout']}: {problem}" for take in takes for problem in judge_take(take)]
-        # What isn't about a take, such as a part of check 9 that never started.
-        return found + [f"{key.split('.')[0]}: {text}" for key, text in values.items() if key.endswith(".error")
-                        and not key.endswith("decoded.error")]
+        return found
     if check["id"] == 10 and "drawn" in values:
         return judge_preview(values)
     if check["id"] == 12 and "alone.developed" in values:
@@ -185,6 +207,9 @@ def print_numbers(checks):
         lines.append(f"WP-20: iris, shutter and ISO together by hand: {controls['allByHand']}")
     if "live.missing" in gate:
         lines.append(f"WP-50: live RAW frames lack: {gate['live.missing']}. Packing: {gate.get('live.packing')}")
+    if "rawWay" in gate:
+        ways = {"rawDual": "with the app's recorder (in ordinary space if the log says so)", "movieFile": "recorded by iOS itself", "none": "not at all"}
+        lines.append(f"WP-11: RAW inside the phone works {ways.get(gate['rawWay'], gate['rawWay'])}")
     if "rawDual.decoded.missing" in gate:
         lines.append(f"WP-50: decoded RAW frames lack: {gate['rawDual.decoded.missing']}")
     if "bayerOffsetEV" in photos:
