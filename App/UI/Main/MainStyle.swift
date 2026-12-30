@@ -8,16 +8,19 @@ extension View {
             .position(x: rect.midX, y: rect.midY)
     }
 
-    /// Liquid Glass behind a group of controls or a line of text. Never put one glass on another: what is picked inside
+    /// Liquid Glass behind a group of controls or a line of text, a little dark, because white text has to stay legible
+    /// in front of a bright sky. Never put one glass on another: what is picked inside
     /// a glass gets `selection(_:in:)`.
-    func glassBacking(in shape: some Shape) -> some View { glassEffect(.regular, in: shape) }
+    func glassBacking(in shape: some Shape) -> some View { glassEffect(.regular.tint(.black.opacity(0.3)), in: shape) }
 
     /// The same behind a single button, which then answers to the finger.
-    func glassButton(in shape: some Shape) -> some View { glassEffect(.regular.interactive(), in: shape) }
+    func glassButton(in shape: some Shape) -> some View {
+        glassEffect(.regular.tint(.black.opacity(0.3)).interactive(), in: shape)
+    }
 
     /// For panels and cards with more to read. Darker, so that text stays legible over a bright picture.
     func glassPanel(radius: Double = 26) -> some View {
-        glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: radius))
+        glassEffect(.regular.tint(.black.opacity(0.55)), in: .rect(cornerRadius: radius))
     }
 
     /// The light spot behind the active choice inside a glass.
@@ -70,6 +73,7 @@ struct GlassIcon: View {
 
     var body: some View {
         Image(systemName: icon)
+            .symbolRenderingMode(.monochrome)
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(isOn ? .yellow : .white)
             .frame(width: MainLayout.touch, height: MainLayout.touch)

@@ -34,7 +34,7 @@ import SwiftUI
     @ViewBuilder static func drawerTiles(_ model: AppModel) -> some View { ScopesTiles(model: model) }
     /// `DrawerRow` and `DrawerToggle`.
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
-        DrawerRow(model: model, title: "Recording format", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
+        DrawerRow(model: model, title: "Format", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
                   locksDuringTake: true) { model.screen.sheet = .modes }
         RecordPlaceRow(model: model)
         SteadinessRow(model: model)

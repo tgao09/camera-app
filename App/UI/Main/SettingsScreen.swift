@@ -79,7 +79,7 @@ struct SettingsLabel: View {
     }
 
     var body: some View {
-        Label { Text(title) } icon: { Image(systemName: icon).foregroundStyle(.white) }
+        Label { Text(title).foregroundStyle(.white) } icon: { Image(systemName: icon).foregroundStyle(.white) }
     }
 }
 
