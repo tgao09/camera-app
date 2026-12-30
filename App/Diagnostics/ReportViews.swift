@@ -4,11 +4,14 @@ import UIKit
 /// Makes the report and opens the share sheet. Works in a list as well as on its own.
 struct SendReportButton: View {
     let report: ReportModel
+    /// nil = as the button style says.
+    var colour: Color?
     @State private var sharing = ReportSharing()
 
     var body: some View {
         Button { sharing.start(report) } label: {
-            SettingsLabel(sharing.isWorking ? "Making the report…" : "Send report", icon: "square.and.arrow.up")
+            let label = Label(sharing.isWorking ? "Making the report…" : "Send report", systemImage: "square.and.arrow.up")
+            if let colour { label.foregroundStyle(colour) } else { label }
         }
         .disabled(sharing.isWorking)
         .modifier(ReportSheet(sharing: sharing))

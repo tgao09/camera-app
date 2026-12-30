@@ -44,7 +44,7 @@ struct SettingsScreen: View {
             }
             Section {
                 BenchRow(model: model)
-                SendReportButton(report: model.report)
+                SendReportButton(report: model.report, colour: .white)
                 NavigationLink { CreditsScreen() } label: { SettingsLabel("Credits", icon: "heart") }
             } header: {
                 Text("Help")
