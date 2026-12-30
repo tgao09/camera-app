@@ -66,7 +66,7 @@ public enum LiveLookMath {
     /// The shares of a lamp's light that come back right beside it and further out. 1 is 35 mm film with its black backing,
     /// which leaves a thin rim. 2 is the same film without the backing, so what comes back from the base grows faster.
     public static func halation(_ amount: Double) -> (near: Double, far: Double) {
-        (0.03 * amount, 0.005 * amount * amount * amount)
+        (0.03 * amount, 0.0025 * amount * amount * amount * amount)
     }
 
     /// What a dark place gets of the light around it. A window is as white as a lamp in the file, but far less bright, so
@@ -78,6 +78,10 @@ public enum LiveLookMath {
     /// Mist gets light from every width, a little more from the wider ones. Halation stops at the fourth, because
     /// light in the film base can't get further.
     public static let glowShares: [(mist: Double, halation: Double)] = [(1, 1), (0.12, 0), (0.18, 0.3), (0.29, 1), (0.49, 1), (1, 1)]
+
+    /// How wide the first of them is blurred, beside the others. With this, halation 1 is as thin as in
+    /// the reference photo in docs/spec/09.
+    public static let rimWidth = 0.6
 
     /// The largest of them, 960 pixels on its long side or close to it. A whole number of pixels goes into each of its own, or small
     /// lamps would flicker as they move.

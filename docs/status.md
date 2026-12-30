@@ -57,7 +57,7 @@ Proven by the two tests:
 ## Only the phone can tell
 
 1. How long ProRes RAW records inside the phone without dropping frames. The test ran 10 seconds. And whether the file opens in DaVinci Resolve.
-2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: they were tuned on a drawn night scene.
+2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: 100 was matched to a photo with a bright sky, the rest was tuned on a drawn night scene.
 3. *Hold still* on a 20-second handheld shot at 24 and 100 mm: does it stand like on a tripod, how long does the first reading take, how much does it crop?
 4. *Straighten lines* on a wall at 13 mm: which value makes it straight?
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.
