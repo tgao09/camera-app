@@ -40,7 +40,7 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 - **The histogram never covers the picture**, in 16:9 and in 4:3. It is small and has no words: the white line is middle grey, the red one the clip point. In Photo the line is orange, because only the preview ends there and the RAW file keeps more. Only a screen without room beside the picture gets it on the picture.
 - A banner leaves after 6 seconds unless it needs a tap.
 - *Recorded look* stays on the screen as a label while a look goes into the file, because that take has no clean copy.
-- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Recording format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Calibrate zebras, Exports while there are any, and Settings.
+- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Calibrate zebras, Exports while there are any, and Settings.
 - **Focus:** tap the picture to focus there. The slider beside the yellow box changes the brightness from -3 to 3 stops while anything is on auto, and a double tap sets it to 0. A long press focuses once and then holds the lens position. While the looks are open and one is active, a hold compares with the normal view instead.
 - **Record button:** disabled with a reason while the gate blocks, a spinner while a take is finishing. The volume buttons do the same. Under a sheet they only stop a running take.
 - Recording format, lenses, mode switch, library and place are locked during a take, apart from 24 to 48 and 100 to 200 mm.

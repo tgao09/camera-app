@@ -156,6 +156,7 @@ private struct SheetFrame: View {
                 case .settings: SettingsScreen(model: model).narrowForm()
                 }
             }
+            .tint(.yellow)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

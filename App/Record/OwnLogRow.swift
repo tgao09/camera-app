@@ -12,7 +12,10 @@ struct OwnLogRow: View {
                 SettingsLabel(VideoMode.Source.ownLogOpenGate.title, icon: "rectangle.expand.vertical")
             }
             if case .hidden(let reason) = offer {
-                Text(reason.text).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(reason.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 40)     // under the name, not under its symbol
             }
         }
     }

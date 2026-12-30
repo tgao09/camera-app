@@ -23,7 +23,7 @@ struct LookEditor: View {
         .padding(.vertical, model.looks.active == nil ? 0 : 4)
         .padding(.horizontal, model.looks.active == nil ? 0 : 8)
         // The strip brings its own.
-        .glassEffect(model.looks.active == nil ? .identity : .regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: 26))
+        .glassEffect(model.looks.active == nil ? .identity : .regular.tint(.black.opacity(0.55)), in: .rect(cornerRadius: 26))
         .modifier(LookPrompts(looks: model.looks))
         // The strip works as usual from here, and a waiting question about a LUT can come.
         .onChange(of: model.looks.active == nil) { _, isNone in
