@@ -21,8 +21,11 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
-## Not in a build yet
+## Merged after build 35
 
+Not compiled on a Mac yet.
+
+- The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 - The camera works with the phone upright, for photos and videos. The screen turns by gravity, also while the rotation lock is on.
 
 ## What the phone test said
