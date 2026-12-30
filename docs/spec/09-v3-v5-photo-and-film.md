@@ -349,7 +349,8 @@ tony asked for this after the first long phone test. Where it differs from a sec
 3. **Hold still** is `FinishJob.holdsStill`. `FinishWork.measure` reads the take once. `SteadyTracker` compares every frame with one frame of the start at 480 pixels of width (shift, turn and growth, by Lucas and Kanade’s inverse way, moving people are left out by weights), so a shot from one spot doesn’t drift. `SteadyPlan` then picks one place for all frames if 20% of zoom is enough, and otherwise the widest smoothing that fits into 12%.
 4. `Steady.metal` moves the planes of the file before any look with a sharp cubic filter, so grain and vignette stay in place and Log exports hold still too. A crop leaves room to move, so 2.39:1 needs less zoom.
 5. **Straighten lines** is `FinishJob.straighten`, 0...1, set by eye. It is in the same step, so the picture is only resampled once.
-6. *Verify on phone:* the speed of the first reading, whether the hold looks like a tripod at 24 and 85 mm, whether the streaks of warm and cold lamps look like the lamps' own light, and how far *Straighten lines* has to go at 13 mm.
+6. An export that doesn't stand still says so, and why, at the export in the library: too far, or more than 5% of the frames couldn’t be followed, or the tracker had to start anew on another picture (`SteadyPlan.problem`, `FinishedExport.note`).
+7. *Verify on phone:* the speed of the first reading, whether the hold looks like a tripod at 24 and 85 mm, whether the streaks of warm and cold lamps look like the lamps' own light, and how far *Straighten lines* has to go at 13 mm.
 
 ## WP-63 Photo crops, exports that end
 

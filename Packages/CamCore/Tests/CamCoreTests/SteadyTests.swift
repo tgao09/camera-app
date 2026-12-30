@@ -66,6 +66,21 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     #expect(abs(late.follow(scene(SteadyMotion(degrees: 0, growth: 1, x: 0.01, y: 0))).x - 0.01) < 0.0002)
 }
 
+@Test func aJumpToAnotherViewIsCounted() {
+    var tracker = SteadyTracker()
+    let one = scene().half, other = SteadyPicture(width: one.width, height: one.height, values: one.values.reversed())
+    _ = tracker.follow(one)
+    for _ in 0..<60 { _ = tracker.follow(other) }
+    #expect(tracker.restarts == 1)
+    #expect(tracker.losses == 49)
+
+    var dark = SteadyTracker()
+    let black = SteadyPicture(width: one.width, height: one.height, values: [Float](repeating: 0, count: one.values.count))
+    for _ in 0..<60 { _ = dark.follow(black) }
+    _ = dark.follow(one)
+    #expect(dark.restarts == 0)
+}
+
 @Test func aHandHeldShotStandsStillAndShowsNoEdge() {
     let motions = (0..<120).map { index in
         let time = Double(index) / 24
@@ -99,6 +114,31 @@ private func scene(_ motion: SteadyMotion = .none, walker: Double? = nil, light:
     #expect(corner.x < 0.46 && corner.x > 0.44 && middle == (0, 0))
     let still = SteadyPlan(motions: [.none, .none], fps: 24, height: 0.5625, crop: (1, 0.5625))
     #expect(still.zoom == 1 && still.frames == [.none, .none])
+}
+
+@Test func anExportSaysWhenItDoesNotHoldStill() throws {
+    func plan(_ motions: [SteadyMotion]) -> SteadyPlan { SteadyPlan(motions: motions, fps: 24, height: 0.5625, crop: (1, 0.5625)) }
+    let standing = plan([SteadyMotion](repeating: .none, count: 100))
+    #expect(standing.problem(losses: 0, restarts: 0) == nil)
+    #expect(standing.problem(losses: 5, restarts: 0) == nil)
+    #expect(try #require(standing.problem(losses: 6, restarts: 0)).contains("Parts of the take"))
+    // The first frame never counts as one with nothing to follow.
+    #expect(try #require(standing.problem(losses: 99, restarts: 0)).contains("the picture was"))
+    let pan = plan((0..<240).map { SteadyMotion(degrees: 0, growth: 1, x: Double($0) * 0.004 + ($0.isMultiple(of: 2) ? 0.002 : -0.002), y: 0) })
+    #expect(try #require(pan.problem(losses: 0, restarts: 0)).contains("smoother"))
+    let wild = plan((0..<240).map { SteadyMotion(degrees: 0, growth: 1, x: $0.isMultiple(of: 2) ? 0.4 : -0.4, y: 0) })
+    #expect(!wild.isStill && wild.zoom == 1)
+    #expect(try #require(wild.problem(losses: 0, restarts: 0)).contains("stayed as it was"))
+    #expect(try #require(pan.problem(losses: 40, restarts: 0)).contains("smoother. Parts of the take"))
+    // In a long take one jump is a small share of the frames, and still it doesn't stand.
+    let long = plan([SteadyMotion](repeating: .none, count: 5000))
+    #expect(long.problem(losses: 49, restarts: 0) == nil)
+    #expect(long.problem(losses: 49, restarts: 1) != nil)
+}
+
+@Test func anExportListFromBeforeTheNoteStaysReadable() throws {
+    let old = Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","folder":"2026-12-27","fileName":"a.mov","title":"A","isInPhotos":true}"#.utf8)
+    #expect(try JSONDecoder().decode(FinishedExport.self, from: old).note == nil)
 }
 
 @Test func appleSteadiesTheRecordingWithWhatTheFormatHas() {

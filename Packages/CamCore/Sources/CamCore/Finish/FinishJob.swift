@@ -82,13 +82,16 @@ public struct FinishedExport: Codable, Hashable, Sendable, Identifiable {
     public var fileName: String
     public var title: String
     public var isInPhotos: Bool
+    /// What didn't work out although the file is fine, in plain words. nil also in files from before.
+    public var note: String?
 
-    public init(id: UUID, folder: String, fileName: String, title: String, isInPhotos: Bool = false) {
+    public init(id: UUID, folder: String, fileName: String, title: String, isInPhotos: Bool = false, note: String? = nil) {
         self.id = id
         self.folder = folder
         self.fileName = fileName
         self.title = title
         self.isInPhotos = isInPhotos
+        self.note = note
     }
 
     /// The way there in the Files app.

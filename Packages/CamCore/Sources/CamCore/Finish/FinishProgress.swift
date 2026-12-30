@@ -9,6 +9,8 @@ public struct FinishProgress: Hashable, Sendable {
     public var isMeasuring = false
     /// Time spent on it, without pauses.
     public var workedSeconds = 0.0
+    /// Why it doesn't hold still although it should, in plain words.
+    public var steadyProblem: String?
     /// From the last copy, until this one has a speed of its own.
     public var usualPixelsPerSecond: Double?
 

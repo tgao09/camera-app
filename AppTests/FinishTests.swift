@@ -418,6 +418,7 @@ private struct Bench {
         let texts = Mutex<Set<Bool>>([])
         let progress = try await FinishWork.make(order, gate: FinishGate()) { progress in texts.withLock { _ = $0.insert(progress.isMeasuring) } }
         #expect(progress.frames == frameCount)
+        #expect(progress.steadyProblem == nil)
         // The take doesn't move, so nothing is cropped and the colors stay in their places.
         let made = try await picture(in: bench.partial)
         for index in patches.indices {
