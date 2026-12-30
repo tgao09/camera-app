@@ -1,14 +1,11 @@
 import CamCore
 import SwiftUI
 
-/// The zebra switch and the way to the calibration, in the drawer.
+/// The way to the calibration, in the drawer.
 struct ZebraRows: View {
     let model: AppModel
 
     var body: some View {
-        @Bindable var scopes = model.scopes
-        DrawerToggle(model: model, title: "Zebras", icon: "line.diagonal", isOn: $scopes.showsZebras,
-                     value: model.calibration.basis(for: model.camera.snapshot)?.rawValue, usesLiveFrames: true)
         DrawerRow(model: model, title: "Calibrate zebras", icon: "scope", locksDuringTake: true) {
             model.screen.panel = nil
             model.calibration.open(model.camera.snapshot.stop.lens)

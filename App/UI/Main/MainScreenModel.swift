@@ -171,6 +171,11 @@ import Observation
         if isTakeRunning { refuseModeChange() } else { sheet = .modes }
     }
 
+    /// It reads and moves files, and nothing may do that while the camera writes one.
+    func openLibrary() {
+        if isTakeRunning { banner.show("The library opens after the take.") } else { sheet = .library }
+    }
+
     func refuseModeChange() { banner.show("The mode can't change during a take.") }
 
     func explainBasicPreview() {

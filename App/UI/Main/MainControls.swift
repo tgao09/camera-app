@@ -1,34 +1,44 @@
 import CamCore
 import SwiftUI
 
-/// Timecode, mode and time left, top left. A tap opens the mode sheet.
+/// Timecode, format and time left in one pill. A tap opens the formats.
 struct TakeInfo: View {
     let model: AppModel
 
     var body: some View {
-        Button { model.screen.openModes() } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                if !model.screen.isPhoto {
-                    RunningTimecode(status: model.takes.status, rate: rate)
-                }
-                if let mode = model.camera.snapshot.mode {
-                    Text(mode.shortText).font(.system(size: 13, weight: .medium))
-                }
-                if !model.screen.isPhoto, let left = TimeLeft(seconds: model.takes.secondsLeft) {
-                    Text(left.text)
-                        .font(.system(size: 13))
-                        .foregroundStyle(colour(of: left.level))
-                }
+        Group {
+            if model.screen.isPhoto {
+                PhotoFormatMenu(model: model) { pill }
+            } else {
+                Button { model.screen.openModes() } label: { pill }
+                    .buttonStyle(.plain)
             }
-            .lineLimit(1)
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: MainLayout.touch, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .allowsHitTesting(!isEmptySlot(MainSlots.modes(model)))
+        .fixedSize()
+    }
+
+    private var pill: some View {
+        HStack(spacing: 10) {
+            if !model.screen.isPhoto { RunningTimecode(status: model.takes.status, rate: rate) }
+            if let mode = model.camera.snapshot.mode {
+                Text(mode.shortText).font(.system(size: 13, weight: .medium))
+            }
+            if !model.screen.isPhoto, let left = TimeLeft(seconds: model.takes.secondsLeft) {
+                Text(left.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(colour(of: left.level))
+            }
+            if model.screen.isPhoto { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }
+        }
+        .lineLimit(1)
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .padding(.leading, model.screen.isPhoto ? 14 : 6)
+        .padding(.trailing, 14)
+        .frame(minHeight: 36)
+        .glassButton(in: Capsule())
+        .frame(minHeight: MainLayout.touch)
+        .contentShape(Rectangle())
     }
 
     private var rate: FrameRate {
@@ -58,21 +68,26 @@ private struct RunningTimecode: View {
             let extra = min(max(context.date.timeIntervalSince(reportedAt), 0), 0.5)
             let shown = seconds.map { $0 + extra } ?? 0
             Text(timecode(frames: Int(shown * rate.value), rate: rate))
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(seconds == nil ? Color.white : Color.red)
+                .font(.system(size: 17, weight: .semibold))
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                // As in Apple's camera: red behind the time means that it records.
+                .background(seconds == nil ? Color.clear : Color.red, in: .capsule)
         }
         .onChange(of: seconds, initial: true) { reportedAt = .now }
         .accessibilityLabel(seconds == nil ? "Not recording" : "Recording")
     }
 }
 
-/// 13, 24, 48, 100, 200 on the left edge.
+/// 13, 24, 48, 100, 200 beside the shutter.
 struct LensRail: View {
     let model: AppModel
+    let isUpright: Bool
 
     var body: some View {
         let snapshot = model.camera.snapshot
-        VStack(spacing: 0) {
+        let stack = isUpright ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        stack {
             ForEach(FocalStop.allCases, id: \.self) { stop in
                 let isActive = stop == snapshot.stop
                 let isOff = lensBlockReason(stop, current: snapshot.stop, mode: snapshot.mode,
@@ -80,11 +95,11 @@ struct LensRail: View {
                 // Not `disabled`, because a tap on a dimmed one says why it is off.
                 Button { model.screen.select(stop) } label: {
                     Text("\(stop.rawValue)")
-                        .font(.system(size: 15, weight: isActive ? .bold : .medium))
+                        .font(.system(size: isActive ? 15 : 14, weight: isActive ? .bold : .medium))
                         .monospacedDigit()
                         .foregroundStyle(isActive ? .yellow : .white)
                         .frame(width: 36, height: 36)
-                        .overlay { if isActive { Circle().strokeBorder(.yellow, lineWidth: 1.5) } }
+                        .selection(isActive, in: Circle())
                         .frame(width: MainLayout.touch, height: MainLayout.touch)
                         .contentShape(Rectangle())
                 }
@@ -94,31 +109,54 @@ struct LensRail: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
+        .glassBacking(in: Capsule())
+        .animation(.snappy(duration: 0.2), value: snapshot.stop)
     }
 }
 
-/// Video or Photo, above the record button.
+/// Video or Photo: under the shutter when the phone is upright, above it in landscape.
 struct ModeSwitch: View {
     let model: AppModel
+    let isUpright: Bool
 
     var body: some View {
-        HStack(spacing: 0) {
+        let stack = isUpright ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        stack {
             half("Video", isActive: !model.screen.isPhoto) { model.screen.show(photo: false) }
             half("Photo", isActive: model.screen.isPhoto) { model.screen.show(photo: true) }
         }
+        .glassBacking(in: .rect(cornerRadius: MainLayout.touch / 2))
         .opacity(model.screen.isTakeRunning ? 0.35 : 1)
+        .animation(.snappy(duration: 0.2), value: model.screen.isPhoto)
     }
 
     private func half(_ title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: isActive ? .bold : .medium))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(isActive ? .yellow : .white)
-                .frame(width: MainLayout.columnWidth / 2, height: MainLayout.touch)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .selection(isActive, in: Capsule())
+                .padding(4)
+                .frame(height: MainLayout.touch)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+/// The last photo in photo mode, otherwise a symbol. Both open what was shot.
+struct LibraryButton: View {
+    let model: AppModel
+
+    var body: some View {
+        if model.screen.isPhoto, model.photo.thumbnail != nil || model.photo.inProgress > 0 {
+            PhotoThumbnail(model: model)
+        } else {
+            GlassIconButton(icon: "photo.on.rectangle.angled", label: "Library") { model.screen.openLibrary() }
+                .opacity(model.screen.isTakeRunning ? 0.35 : 1)
+        }
     }
 }
 
@@ -193,8 +231,8 @@ struct BlockedReason: View {
                 MainSlots.blockedActions(model)
             }
             .foregroundStyle(.white)
-            .padding(8)
-            .background(.black.opacity(0.6), in: .rect(cornerRadius: 12))
+            .padding(12)
+            .glassPanel(radius: 20)
         }
     }
 }

@@ -16,7 +16,7 @@ struct ChoiceChip: View {
                 .minimumScaleFactor(0.8)
                 .foregroundStyle(isOn ? .black : .white)
                 .frame(maxWidth: .infinity, minHeight: MainLayout.touch)
-                .background(isOn ? Color.yellow : Color.white.opacity(0.15), in: .rect(cornerRadius: 10))
+                .background(isOn ? Color.yellow : Color.white.opacity(0.15), in: .capsule)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

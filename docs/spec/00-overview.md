@@ -119,7 +119,7 @@ docs/                      status.md, mac-minutes.md, spec/
 .github/workflows/         linux.yml, app.yml, film-engine.yml
 ```
 
-**Where a new part goes.** `AppModel` holds one small model per feature. A new view goes into its place in `App/UI/Main/MainSlots.swift`: rows of the drawer in `drawerRows`, rows of the settings in `settingsRows`. A new service goes into `AppEnvironment`, with a fake for the Simulator. `project.yml` picks up files by folder. `licences.json` and `looks.json` are lists: append an entry and keep the order.
+**Where a new part goes.** `AppModel` holds one small model per feature. A new view goes into its place in `App/UI/Main/MainSlots.swift`: switches for what is drawn over the picture in `drawerTiles`, other rows of the drawer in `drawerRows`. Rows of the settings go into `SettingsScreen`. A new service goes into `AppEnvironment`, with a fake for the Simulator. `project.yml` picks up files by folder. `licences.json` and `looks.json` are lists: append an entry and keep the order.
 
 ## Coding rules
 

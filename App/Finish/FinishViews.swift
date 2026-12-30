@@ -20,19 +20,6 @@ struct FinishRow: View {
     }
 }
 
-/// What the automatic copies are like. Whether there are any is a switch in the section Takes.
-struct FinishSettings: View {
-    let model: AppModel
-
-    var body: some View {
-        @Bindable var settings = model.settings
-        FinishPresetPicker(selection: $settings.finishPreset)
-            .disabled(!settings.makesFinishedCopies)
-        Toggle("Crop these exports to the framing guide", isOn: $settings.cropsFinishedCopies)
-            .disabled(!settings.makesFinishedCopies)
-    }
-}
-
 struct FinishPresetPicker: View {
     @Binding var selection: FinishPreset
 

@@ -26,6 +26,7 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 Not compiled on a Mac yet.
 
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
+- **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
 
 ## What the phone test said
 
@@ -70,6 +71,8 @@ Proven by that test:
 11. Exports of every kind: *Log 2*, *Share*, *Master*.
 12. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
 13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
+14. Liquid Glass over the live picture: legible in front of a bright sky, and no dropped frames or extra heat in a 2-minute ProRes take.
+15. The histogram clear of the island and the round corner, whichever way the phone is held.
 
 ## Known limits
 

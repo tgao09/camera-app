@@ -12,7 +12,7 @@ struct LooksPanel: View {
             strip
         }
         .padding(8)
-        .background(.black.opacity(0.5), in: .rect(cornerRadius: 16))
+        .glassPanel()
     }
 
     /// What the choice does to the file, because that is the question.
