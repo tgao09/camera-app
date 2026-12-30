@@ -17,15 +17,15 @@ Because type errors cost Mac minutes, re-read the code against **iOS camera rule
 
 ## Mac minutes
 
-While the repository is private, GitHub includes $12 of machine time a month, and each job is rounded up to whole minutes. A standard Mac costs $0.062 a minute, which makes about 190 minutes. Linux jobs cost about a tenth as much and come out of the same $12. GitHub's [billing page](https://docs.github.com/en/billing/concepts/product-billing/github-actions) says that its standard machines are free in public repositories.
+The repository is public, and GitHub's [standard machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), `xcode-27` included, are free and unlimited for public repositories. If it becomes private again, GitHub includes $12 of machine time a month, and each job is rounded up to whole minutes. A standard Mac costs $0.062 a minute, which makes about 190 minutes, and Linux jobs come out of the same $12.
 
-An install file alone takes about 5 minutes, `both` about 8, because the 250 or so Simulator tests run too.
+An install file alone takes about 5 minutes, `both` 8 to 16, because the 250 or so Simulator tests run too.
 
 1. No workflow starts a Mac by itself. `app.yml` and `film-engine.yml` run only when someone starts them, through the API or by pushing a branch that starts with `mac/`.
 2. Merge everything that is ready, run `check-linux.sh`, then build once.
 3. Read the whole log and fix every error in it before the next run. The build continues after errors, so one run shows as many as possible.
-4. Add every run to [`docs/mac-minutes.md`](../mac-minutes.md). Stop at 170 in a month and ask the owner.
-5. A newer push to the same branch stops the run before it. Its minutes are lost.
+4. Add every run to [`docs/mac-minutes.md`](../mac-minutes.md). While the repository is private, stop at 170 in a month and ask the owner.
+5. A newer push to the same branch stops the run before it.
 
 ### Start a build and read it
 
