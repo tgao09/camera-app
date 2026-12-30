@@ -83,11 +83,35 @@ Sliders are `LookSlider` in `CamCore`:
 
 `LiveLookPipeline` sits between the preview and the look renderers and works in linear light. The order is anamorphic lens, mist, halation of a LUT look, vignette, exposure of a LUT look, film or LUT, grain of a LUT look. A look without extras costs nothing extra. `LiveLookMath` in `CamCore` is the reference for the shaders, so change numbers in both.
 
-- **Mist** spreads highlights above 1.0 linear. What glows starts softly, so there is no edge. **Halation** of a LUT look is the same blur in red only, from 2.0.
+- **Mist and halation** are described below. A film simulation gets its halation from the film engine instead.
 - **Vignette** follows the lens's 35 mm focal length.
 - **Grain** of a LUT look is a tiled blue-noise texture with a new place each frame, strongest in the mid-tones. The same frame number always gives the same grain. On photos it spreads over several pixels, with 1.7 times the amplitude to make up for the blending.
 - **Heat and time:** from `serious`, or when the GPU takes over 14 ms a frame on average, `LookGovernor` steps down: no mist, then no grain and halation, then the baked LUT. It steps back up after 60 calm seconds, and waits longer each time a return fails. Recording always wins over the look.
 - While the baked LUT stands in, print light and push or pull don't show. Photos and exports still get them.
+
+### Mist and halation
+
+Both are made from the picture's own light, before any look, for the preview, for exports and for photos with a LUT or *Effects only* (`liveLookRim` to `withGlow` in `LiveLook.metal`, `LiveLookPasses.Glow`). Written from published descriptions and filter makers' pages, without the code of any film emulation.
+
+**Where the light comes from.** At low ISO the camera ends about 3.2 stops above middle grey, at linear 1.65, so a lamp and a sheet of paper in the sun are nearly the same in the file. `lampLight` guesses what a lamp had above that: nothing up to 1.0, full from 1.65, then slowly more. A clipped lamp is also white in the file, so its color comes from its rim, which is bright but not clipped. Large areas count for less (`haloLight`), because a window looks as white as a lamp but is far less bright.
+
+**Halation** is light that passes through the film, comes back from behind and exposes it again.
+
+- *What it looks like:* [a thin orange rim right at the light that turns red further out](https://www.dehancer.com/learn/articles/halation-in-dehancer), clearest against something dark, missing at dim lights, and small on 35 mm because motion picture film has [a black backing against it](https://www.kodak.com/content/products-brochures/Film/kodak-essential-reference-guide-for-filmmakers.pdf). CineStill 800T is [the same kind of film without that backing](https://gelatinlabs.com/halation-nation-respooling-motion-picture-film-and-cinestill/), so its glow is wide and red.
+- *Why these colors:* the red layer lies [furthest from the lens](https://www.analog.cafe/r/halation-in-film-photography-i3q4), so light from behind meets it first. Only strong light also reaches the green layer, and red with some green is orange. A blue or green lamp makes almost none.
+- *Why this size:* light is [fully reflected at the back of the base](https://www.analog.cafe/r/halation-in-film-photography-i3q4) only at a flat angle. With 0.13 mm of base and a refraction of 1.48 (usual values for triacetate, not from a data sheet) it lands 0.24 mm away or further, half of it within about 0.45 mm. That is 1 to 2% of the width of a Super 35 frame. The rim comes from light scattered inside the layers and is much thinner.
+- *The slider:* 100 is 35 mm film with its backing, mostly the rim. 200 is film without it. The wide part grows with the third power, so it hardly shows below 100. The strengths are set by eye.
+- An evenly lit area stays as it is, and a lamp doesn't change itself. So a Log 2 export keeps its colors away from lamps and grades like the take.
+
+**Mist** copies a black mist filter, whose particles scatter a small part of all light.
+
+- *What it looks like:* lamps get a soft glow in their own color, and contrast falls a little, [with less lightening of shadows](https://tiffen.com/products/black-pro-mist-filter) than a white mist filter. Detail [softens slightly without losing focus](https://stillslab.com/news/diffusion-filters-decoded-what-black-pro-mist-actually-does-to-your-image).
+- *How:* 12% of all light at 100 goes into a glow of six widths, each twice as wide as the one before and with a little more light (`glowShares`). Lamps add their hidden light. The widest reaches far across the picture and is the loss of contrast.
+- No filter maker publishes measured numbers, so the strength is set by eye.
+
+**Smooth and still:** each wider glow is added to the narrower one before that is blurred, so its coarse pixels never show. The largest is made from whole blocks of pixels, so small lamps don't flicker as they move. A 4K file and its smaller preview glow alike.
+
+**Known difference:** a photo with a film simulation gets the film engine's own mist, which is a plain blur.
 
 ### The simulated anamorphic lens
 
