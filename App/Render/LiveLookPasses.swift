@@ -42,10 +42,11 @@ final class LiveLookPasses: @unchecked Sendable {
                     _ encoder: any MTLComputeCommandEncoder) {
             var uniforms = uniforms
             /// `to` may be `from`, but not `between`.
-            func blur(_ from: any MTLTexture, by between: any MTLTexture, to: any MTLTexture) {
-                uniforms.blurStep = SIMD2(reach / Float(from.width), 0)
+            func blur(_ from: any MTLTexture, by between: any MTLTexture, to: any MTLTexture, width: Double = 1) {
+                let step = reach * Float(width)
+                uniforms.blurStep = SIMD2(step / Float(from.width), 0)
                 LiveLookPasses.run(pipelines.blur, [from, between], uniforms, encoder)
-                uniforms.blurStep = SIMD2(0, reach / Float(from.height))
+                uniforms.blurStep = SIMD2(0, step / Float(from.height))
                 LiveLookPasses.run(pipelines.blur, [between, to], uniforms, encoder)
             }
             LiveLookPasses.run(pipelines.rim, [input, rim], uniforms, encoder)
@@ -61,7 +62,7 @@ final class LiveLookPasses: @unchecked Sendable {
                 // The last has no wider one and the first stands alone. Their shares are 1.
                 let wider = index + 1 < levels.count ? levels[index + 1].blurred : level.own
                 LiveLookPasses.run(pipelines.gather, [level.own, wider, level.blurred], uniforms, encoder)
-                blur(level.blurred, by: level.own, to: level.blurred)
+                blur(level.blurred, by: level.own, to: level.blurred, width: index == 0 ? LiveLookMath.rimWidth : 1)
             }
         }
     }

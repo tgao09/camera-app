@@ -25,6 +25,7 @@ Passed all 259 Simulator tests in build 46, which made no install file.
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
+- The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
 - The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on. Not part of build 46: it compiled in build 44, where one screenshot test was too impatient. The fix for that hasn't run on a Mac yet.
 
@@ -57,13 +58,13 @@ Proven by the two tests:
 ## Only the phone can tell
 
 1. How long ProRes RAW records inside the phone without dropping frames. The test ran 10 seconds. And whether the file opens in DaVinci Resolve.
-2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: they were tuned on a drawn night scene.
+2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: 100 was matched to a photo with a bright sky, the rest was tuned on a drawn night scene.
 3. *Hold still* on a 20-second handheld shot at 24 and 100 mm: does it stand like on a tripod, how long does the first reading take, how much does it crop?
 4. *Straighten lines* on a wall at 13 mm: which value makes it straight?
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.
 6. The library with real 48 MP photos: speed, memory, swiping, selecting many.
 7. ProRAW and 12 MP RAW of one scene: equal brightness within 0.3 stops. `bayerOffsetEV` from check 13 goes into `DevelopRAW.offsetEV`.
-8. Highlights of ProRAW: whether the light above white is real. See **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `file`, `tones` and `limitedTones` in check 13.
+8. Highlights of a look on ProRAW: natural since `extendedDynamicRangeAmount` is 0? Whether they bend softly near white is open, see **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `tones` and `stretchedTones` in check 13. Also whether halation and mist still show around lamps on photos: a clipped lamp is now 1.3 to 1.6 times white, so their glow is weaker than before.
 9. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
 10. Grain at 25 and the anamorphic slider, in the preview and in exports.
 11. Exports of every kind: *Log 2*, *Share*, *Master*.

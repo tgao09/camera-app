@@ -23,16 +23,18 @@ A RAW file becomes a finished picture in the background, and the RAW is never to
    | `shadowBias` | 0. Its default isn’t 0, and darkens and tints the shadows |
    | `localToneMapAmount`, `contrastAmount`, `sharpnessAmount`, `detailAmount` | 0, each only if supported |
    | `isGamutMappingEnabled` | false |
-   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS keeps the photo within what a normal screen shows |
+   | `extendedDynamicRangeAmount` | 0. More stretches the highlights beyond what the file holds |
    | `isHighlightRecoveryEnabled`, `isLensCorrectionEnabled` | true if supported |
    | `luminanceNoiseReductionAmount` | 0.1 for plain RAW, 0 for ProRAW |
    | `colorNoiseReductionAmount` | 0.5 for plain RAW, 0 for ProRAW |
    | `baselineExposure` | leave as it is |
    | `neutralTemperature`, `neutralTint` | only when the photo was shot with manual white balance |
 
-   **Open: is the light above white real?** In the second phone test (build 35, one overexposed ProRAW of a wall and a lamp), 2 gave a brightest value of 7.28 and a wall of 3.86. 0 gave 1.33 and 1.06. So 2 does hand on light above white, and the wall stayed neutral. But 1.33 is almost exactly 2 to the power of the baseline exposure iOS names, 0.418, which would be the file's own white. Then 2 would stretch the highlights beyond what the sensor saw. The test with synthetic files is straight up to three times white, but those are plain Bayer files, not ProRAW. Check 13 now also reports `file` (the DNG's own values), and `tones` and `limitedTones` (the light that 1% to 99.9% of the picture stay below). A baseline exposure of about 2.9 in the DNG suggests that 7.28 is real, one of about 0.42 that 2 stretches the highlights. Neither proves it, because 0 may roll off softly towards the same white. The rows of tones should agree in the shadows and midtones, and show where they part. Before `DevelopRAW.highlightRange` changes, compare two ProRAWs of one scene taken a known number of stops apart: the right setting keeps that distance in the highlights too.
+   **Light above white:** ProRAW holds only a little of it. The file's own white lands at 2 to the power of its baseline exposure, which was 0.42 and 0.67 stops in the two files looked at, so 1.3 to 1.6 times white. A ProRAW read byte by byte has no tag that names more range. With `extendedDynamicRangeAmount` at 2, the brightest value of the first file was 7.28 and its white wall 3.86. With 0 they were 1.33, which is the file's white, and 1.06. So 2 invents light: the wall lands 1.5 stops above the most the file can hold, and 1.9 above where 0 puts it. Builds 16 to 46 used 2, so a look put on a ProRAW with them may have highlights that are too bright. The RAW file itself was never touched. To make such a photo again, choose *RAW only* and then the look, because choosing the same look twice does nothing.
 
-   **Lens correction:** Apple's decoder reports *not supported* for ProRAW at 24 mm, so the switch does nothing there. Whether iOS corrected the picture before it wrote the file is unknown. 13 and 100 mm weren't asked.
+   Still open is whether 0 bends the highlights softly just below the file's white. Check 13 reports `file` (the DNG's own values), and `tones` and `stretchedTones` (the light that 1% to 99.9% of the picture stay below, with 0 and with 2). To prove it, compare two ProRAWs of one scene a known number of stops apart: that distance should hold in the highlights too. The test with synthetic plain RAW files, which is straight up to three times white with 2, now asks the same of 0.
+
+   **Lens correction:** Apple's decoder reports *not supported* for ProRAW at 24 mm, so the switch does nothing there. The file read byte by byte also carries no instructions for it (no `OpcodeList`). Whether iOS corrected the picture before it wrote the file is unknown. 13 and 100 mm weren't looked at.
 
    The decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one's own. The result is linear Rec.2020 in 16-bit float.
 2. **Level.** ProRAW and plain RAW may land at different brightness. `DevelopRAW.offsetEV` evens that out. It is 0 until bench check 13 has measured it.
@@ -76,7 +78,8 @@ Sliders are `LookSlider` in `CamCore`:
 - The editor takes the place of the dial. A value moves by as much as the finger does. Double-tap resets a slider.
 - Moved sliders belong to the look, count for video and photo, and survive a relaunch until they are saved or reset. Built-in looks never change themselves.
 - *Save as new* writes `Application Support/Looks/<id>.json`. The ID stays when the look is renamed. An imported LUT that a saved look uses can't be deleted before that look.
-- *Compare:* hold the picture while the strip or the editor is open.
+- Which looks the bars show is chosen in the Film Fridge, see **Screens, takes and library**.
+- *Compare:* hold the picture while the bar or the editor is open.
 
 ## Live looks on video (WP-40, 62, 63)
 
@@ -99,7 +102,7 @@ Both are made from the picture's own light, before any look, for the preview, fo
 - *What it looks like:* [a thin orange rim right at the light that turns red further out](https://www.dehancer.com/learn/articles/halation-in-dehancer), clearest against something dark, missing at dim lights, and small on 35 mm because motion picture film has [a black backing against it](https://www.kodak.com/content/products-brochures/Film/kodak-essential-reference-guide-for-filmmakers.pdf). CineStill 800T is [the same kind of film without that backing](https://gelatinlabs.com/halation-nation-respooling-motion-picture-film-and-cinestill/), so its glow is wide and red.
 - *Why these colors:* the red layer lies [furthest from the lens](https://www.analog.cafe/r/halation-in-film-photography-i3q4), so light from behind meets it first. Only strong light also reaches the green layer, and red with some green is orange. A blue or green lamp makes almost none.
 - *Why this size:* light is [fully reflected at the back of the base](https://www.analog.cafe/r/halation-in-film-photography-i3q4) only at a flat angle. With 0.13 mm of base and a refraction of 1.48 (usual values for triacetate, not from a data sheet) it lands 0.24 mm away or further, half of it within about 0.45 mm. That is 1 to 2% of the width of a Super 35 frame. The rim comes from light scattered inside the layers and is much thinner.
-- *The slider:* 100 is 35 mm film with its backing, mostly the rim. 200 is film without it. The wide part grows with the third power, so it hardly shows below 100. The strengths are set by eye.
+- *The slider:* 100 is 35 mm film with its backing, mostly the rim. 200 is film without it. The wide part grows with the fourth power, so it hardly shows below 100. 100 follows a reference photo with good halation, dark shapes against a bright evening sky. In a picture 2000 pixels wide, the red there halves about every 2 pixels and is gone after 7. `rimWidth` and the strength give the same falloff at the edge of a clipped sky. 200 is set by eye.
 - An evenly lit area stays as it is, and a lamp doesn't change itself. So a Log 2 export keeps its colors away from lamps and grades like the take.
 
 **Mist** copies a black mist filter, whose particles scatter a small part of all light.

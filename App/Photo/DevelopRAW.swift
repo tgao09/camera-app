@@ -36,9 +36,9 @@ enum DevelopRAW {
         }
     }
 
-    /// How much light above white the decoder hands on. 0, Apple's default, keeps the photo within what a normal screen
-    /// shows. 2 is the most there is. Whether that light is real in ProRAW is still open, see WP-32 in the spec.
-    static let highlightRange: Float = 2
+    /// How far the decoder stretches the highlights for a brighter screen. 0 keeps the light within the
+    /// file's own white. 2, the most there is, put a white wall 1.5 stops above that white, see WP-32 in the spec.
+    static let highlightRange: Float = 0
 
     /// `highlightRange` differs only where the two are compared.
     static func open(_ url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance?,
