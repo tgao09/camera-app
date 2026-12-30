@@ -66,7 +66,7 @@ Proven by the two tests:
 7. ProRAW and 12 MP RAW of one scene: equal brightness within 0.3 stops. `bayerOffsetEV` from check 13 goes into `DevelopRAW.offsetEV`.
 8. Highlights of a look on ProRAW: natural since `extendedDynamicRangeAmount` is 0? Whether they bend softly near white is open, see **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `tones` and `stretchedTones` in check 13. Also whether halation and mist still show around lamps on photos: a clipped lamp is now 1.3 to 1.6 times white, so their glow is weaker than before.
 9. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
-10. Grain at 25 and the anamorphic slider, in the preview and in exports.
+10. *Soft 100*, the newest film look: does it look soft and muted on real photos, and does the live picture stay smooth? Check 14 doesn’t time it. Grain at 25 and the anamorphic slider, in the preview and in exports.
 11. Exports of every kind: *Log 2*, *Share*, *Master*.
 12. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
 13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.

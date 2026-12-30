@@ -74,6 +74,13 @@ extension FilmSettings {
         s.push_pull_stops = Float(pushPullStops)
         s.grain_scale = Float(grain)
         s.halation_scale = Float(halation)
+        if let tone {
+            // Without the saturation: with it the engine leaves its fast way for live pictures. `LiveLookPipeline` takes
+            // the color out of the light before it gets here.
+            s.scene_shadows = Float(tone.shadows)
+            s.output_softness_scale = Float(tone.softness)
+            s.grain_colour_scale = Float(tone.grainColour)
+        }
         s.gate_width_mm = Float(gateWidthMM)
         // Without it the engine takes the film's own height, and grain and halation get the wrong size.
         s.gate_height_mm = Float(gateWidthMM * Double(height) / Double(width))
@@ -103,6 +110,12 @@ extension FilmSettings {
         g.push_pull_stops = Float(pushPullStops)
         g.grain_scale = Float(grain * Self.stillGrain)
         g.halation_scale = Float(halation)
+        if let tone {
+            g.scene_saturation_offset = Float(tone.saturation - 1)
+            g.scene_shadows = Float(tone.shadows)
+            g.output_softness_scale = Float(tone.softness)
+            g.grain_colour_scale = Float(tone.grainColour)
+        }
         g.gate_width_mm = Float(gateWidthMM)
         g.gate_height_mm = Float(gateWidthMM * Double(height) / Double(width))
         g.lens_bloom_strength = Float(mist * 0.35)

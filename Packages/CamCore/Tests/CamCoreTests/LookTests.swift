@@ -163,7 +163,7 @@ func shippedLooksAreValid() throws {
     let looks = try LookCatalog(data: Data(contentsOf: shippedLooks)).looks.filter {
         if case .film = $0.kind { true } else { false }
     }
-    #expect(looks.count == 8)
+    #expect(looks.count == 9)
     let folder = shippedLooks.deletingLastPathComponent().appending(path: "LUTs")
     for look in looks {
         let cube = try CubeFile(data: Data(contentsOf: folder.appending(path: "\(look.id).cube")))
@@ -176,4 +176,18 @@ func shippedLooksAreValid() throws {
         #expect(zip(ramp, ramp.dropFirst()).allSatisfy { $0 <= $1 + 0.0002 }, "\(look.id)")
         #expect(cube.sample(0.6, 0.3, 0.3) != cube.sample(0.3, 0.3, 0.6), "\(look.id)")
     }
+}
+
+@Test func aToneIsCheckedAndMayBeMissing() throws {
+    let tone = FilmTone(saturation: 0.5, shadows: 0.35, softness: 4.1, grainColour: 0.3)
+    let looks = try LookCatalog(data: Data(contentsOf: shippedLooks)).looks
+    var soft = try #require(looks.first { $0.id == "film.soft100.print83" })
+    guard case .film(var film) = soft.kind else { return }
+    #expect(film.isMuted && looks.filter { if case .film(let other) = $0.kind { other.tone != nil } else { false } }.count == 1)
+    film.tone = tone
+    soft.kind = .film(film)
+    #expect(LookCatalog.problem(with: soft) != nil)
+    // A photo from before has no tone in its file.
+    let old = Data(#"{"stockID":"a","exposureEV":0,"printEV":0,"pushPullStops":0,"grain":1,"halation":1,"mist":0,"vignette":0,"gateWeave":0,"gateWidthMM":36}"#.utf8)
+    #expect(try JSONDecoder().decode(FilmSettings.self, from: old).tone == nil)
 }

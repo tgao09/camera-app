@@ -91,6 +91,20 @@ public struct TakeResult: Codable, Hashable, Sendable {
 
 public enum CubeInput: String, Codable, Sendable { case appleLog2, appleLog, rec709 }
 
+/// How a look of the app bends its film. It has no sliders, and a saved look keeps it.
+public struct FilmTone: Codable, Hashable, Sendable {
+    public var saturation: Double      // 0...1, of the light before it reaches the film. 1 = as it is
+    public var shadows: Double         // 0...1, extra light in the shadows, up to 3 stops far below middle grey
+    public var softness: Double        // 0...4 times the blur of the print. 1 = as the engine has it
+    public var grainColour: Double     // 0...1, 0 = grey grain, 1 = as the film has it
+    public init(saturation: Double, shadows: Double, softness: Double, grainColour: Double) {
+        self.saturation = saturation
+        self.shadows = shadows
+        self.softness = softness
+        self.grainColour = grainColour
+    }
+}
+
 public struct FilmSettings: Codable, Hashable, Sendable {
     public var stockID: String
     public var printID: String?        // nil = slide film viewed directly
@@ -103,6 +117,7 @@ public struct FilmSettings: Codable, Hashable, Sendable {
     public var vignette: Double = 0    // 0...1
     public var gateWeave: Double = 0   // 0...1, v5
     public var gateWidthMM: Double = 24.9
+    public var tone: FilmTone?         // nil = the film as it is, and in files from before
     var anamorphicShare: Double?        // nil in files from before, and at 0
     /// 0...1: light streaks and the bent picture of an anamorphic lens, made by the app.
     public var anamorphic: Double {
@@ -121,6 +136,8 @@ public struct FilmSettings: Codable, Hashable, Sendable {
         get { flareHuePlace ?? LookSlider.usualFlareHue }
         set { flareHuePlace = newValue == LookSlider.usualFlareHue ? nil : newValue }
     }
+    /// The film gets light with less color than the camera saw.
+    public var isMuted: Bool { (tone?.saturation ?? 1) != 1 }
     public init(stockID: String, printID: String?) {
         self.stockID = stockID
         self.printID = printID

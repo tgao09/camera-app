@@ -104,7 +104,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, luma: any MTLTexture, chroma: any MTLTexture,
                     output: any MTLTexture, frameIndex: Int) throws {
         try encode(commandBuffer, output: output, recordedWidth: luma.width, frameIndex: frameIndex) { settings, target, colour in
-            guard let matrix = colour.filmEngineMatrix else { throw FilmEngineError.needsLinearInput }
+            guard let matrix = colour.filmEngineMatrix, state.withLock({ $0.film?.isMuted }) != true else { throw FilmEngineError.needsLinearInput }
             guard luma.pixelFormat == .r16Unorm, chroma.pixelFormat == .rg16Unorm else {
                 throw FilmEngineError.wrongTexture("planes must be r16Unorm and rg16Unorm")
             }
@@ -128,7 +128,7 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
     }
 
     /// For frames that aren't 10-bit Apple Log, or that got mist or a vignette first.
-    /// `linear` is .rgba16Float, linear Rec.2020, and exactly as big as `output`.
+    /// `linear` is .rgba16Float, linear Rec.2020, and exactly as big as `output`. A muted film gets it with less color.
     func encodeLive(_ commandBuffer: any MTLCommandBuffer, linear: any MTLTexture, output: any MTLTexture,
                     frameIndex: Int, recordedWidth: Int? = nil) throws {
         try encode(commandBuffer, output: output, recordedWidth: recordedWidth ?? linear.width, frameIndex: frameIndex) { settings, target, _ in

@@ -59,7 +59,7 @@ A RAW file becomes a finished picture in the background, and the RAW is never to
 
 | Kind | On screen | Drawn by |
 | --- | --- | --- |
-| Film simulation | Eight looks, see **Film engine** | The Vogel engine, or a baked LUT |
+| Film simulation | Nine looks, see **Film engine** | The Vogel engine, or a baked LUT |
 | LUT | Imported `.cube` files | `CubeRenderer` |
 | Effects only | *No film* | A neutral LUT that equals the normal view |
 

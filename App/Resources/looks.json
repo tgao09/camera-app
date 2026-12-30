@@ -77,6 +77,34 @@
     "strength": 1
   },
   {
+    "id": "film.soft100.print83",
+    "name": "Soft 100",
+    "kind": {
+      "film": {
+        "_0": {
+          "stockID": "reala100",
+          "printID": "vision2383",
+          "exposureEV": 0,
+          "printEV": 0,
+          "pushPullStops": 0,
+          "grain": 0.25,
+          "halation": 1,
+          "mist": 0,
+          "vignette": 0,
+          "gateWeave": 0,
+          "gateWidthMM": 24.9,
+          "tone": {
+            "saturation": 0.5,
+            "shadows": 0.35,
+            "softness": 3,
+            "grainColour": 0.3
+          }
+        }
+      }
+    },
+    "strength": 1
+  },
+  {
     "id": "film.gold200.print83",
     "name": "Gold 200",
     "kind": {

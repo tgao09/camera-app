@@ -177,9 +177,10 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
         guard now.request.width == output.width, now.request.height == output.height else { throw LookBusy() }
 
         if let passes = now.passes {
-            let uniforms = LiveLookUniforms(colour: now.request.colour, effects: now.plan.effects,
+            var uniforms = LiveLookUniforms(colour: now.request.colour, effects: now.plan.effects,
                                             focalLength35: conditions.focalLength35, isFilm: now.plan.isFilm,
                                             width: output.width, frameIndex: frameIndex)
+            uniforms.saturation = Float(now.plan.look.film?.tone?.saturation ?? 1)
             let light = now.needsLight
                 ? try passes.encodeLight(commandBuffer, luma: luma, chroma: chroma, uniforms: uniforms) : nil
             let target = passes.hasGrain ? passes.scratch(besides: light) : output
@@ -223,8 +224,8 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
         let usesEngine = lock.withLock { conditions.usesEngine } && film != nil
         let plan = LiveLookPlan(request.look, step: step, usesEngine: usesEngine)
         let renderer = try renderer(for: plan)
-        // The engine reads only the camera's Log 2 planes itself, a LUT every frame.
-        let needsLight = plan.changesLight || (plan.isFilm && request.colour != .appleLog2)
+        // The engine reads only the camera's Log 2 planes itself, and can't take color out of them. A LUT reads every frame.
+        let needsLight = plan.changesLight || (plan.isFilm && request.colour != .appleLog2) || plan.look.film?.isMuted == true
         let hasGrain = plan.effects.grain > 0
         var passes: LiveLookPasses?
         if needsLight || hasGrain {
