@@ -52,5 +52,8 @@ If the repository becomes private again, about 190 minutes a month are free for 
 | 30 Dec | App build 44 | both | 21, free | 158 | Red: upright shooting (pull request 50) compiled at the first try. One screenshot test gave the first turn of the screen only a second, and the app now starts upright |
 | 30 Dec | App build 46 | tests | 14, free | 158 | Green: pull requests 47, 48, 51, 52 and 53 together, 259 of 259 tests |
 | 30 Dec | App build 48 | tests | 14, free | 158 | Green: the Film Fridge (pull request 49), 262 of 262 tests. Its swatches were still empty on the screenshot, so they are kept in a model with a test now. Build 41 was stopped by a newer push |
+| 30 Dec | App builds 49, 50, 51 and 53 | both, tests | 0 | 158 | Never began: no free Mac for 15 minutes |
+| 30 Dec | App build 52 | ipa | 4, free | 158 | Green: only the install file, `ProCam-52` until 13 January, with pull requests 47 to 55 |
+| 30 Dec | App build 54 | tests | 16, free | 158 | Green: the code of build 52 and a branch that hides the controls, 264 of 264 tests |
 
 From 27 December, 21:50 UTC, to 30 December GitHub started no jobs, not even the Linux check, and named failed payments or the spending limit. Jobs run again since the repository became public.
