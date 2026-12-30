@@ -164,7 +164,24 @@ public struct ClipPoint: Codable, Hashable, Sendable {
         if !holds(full.blue, half.blue) { blue = nil }
     }
 
+    /// A step that was left out, because the lamp is too weak for it.
+    public init(leftOutAtISO iso: Double, shutterSeconds: Double, aperture: Double, kelvin: Double) {
+        self.iso = iso
+        self.shutterSeconds = shutterSeconds
+        self.aperture = aperture
+        self.kelvin = kelvin
+    }
+
     public var isComplete: Bool { red != nil && green != nil && blue != nil }
+
+    /// True when all channels of the same lamp still clip at this point's codes with less light.
+    public func stillHolds(in dimmer: ClipReading) -> Bool {
+        let point = ClipPoint(dimmer)
+        return zip([red, green, blue], [point.red, point.green, point.blue]).allSatisfy { a, b in
+            guard let a, let b else { return false }
+            return abs(a - b) * 876 <= 2
+        }
+    }
 }
 
 /// A point measured again with one thing changed. The clip point should not care.

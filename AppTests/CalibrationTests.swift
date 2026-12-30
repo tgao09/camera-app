@@ -22,6 +22,8 @@ actor LampCamera: CameraControlling {
     nonisolated let state: Broadcaster<CameraSnapshot>
     private let source: LampSource
     private let supportsExposure: @Sendable (ExposureRequest) -> Bool
+    /// The f-numbers set by hand, without repetitions.
+    private(set) var irises: [Double] = []
 
     init(light: Double = 12, tellsExposure: Bool = true,
          supportsExposure: @escaping @Sendable (ExposureRequest) -> Bool = { _ in true }) {
@@ -86,6 +88,7 @@ actor LampCamera: CameraControlling {
             $0.readout?.shutterSeconds = request.shutterSeconds.manualValue ?? 1.0 / 48
             $0.readout?.iso = request.iso.manualValue ?? 100
         }
+        if let iris = request.aperture.manualValue, iris != irises.last { irises.append(iris) }
         if let readout = new.readout {
             source.expose(.init(iso: readout.iso, shutter: readout.shutterSeconds, aperture: readout.aperture))
         }
@@ -270,6 +273,20 @@ private func expectTheLamp(_ calibration: LensCalibration) {
     #expect(record.calibration.notes == [])
     #expect(record.rawCheck == "Not checked, no RAW mode")
     #expect(calibrator.statuses.value.isFound)
+}
+
+/// The blades make a noise, so they only move when the lamp is bright enough to learn something at f/4.
+@Test(arguments: [(12.0, true), (6.5, false)]) func theIrisOnlyMovesForABrightLamp(light: Double, moves: Bool) async throws {
+    let camera = LampCamera(light: light)
+    let calibrator = await Calibrator(camera: camera, lens: .wide24)
+    await camera.setConsumers([calibrator])
+    await camera.start()
+    let record = try await within(60) { try await calibrator.run() }
+    await camera.stop()
+    expectTheLamp(record.calibration)
+    let irises = await camera.irises
+    #expect(irises == (moves ? [1.48, 4, 1.48] : [1.48]))
+    #expect(record.calibration.notes == (moves ? [] : [100, 800].map { "f/4 at ISO \($0): not enough light to compare." }))
 }
 
 @Test func thePhoneMayKeepTheIris() async throws {

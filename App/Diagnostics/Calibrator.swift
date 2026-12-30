@@ -136,11 +136,22 @@ final class Calibrator: FrameConsumer {
 
         // Step 8: the same again with one thing changed.
         let narrow = min(4, capabilities.apertureRange.upperBound)
-        for iso in variantISOs {
-            if !measurement.irisWasAutomatic, narrow > widest * 1.2 {
-                measurement.variants.append(ClipVariant(.iris, try await point(iso: iso, aperture: narrow)))
+        if !measurement.irisWasAutomatic, narrow > widest * 1.2 {
+            // The blades snap from one end to the other here, which can be heard and felt. So the shutter, which has no
+            // moving parts, first takes away as much light as the narrow iris and the proof with half the light would.
+            var bright: [Double] = []
+            for iso in variantISOs {
+                let dim = try await reading(iso: iso, shutter: Self.shutter / 2 * pow(widest / narrow, 2), aperture: widest)
+                if measurement.reference(iso: iso)?.stillHolds(in: dim) == true { bright.append(iso) }
             }
-            advance()
+            for iso in variantISOs {
+                let point = bright.contains(iso) ? try await point(iso: iso, aperture: narrow)
+                    : ClipPoint(leftOutAtISO: iso, shutterSeconds: Self.shutter, aperture: narrow, kelvin: kelvin)
+                measurement.variants.append(ClipVariant(.iris, point))
+                advance()
+            }
+        } else {
+            for _ in variantISOs { advance() }
         }
         for iso in variantISOs {
             let point = try await brighterPoint(iso: iso, shutter: Self.longShutter, aperture: widest)

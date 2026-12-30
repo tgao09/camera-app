@@ -128,6 +128,16 @@ private func model(_ curve: ClipCurve) throws -> ClipModel {
     #expect(!point.isComplete)
 }
 
+@Test func aWeakLampIsKnownBeforeTheIrisMoves() {
+    let shutter = 1 / 96.0 * pow(1.48 / 4, 2)
+    for (light, isEnough) in [(12.0, true), (6.5, false)] {
+        let lamp = Lamp(light: light)
+        #expect(lamp.point(iso: 100).isComplete)
+        #expect(lamp.point(iso: 100).stillHolds(in: lamp.reading(iso: 100, shutter: shutter)) == isEnough)
+        #expect(lamp.point(iso: 100, aperture: 4).isComplete == isEnough)
+    }
+}
+
 @Test func otherSettingsThatClipElsewhereAreNoted() throws {
     let lamp = Lamp(lossAtLongShutter: 0.5)
     var measurement = lamp.measurement()
