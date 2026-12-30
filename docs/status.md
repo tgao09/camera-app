@@ -5,7 +5,7 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 ## In short
 
 - Every planned part is built and on `main`: video, photos, looks, exports, library and the phone test.
-- The newest install file is `ProCam-52`, from [app build 52](https://github.com/tgao09/camera-app/actions/runs/52819627039). GitHub deletes it on January 13. It holds everything on `main` up to pull requests 49, 54 and 55. All its code passed 264 of 264 Simulator tests in build 54, together with a branch that hides the controls.
+- The newest install file is `ProCam-55`, from [app build 55](https://github.com/tgao09/camera-app/actions/runs/52826153497). GitHub deletes it on January 13. It holds everything on `main` up to pull request 58. Its 265 Simulator tests passed.
 - GitHub runs jobs again since the repository became public on December 30. Mac and Linux builds are free and unlimited as long as it stays public.
 - The phone test ran again on December 30, on build 35 with iOS 27.4: 14 of 15 checks passed. Only 12 MP RAW photos failed.
 
@@ -19,7 +19,7 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 | 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 | 45 | The histogram stands beside the lens rail, the false color legend to its right |
 
-## New in build 52
+## New in builds 52 and 55
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.

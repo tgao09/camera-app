@@ -55,5 +55,6 @@ If the repository becomes private again, about 190 minutes a month are free for 
 | 30 Dec | App builds 49, 50, 51 and 53 | both, tests | 0 | 158 | Never began: no free Mac for 15 minutes |
 | 30 Dec | App build 52 | ipa | 4, free | 158 | Green: only the install file, `ProCam-52` until 13 January, with pull requests 47 to 55 |
 | 30 Dec | App build 54 | tests | 16, free | 158 | Green: the code of build 52 and a branch that hides the controls, 264 of 264 tests |
+| 30 Dec | App build 55 | both | 16, free | 158 | Green: pull requests 56 and 57, 265 of 265 tests. Install file `ProCam-55` until 13 January |
 
 From 27 December, 21:50 UTC, to 30 December GitHub started no jobs, not even the Linux check, and named failed payments or the spending limit. Jobs run again since the repository became public.
