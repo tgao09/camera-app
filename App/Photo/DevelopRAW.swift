@@ -36,8 +36,8 @@ enum DevelopRAW {
         }
     }
 
-    /// How far the decoder stretches the highlights for a brighter screen. 0 keeps the light as the file has it, up to the
-    /// file's own white. 2, the most there is, made a white wall 1.9 stops too bright, see WP-32 in the spec.
+    /// How far the decoder stretches the highlights for a brighter screen. 0 keeps the light within the
+    /// file's own white. 2, the most there is, put a white wall 1.5 stops above that white, see WP-32 in the spec.
     static let highlightRange: Float = 0
 
     /// `highlightRange` differs only where the two are compared.
