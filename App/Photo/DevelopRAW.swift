@@ -1,6 +1,7 @@
 import CamCore
 import CoreImage
 import Foundation
+import ImageIO
 import Metal
 
 enum DevelopError: LocalizedError, Equatable {
@@ -80,6 +81,16 @@ enum DevelopRAW {
             + "lens correction \(raw.isLensCorrectionSupported ? "supported" : "not supported")"
     }
 
+    /// What the DNG says about its own light, which iOS may present in another way. White in the file is
+    /// 2 to the power of its baseline exposure, and nothing the sensor saw is brighter.
+    static func fileFacts(_ url: URL) -> String {
+        let dng = DevelopFile.properties(of: url)[kCGImagePropertyDNGDictionary as String] as? [String: Any] ?? [:]
+        return dng.keys.sorted().map { key in
+            let value = "\(dng[key] ?? "")".split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return "\(key) \(value.prefix(80))"
+        }.joined(separator: "; ")
+    }
+
     /// The photo as linear Rec.2020, with its first row at the top and not turned yet.
     /// `scale` is 1 for full size. Returns when the GPU is done.
     static func texture(_ raw: CIRAWFilter, scale: Double, context: CIContext,
@@ -128,10 +139,15 @@ enum DevelopRAW {
         var red: Double             // linear, the average of the middle tenth
         var green: Double
         var blue: Double
-        var brightest: Double       // anywhere. Near 1.0 with a lamp in the picture, iOS cuts off the highlights
+        var brightest: Double       // anywhere
+        /// Green light that `toneShares` of the picture stay below, from the shadows to the highlights. Two settings for
+        /// one file are straight against each other as long as these keep the same ratio.
+        var tones: [Double] = []
         /// Stops from this card to the other.
         func stops(to other: Card) -> Double { log2(max(other.green, 1e-6) / max(green, 1e-6)) }
     }
+
+    static let toneShares = [0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 0.999]
 
     /// Takes a moment: never on the main thread.
     static func card(in url: URL, mode: PhotoMode, whiteBalance: TakeSidecar.WhiteBalance? = nil,
@@ -150,16 +166,20 @@ enum DevelopRAW {
                          from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         let columns = width * 9 / 20 ..< max(width * 11 / 20, width * 9 / 20 + 1)
         let rows = height * 9 / 20 ..< max(height * 11 / 20, height * 9 / 20 + 1)
-        var sum = SIMD3<Double>.zero, brightest = 0.0
+        var sum = SIMD3<Double>.zero, brightest = 0.0, greens: [Float16] = []
+        greens.reserveCapacity(pixels.count)
         for y in 0..<height {
             for x in 0..<width {
                 let pixel = pixels[y * width + x]
                 let light = SIMD3(Double(pixel.x), Double(pixel.y), Double(pixel.z))
                 brightest = max(brightest, light.max())
+                greens.append(pixel.y)
                 if rows.contains(y), columns.contains(x) { sum += light }
             }
         }
         sum /= Double(rows.count * columns.count)
-        return Card(red: sum.x, green: sum.y, blue: sum.z, brightest: brightest)
+        greens.sort()
+        let tones = toneShares.map { greens.isEmpty ? 0 : Double(greens[Int($0 * Double(greens.count - 1))]) }
+        return Card(red: sum.x, green: sum.y, blue: sum.z, brightest: brightest, tones: tones)
     }
 }

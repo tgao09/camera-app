@@ -58,18 +58,19 @@ Proven by that test:
 5. Stabilization: do the screen's edges match the file at 13, 24 and 100 mm, is the sound in step, how long does a take need to start and stop? The log line `stabilization` names the modes iOS really ran.
 6. The library with real 48 MP photos: speed, memory, swiping, selecting many.
 7. ProRAW and 12 MP RAW of one scene: equal brightness within 0.3 stops. `bayerOffsetEV` from check 13 goes into `DevelopRAW.offsetEV`.
-8. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
-9. Grain at 25 and the anamorphic slider, in the preview and in exports.
-10. Exports of every kind: *Log 2*, *Share*, *Master*.
-11. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
-12. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
+8. Highlights of ProRAW: whether the light above white is real. See **Develop the photo** in `docs/spec/09-looks-photos-exports.md`, and `file`, `tones` and `limitedTones` in check 13.
+9. The photo preview, which is Apple's finished 8-bit picture with the look on top, beside the developed RAW.
+10. Grain at 25 and the anamorphic slider, in the preview and in exports.
+11. Exports of every kind: *Log 2*, *Share*, *Master*.
+12. A LUT and a film look recorded into the file for 2 minutes at 24 fps, and heat in general.
+13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
 
 ## Known limits
 
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.
-- *Straighten lines* is one slider set by eye, for video exports. RAW photos use the lens correction of Apple's decoder where the file supports it.
+- *Straighten lines* is one slider set by eye, for video exports. RAW photos get no lens correction from the app: Apple's decoder doesn't support it for ProRAW at 24 mm. Whether iOS corrects them before it writes the file is unknown.
 - The anamorphic look and gate weave exist for video only.
 - ProRes above 30 fps needs a drive and is offered in 422 LT and RAW, not in HQ.
 

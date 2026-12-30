@@ -23,12 +23,16 @@ A RAW file becomes a finished picture in the background, and the RAW is never to
    | `shadowBias` | 0. Its default isn’t 0, and darkens and tints the shadows |
    | `localToneMapAmount`, `contrastAmount`, `sharpnessAmount`, `detailAmount` | 0, each only if supported |
    | `isGamutMappingEnabled` | false |
-   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS squeezes the photo into what a normal screen shows, and the film has no highlights to roll off or to glow |
+   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS keeps the photo within what a normal screen shows |
    | `isHighlightRecoveryEnabled`, `isLensCorrectionEnabled` | true if supported |
    | `luminanceNoiseReductionAmount` | 0.1 for plain RAW, 0 for ProRAW |
    | `colorNoiseReductionAmount` | 0.5 for plain RAW, 0 for ProRAW |
    | `baselineExposure` | leave as it is |
    | `neutralTemperature`, `neutralTint` | only when the photo was shot with manual white balance |
+
+   **Open: is the light above white real?** In the second phone test (build 35, one overexposed ProRAW of a wall and a lamp), 2 gave a brightest value of 7.28 and a wall of 3.86. 0 gave 1.33 and 1.06. So 2 does hand on light above white, and the wall stayed neutral. But 1.33 is almost exactly 2 to the power of the baseline exposure iOS names, 0.418, which would be the file's own white. Then 2 would stretch the highlights beyond what the sensor saw. The test with synthetic files is straight up to three times white, but those are plain Bayer files, not ProRAW. Check 13 now also reports `file` (the DNG's own values), and `tones` and `limitedTones` (the light that 1% to 99.9% of the picture stay below). If the DNG's baseline exposure is about 2.9, 7.28 is real. If it is about 0.42, set `DevelopRAW.highlightRange` back to 0. The two rows of tones must agree below white either way.
+
+   **Lens correction:** Apple's decoder reports *not supported* for ProRAW at 24 mm, so the switch does nothing there. Whether iOS corrected the picture before it wrote the file is unknown. 13 and 100 mm weren't asked.
 
    The decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one's own. The result is linear Rec.2020 in 16-bit float.
 2. **Level.** ProRAW and plain RAW may land at different brightness. `DevelopRAW.offsetEV` evens that out. It is 0 until bench check 13 has measured it.

@@ -210,23 +210,31 @@ struct PhotosCheck: BenchCheck {
         return (real.0, real.1, facts[kCGImagePropertyOrientation] as? Int ?? 1)
     }
 
+    private static func text(_ tones: [Double]) -> String {
+        tones.map { String(format: "%.4f", $0) }.joined(separator: " ")
+    }
+
     /// How bright the middle of the photo becomes when it is developed, and how much light the camera let in for it.
     private func card(of photo: CapturedPhoto, _ name: String, _ bench: BenchContext) async throws -> (card: DevelopRAW.Card, light: Double) {
         bench.say("Developing it.")
         let url = FileManager.default.temporaryDirectory.appending(path: "bench-\(UUID().uuidString).dng")
-        let (card, limited, facts) = try await Task.detached {
+        let (card, limited, facts, file) = try await Task.detached {
             defer { try? FileManager.default.removeItem(at: url) }
             try photo.fileData.write(to: url)
             return (try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance),
                     try DevelopRAW.card(in: url, mode: photo.mode, whiteBalance: photo.whiteBalance, highlightRange: 0),
-                    DevelopRAW.facts(try DevelopRAW.open(url, mode: photo.mode, whiteBalance: photo.whiteBalance)))
+                    DevelopRAW.facts(try DevelopRAW.open(url, mode: photo.mode, whiteBalance: photo.whiteBalance)),
+                    DevelopRAW.fileFacts(url))
         }.value
         bench.note("\(name).cardRed", card.red)
         bench.note("\(name).cardGreen", card.green)
         bench.note("\(name).cardBlue", card.blue)
         bench.note("\(name).brightest", card.brightest)
         bench.note("\(name).decoder", facts)
-        // The same file with the highlights squeezed for a normal screen. Its card should be as bright, its lamp darker.
+        bench.note("\(name).file", file)
+        bench.note("\(name).tones", Self.text(card.tones))
+        // The same file as iOS prepares it for a normal screen. Below white, both should be equally bright.
+        bench.note("\(name).limitedTones", Self.text(limited.tones))
         bench.note("\(name).limitedCardGreen", limited.green)
         bench.note("\(name).limitedBrightest", limited.brightest)
         let info = photo.info
