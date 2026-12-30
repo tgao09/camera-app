@@ -47,7 +47,7 @@ import Observation
     /// Push and pull makes the film engine prepare again, so a moving finger sends a new value only this often.
     @ObservationIgnored private let pace: Duration
 
-    @ObservationIgnored let files: LUTFiles
+    @ObservationIgnored let swatches: LookSwatches
     @ObservationIgnored private let library: LUTLibrary
     @ObservationIgnored private let store: SavedLooks
     @ObservationIgnored private let settings: SettingsModel
@@ -63,7 +63,7 @@ import Observation
 
     init(library: LUTLibrary, store: SavedLooks, files: LUTFiles, settings: SettingsModel, camera: CameraModel,
          banner: BannerModel, pace: Duration = .milliseconds(250)) {
-        self.files = files
+        swatches = LookSwatches(files: files)
         self.library = library
         self.store = store
         self.settings = settings

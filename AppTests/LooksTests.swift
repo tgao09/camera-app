@@ -258,6 +258,8 @@ private func copies(_ folders: AppFolders) throws -> [String] {
     try await Task.sleep(for: .milliseconds(300))
     try await eventually(60) { model.looks.current("film.mono400") != nil }
     for id in ["film.gold200.print83", "film.mono400"] { model.looks.addToBar(try #require(model.looks.current(id))) }
+    await model.looks.swatches.load(model.looks.looks)
+    #expect(model.looks.looks.allSatisfy { model.looks.swatches.image(of: $0) != nil })
     try await screenshot(model, "fridge", other: AnyView(NavigationStack {
         CameraFridge(model: model).navigationTitle(LookFridge.title).navigationBarTitleDisplayMode(.inline)
     }.preferredColorScheme(.dark)))

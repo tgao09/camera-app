@@ -11,7 +11,6 @@ struct LookFridge: View {
     /// The look in use where the fridge was opened: in the camera, or on a photo or take.
     let current: Look?
     let use: (Look) -> Void
-    @State private var swatches: [String: Image] = [:]
 
     var body: some View {
         List {
@@ -31,7 +30,7 @@ struct LookFridge: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: looks.bar.map(\.id))
-        .task(id: looks.looks.map(\.id)) { await loadSwatches() }
+        .task(id: looks.looks.map(\.id)) { await looks.swatches.load(looks.bar + looks.rest) }
     }
 
     private func row(_ look: Look, isInBar: Bool) -> some View {
@@ -76,44 +75,17 @@ struct LookFridge: View {
         return looks.isSaved(look) ? "Saved by you" : look.note
     }
 
-    // MARK: Swatches
-
     private func swatch(_ look: Look) -> some View {
         ZStack {
             Color.white.opacity(0.1)
             // Smooth from bright to dark is more useful than sixteen steps, and the colors next to each other may blend.
-            swatches[look.id]?.resizable().interpolation(.medium)
+            if let image = looks.swatches.image(of: look) {
+                Image(decorative: image, scale: 1).resizable().interpolation(.medium)
+            }
         }
         .frame(width: 72, height: 44)
         .clipShape(.rect(cornerRadius: 8))
         .accessibilityHidden(true)
-    }
-
-    /// Reading a LUT takes a moment, so they appear one after the other.
-    private func loadSwatches() async {
-        let files = looks.files
-        for look in looks.looks where swatches[look.id] == nil {
-            let made = await Task.detached(priority: .userInitiated) { Self.swatch(of: look, files: files) }.value
-            guard !Task.isCancelled else { return }
-            if let made { swatches[look.id] = Image(decorative: made, scale: 1) }
-        }
-    }
-
-    /// Film looks are shown by the LUT that stands in for them. nil when there is no table to read.
-    private nonisolated static func swatch(of look: Look, files: LUTFiles) -> CGImage? {
-        guard case .cube(let file, let input)? = (look.film == nil ? look : FilmEngine.bakedLUT(for: look))?.kind else { return nil }
-        do {
-            let pixels = LookSwatch.pixels(try files.cube(file), input: input, strength: look.strength)
-            guard let space = CGColorSpace(name: CGColorSpace.displayP3),
-                  let data = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
-            return CGImage(width: LookSwatch.columns, height: LookSwatch.rows, bitsPerComponent: 8, bitsPerPixel: 32,
-                           bytesPerRow: LookSwatch.columns * 4, space: space,
-                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: data,
-                           decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        } catch {
-            Log.error(.looks, "no swatch", ["look": look.id, "error": "\(error)"])
-            return nil
-        }
     }
 }
 

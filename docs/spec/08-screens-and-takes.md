@@ -87,7 +87,7 @@ The bar of looks shows only the ones the person added, in their order. All looks
 - A tap on a look uses it at once and closes the fridge, without adding it. A look that is on but not in the bar stands in front of it for as long as it is on, so the bar never hides what is active.
 - Looks the person imports or saves go into the bar by themselves, a saved one right behind its origin.
 - `AppSettings.lookBar` keeps the IDs. An ID without a look keeps its place, because film looks appear only when the engine has answered. At the first launch the bar gets what was in use: the active looks, those with moved sliders, saved looks and imported LUTs.
-- Each look has a swatch: `LookSwatch` in `CamCore` sends six colors, from 2 stops above to 3 below, through its LUT. Film looks use their baked LUT, so grain and halation don't show.
+- Each look has a swatch: `LookSwatch` in `CamCore` sends six colors, from 2 stops above to 3 below, through its LUT, and `LookSwatches` keeps the pictures. Film looks use their baked LUT, so grain and halation don't show.
 - **Why a list with swatches:** Lightroom hides and shows presets on a separate page too, but only whole groups. A live picture behind the page isn't possible sideways, where iOS makes every sheet as high as the screen.
 - `List` with `onMove` does the sorting. The `reorderContainer` of iOS 27 is for grids and stacks, which this isn't.
 
