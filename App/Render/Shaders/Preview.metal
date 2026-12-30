@@ -18,7 +18,7 @@ struct PreviewUniforms {
     uint overlay;               // 0 nothing, 1 zebras, 2 false color
     uint clipsOnCodes;          // 1: the limits above are for the frame's own R'G'B', not for Log 2 codes
     uint hasLook;
-    uint isUpsideDown;
+    uint turn;                  // quarter turns of the picture, clockwise
     uint2 padding;
 };
 
@@ -32,7 +32,8 @@ vertex PreviewVertex previewVertex(uint id [[vertex_id]], constant PreviewUnifor
     float2 corner = float2((id << 1) & 2, id & 2);
     PreviewVertex out;
     out.position = float4(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.0, 1.0);
-    out.uv = u.isUpsideDown != 0 ? 1.0 - corner : corner;
+    // `ScreenTurn.cameraPoint` in CamCore.
+    out.uv = u.turn == 1 ? float2(corner.y, 1.0 - corner.x) : u.turn == 2 ? 1.0 - corner : corner;
     return out;
 }
 

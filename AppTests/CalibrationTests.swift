@@ -22,6 +22,8 @@ actor LampCamera: CameraControlling {
     nonisolated let state: Broadcaster<CameraSnapshot>
     private let source: LampSource
     private let supportsExposure: @Sendable (ExposureRequest) -> Bool
+    /// The f-numbers set by hand, without repetitions.
+    private(set) var irises: [Double] = []
 
     init(light: Double = 12, tellsExposure: Bool = true,
          supportsExposure: @escaping @Sendable (ExposureRequest) -> Bool = { _ in true }) {
@@ -86,6 +88,7 @@ actor LampCamera: CameraControlling {
             $0.readout?.shutterSeconds = request.shutterSeconds.manualValue ?? 1.0 / 48
             $0.readout?.iso = request.iso.manualValue ?? 100
         }
+        if let iris = request.aperture.manualValue, iris != irises.last { irises.append(iris) }
         if let readout = new.readout {
             source.expose(.init(iso: readout.iso, shutter: readout.shutterSeconds, aperture: readout.aperture))
         }
@@ -100,7 +103,7 @@ actor LampCamera: CameraControlling {
     func setConsumers(_ consumers: [any FrameConsumer]) { source.setConsumers(consumers) }
     func startRecording(_ plan: TakePlan, to url: URL) async throws { throw FakeCameraError("No takes here.") }
     func stopRecording(reason: String) async throws -> TakeResult { throw FakeCameraError("No takes here.") }
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto { throw FakeCameraError("No photos here.") }
+    func capturePhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> CapturedPhoto { throw FakeCameraError("No photos here.") }
     func diagnostics() async -> CameraDiagnostics {
         CameraDiagnostics(layout: "singleStream", hardwareCost: 0, videoCodecs: [], outputPixelFormats: ["x420"],
                           droppedFrames: 0, framesCarryExif: false, formats: [])
@@ -266,10 +269,13 @@ private func expectTheLamp(_ calibration: LensCalibration) {
     expectTheLamp(record.calibration)
     #expect(record.points.count == ClipMeasurement.isoSteps.count)
     let isEveryPointGood = (record.points + record.variants.map(\.point)).allSatisfy(\.isComplete)
-    #expect(isEveryPointGood && record.variants.count == 6)
+    #expect(isEveryPointGood && record.variants.count == 4)
     #expect(record.calibration.notes == [])
     #expect(record.rawCheck == "Not checked, no RAW mode")
     #expect(calibrator.statuses.value.isFound)
+    // Its blades make a noise, so the iris opens once and stays.
+    let irises = await camera.irises
+    #expect(irises == [1.48])
 }
 
 @Test func thePhoneMayKeepTheIris() async throws {
@@ -281,7 +287,6 @@ private func expectTheLamp(_ calibration: LensCalibration) {
     await camera.stop()
     expectTheLamp(record.calibration)
     #expect(record.calibration.notes.count == 1)
-    #expect(!record.variants.contains { $0.change == .iris })
 }
 
 @Test func aRefusedExposureEndsTheRun() async throws {

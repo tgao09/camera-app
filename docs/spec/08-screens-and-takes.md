@@ -20,7 +20,7 @@ Modelled on Apple's Camera: the picture first, few controls, all of them Liquid 
 
 ## Main screen (WP-21)
 
-`MainLayout` in `CamCore` places everything, for the phone upright and on its side, and Linux tests prove that nothing overlaps. Nothing that takes touches goes under the Dynamic Island or into the bottom 21 points.
+The screen turns with the phone, also while iOS's rotation lock is on. It stays as it is during a take, and the calibration and the phone test are always sideways. `MainLayout` in `CamCore` places everything, for the phone upright and on its side, and Linux tests prove that nothing overlaps. Nothing that takes touches goes under the Dynamic Island or into the bottom 21 points.
 
 | What | Upright | On its side |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ The bar of looks shows only the ones the person added, in their order. All looks
 
 - The sheet *Recording format* lists what this lens and phone really offer, with frame rates, codec, gigabytes a minute and the time left. A ProRes codec chosen there for Apple's Log is remembered.
 - Choosing RAW the first time explains that it needs an editor that reads ProRes RAW, has no stabilization, and has no 48 and 200 mm.
-- *Aspect ratio guides* are 4:3, 16:9, 2.39:1, 9:16 and 1:1. Two can be on. What is outside both is dimmed by 45%. The first one goes into the sidecar. The file always keeps the full picture.
+- *Aspect ratio guides* are 4:3, 16:9, 2.39:1, 9:16 and 1:1. Two can be on. What is outside both is dimmed by 45%. The first one goes into the sidecar. The file always keeps the full picture. A guide belongs to the sensor and turns with the phone, so on an upright picture 16:9 is called 9:16 and 2.39:1 is called 1:2.39. Exports of upright takes and photos use those names too.
 - The guides work in photo mode too, except in *48 HEIF*, which can't be cropped later. There the crop lies along the photo's long side.
 - *Stabilization* is Off, Standard or Strong, for Apple's Log only. **iOS camera rules** has the details.
 

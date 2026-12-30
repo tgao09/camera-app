@@ -127,7 +127,7 @@ final class CameraUIView: UIView {
 
     private var area: PreviewArea {
         PreviewArea(size: bounds.size, scale: max(1, traitCollection.displayScale),
-                    isUpsideDown: window?.windowScene?.effectiveGeometry.interfaceOrientation == .landscapeLeft)
+                    turn: ScreenTurn(window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .landscapeRight))
     }
 
     private func refresh() {
@@ -141,7 +141,7 @@ final class CameraUIView: UIView {
         if let basicLayer {
             // The layer keeps the picture's shape by itself.
             if basicLayer.frame != bounds { basicLayer.frame = bounds }
-            let angle: CGFloat = area.isUpsideDown ? 180 : 0
+            let angle = CGFloat(area.turn.degrees)
             if let connection = basicLayer.connection, connection.videoRotationAngle != angle,
                connection.isVideoRotationAngleSupported(angle) {
                 connection.videoRotationAngle = angle
@@ -159,7 +159,7 @@ final class CameraUIView: UIView {
             Task { @MainActor [weak self] in self?.receive(event) }
         }))
         if let frame = renderer.frameSize {
-            publish(PreviewFit.rect(frame: frame, in: area.size, scale: area.scale))
+            publish(area.pictureRect(frame: frame))
         }
     }
 

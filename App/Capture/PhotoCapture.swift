@@ -8,13 +8,13 @@ extension CaptureEngine {
     // MARK: Taking one
 
     /// The next photo may be asked for while this one is still being processed, as soon as `photoReadiness` allows it.
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto {
-        let processor = try await startPhoto(mode)
+    func capturePhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> CapturedPhoto {
+        let processor = try await startPhoto(mode, turn: turn)
         return try await processor.photo()
     }
 
     /// Holds the exclusive turn only until iOS has taken the request.
-    private func startPhoto(_ mode: PhotoMode) async throws -> PhotoProcessor {
+    private func startPhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> PhotoProcessor {
         await beginExclusive()
         defer { endExclusive() }
         try checkIsReady(for: mode)
@@ -26,8 +26,8 @@ extension CaptureEngine {
             throw CameraError.photoNotOffered(mode, nearest: FormatChoice.nearest(to: mode, in: offeredPhotoModes(device.activeFormat)))
         }
         // Turns no pixels. It only writes the angle into the file.
-        if let connection = photoOutput.connection(with: .video), let angle = rotation?.videoRotationAngleForHorizonLevelCapture,
-           connection.isVideoRotationAngleSupported(angle) {
+        let angle = CGFloat(fileDegrees(turn))
+        if let connection = photoOutput.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
             try ObjC.catching("videoRotationAngle") { connection.videoRotationAngle = angle }
         }
 
@@ -195,6 +195,45 @@ extension CaptureEngine {
             ask("format \(size.width)x\(size.height)") {
                 try locked(device) { try ObjC.catching("activeFormat") { device.activeFormat = other } }
                 try setUpPhotoOutput(for: other, proRAW: false, responsive: false, large: false)
+            }
+        }
+        // The next mode starts it again.
+        if session.isRunning { session.stopRunning() }
+        for (setup, types) in freshRAWTypes() { answers[setup] = types }
+        return answers
+    }
+
+    /// The same question to sessions that never run and have nothing else in them, with every lens. They show whether
+    /// something in our own session is in the way, such as the small live picture or the format chosen by hand.
+    private func freshRAWTypes() -> [String: String] {
+        var answers: [String: String] = [:]
+        for lens in Lens.allCases {
+            guard let camera = FormatCatalog.device(for: lens) else { continue }
+            for proRAW in [false, true] {
+                for hasFrames in [false, true] {
+                    let name = "fresh \(lens.rawValue), photo preset, proRAW \(proRAW)" + (hasFrames ? ", with frames" : "")
+                    do {
+                        try leaveCustomExposure(of: camera)     // the preset changes the format
+                        let session = AVCaptureSession(), output = AVCapturePhotoOutput()
+                        let input = try AVCaptureDeviceInput(device: camera)
+                        guard session.canAddInput(input), session.canSetSessionPreset(.photo) else {
+                            throw CameraError.layout("input or preset refused")
+                        }
+                        try ObjC.catching("sessionPreset") {
+                            session.sessionPreset = .photo
+                            session.addInput(input)
+                        }
+                        for output: AVCaptureOutput in hasFrames ? [output, AVCaptureVideoDataOutput()] : [output] {
+                            guard session.canAddOutput(output) else { throw CameraError.layout("output refused") }
+                            try ObjC.catching("addOutput") { session.addOutput(output) }
+                        }
+                        if output.isAppleProRAWSupported {
+                            try ObjC.catching("isAppleProRAWEnabled") { output.isAppleProRAWEnabled = proRAW }
+                        }
+                        let types = output.availableRawPhotoPixelFormatTypes.map(FormatCatalog.fourCharacters)
+                        answers[name] = types.isEmpty ? "none" : types.joined(separator: " ")
+                    } catch { answers[name] = "\(error)" }
+                }
             }
         }
         return answers

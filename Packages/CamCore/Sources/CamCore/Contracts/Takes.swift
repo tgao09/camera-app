@@ -45,10 +45,11 @@ public struct TakePlan: Codable, Hashable, Sendable {
     public var bakesLook: Bool         // v5: the look goes into the file and there is no clean take
     public var framing: FramingGuide
     public var steadiness: Steadiness? // nil = iOS left the picture as it was
+    public var turn: ScreenTurn?       // how the screen showed the picture. nil in older files and in the phone test
     public init(id: UUID = UUID(), mode: VideoMode, stop: FocalStop, fileName: String,
                 usesProStorage: Bool, recordsAudio: Bool, look: Look? = nil,
                 bakesLook: Bool = false, framing: FramingGuide = .none,
-                steadiness: Steadiness? = nil) {
+                steadiness: Steadiness? = nil, turn: ScreenTurn? = nil) {
         self.id = id
         self.mode = mode
         self.stop = stop
@@ -59,6 +60,7 @@ public struct TakePlan: Codable, Hashable, Sendable {
         self.bakesLook = bakesLook
         self.framing = framing
         self.steadiness = steadiness
+        self.turn = turn
     }
 }
 

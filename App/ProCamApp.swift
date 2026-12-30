@@ -3,6 +3,7 @@ import UIKit
 
 @main
 struct ProCamApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: AppModel
 
@@ -20,6 +21,7 @@ struct ProCamApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     model.report.appWillTerminate()
                 }
+                .task { await model.turner.follow { model.screenHold } }
                 .preferredColorScheme(.dark)
                 .persistentSystemOverlays(.hidden)
         }

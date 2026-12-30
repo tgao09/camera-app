@@ -198,7 +198,7 @@ actor FakeCamera: CameraControlling {
     }
 
     /// A JPEG of the test picture, whatever the mode. It isn't a RAW file.
-    func capturePhoto(_ mode: PhotoMode) async throws -> CapturedPhoto {
+    func capturePhoto(_ mode: PhotoMode, turn: ScreenTurn?) async throws -> CapturedPhoto {
         guard state.value.mode == .photo(mode) else { throw CameraError.modeChanged }
         let photo = try testPhoto(mode)
         return try await photoStep?(photo) ?? photo

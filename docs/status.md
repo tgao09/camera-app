@@ -7,11 +7,9 @@ As of December 30, 2026. This file says where the app stands. How the parts work
 - Every planned part is built and on `main`: video, photos, looks, exports, library and the phone test.
 - The newest install file is `ProCam-35`, from [app build 35](https://github.com/tgao09/camera-app/actions/runs/52776002572). GitHub deletes it on January 13. Its 258 Simulator tests passed. It holds everything on `main` up to pull request 45.
 - GitHub runs jobs again since the repository became public on December 30. Mac and Linux builds are free and unlimited as long as it stays public.
-- The phone test ran once, on build 15. Its failures have fixes, and most of those are guesses until the test runs again.
+- The phone test ran again on December 30, on build 35 with iOS 27.4: 14 of 15 checks passed. Only 12 MP RAW photos failed.
 
 ## New in build 35
-
-Compiled and tested in the Simulator, not yet tried on the phone.
 
 | Pull request | What |
 | --- | --- |
@@ -23,30 +21,31 @@ Compiled and tested in the Simulator, not yet tried on the phone.
 
 ## Merged after build 35
 
-Not compiled on a Mac yet.
+Passed all 259 Simulator tests in build 46, which made no install file.
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
 - The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
+- The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on. Not part of build 46: it compiled in build 44, where one screenshot test was too impatient. The fix for that hasn't run on a Mac yet.
 
 ## What the phone test said
 
-Build 15, December 26, iPhone 18 Pro with iOS 27.3. Of the 16 entries in the report, 11 passed.
+Build 35, December 30, iPhone 18 Pro with iOS 27.4. Checks 6 to 9, which failed on build 15, pass now.
 
-| Check | Failed because | State of the fix |
-| --- | --- | --- |
-| 6. ProRes Log 2 | A time scale of 600 rounded the frame times | In build 33, unproven |
-| 7. ProRes, fallback | The limit was too strict for Apple's own recorder | In build 33, unproven |
-| 8. HEVC Log 2 | The phone offers Log 2 only in 4:2:2 formats, and the app asked for 4:2:0 | In build 35, unproven. Build 33 still fails here |
-| 9. Open gate | iOS refused ProRes RAW inside the phone: *supported only on external storage device* | In build 35, unproven. Build 33 has only the first tries |
-| 13. Photos | 12 MP RAW wasn't listed beside ProRAW, and 48 MP sizes were read wrongly | In build 33, unproven |
+| Finding | State |
+| --- | --- |
+| **12 MP RAW photos** (check 13): iOS lists only ProRAW, on all three lenses, in every setup and format of our session | Open. The next build also asks plain sessions with the `.photo` preset, to see whether our session is in the way |
+| **ProRes RAW records inside the phone**, 238 frames in 10 seconds, none dropped, and the file can be read back | Works. It went to ordinary space, because the first frames said that white balance wasn't locked yet. The app now waits longer, so the next test tells whether the reserved space takes RAW too |
+| **The reserved space is never refilled:** `replenishCapacity` fails with -17210 at once, 30.8 of 50 GB left | Open, only a note. Apple documents no such code |
+| The clip point is the same at f/4 and f/1.48, less than 1 code apart | The calibration no longer closes the iris, whose blades can be heard and felt |
+| A film look could stay off after the app was left, because iOS stops all drawing in the background | Fixed, not yet in a build tried on the phone |
 
-Proven by that test:
+Proven by the two tests:
 
 - An app signed with a free Apple ID can use Pro Video Storage.
 - One session records ProRes and feeds the live picture, without dropped frames.
-- Our own full-size Log keeps 24 fps (check 12). The app still hides the mode until check 9 has given it the color values of the RAW frames.
+- Our own full-size Log keeps 24 fps (check 12). Check 9 found the color values in the RAW frames, so the app offers the mode.
 - The film engine is fast enough for the live picture.
 - Iris, shutter and ISO by hand all together are accepted. ISO alone and iris with ISO are refused, so the app sets the missing value by hand as well.
 - The phone stayed cool.
@@ -54,13 +53,11 @@ Proven by that test:
 
 ## Next
 
-1. Get GitHub to start jobs again, then one Mac build with `both`.
-2. Install it and repeat checks 6, 7, 8, 9 and 13. Read the report with `scripts/read_report.py`.
-3. Build nothing more for ProRes RAW inside the phone before that report.
+1. Repeat check 13 on a build newer than 35. If a line `rawTypes.fresh …` in the report names a type other than `l64r`, set the 12 RAW session up that way. If none does, iOS doesn't give plain RAW photos on this phone: hide the mode, or take the picture from a ProRes RAW frame if the owner asks.
 
 ## Only the phone can tell
 
-1. Whether ProRes RAW records inside the phone, and in which way (`rawWay` in check 9).
+1. How long ProRes RAW records inside the phone without dropping frames. The test ran 10 seconds. And whether the file opens in DaVinci Resolve.
 2. A *Log 2* export with halation in DaVinci Resolve: the same color as the take with all sliders at 0, an orange to red glow around lamps with halation up. Also whether halation at 100 and mist at 25 to 50 look right on real lamps: they were tuned on a drawn night scene.
 3. *Hold still* on a 20-second handheld shot at 24 and 100 mm: does it stand like on a tripod, how long does the first reading take, how much does it crop?
 4. *Straighten lines* on a wall at 13 mm: which value makes it straight?
@@ -75,9 +72,12 @@ Proven by that test:
 13. A drive: the permission question, a pulled cable, 4K at 120 fps. Nobody has tested one.
 14. Liquid Glass over the live picture: legible in front of a bright sky, and no dropped frames or extra heat in a 2-minute ProRes take.
 15. The histogram clear of the island and the round corner, whichever way the phone is held.
+16. Holding the phone upright: does the screen turn with the rotation lock on and off, does a tap focus where it landed, is the file upright in Photos, on Windows and in DaVinci Resolve?
 
 ## Known limits
 
+- No wide video while the phone is upright. The owner decided against it, see *Upright and sideways* in the camera rules.
+- The simulated anamorphic lens turns with the phone, as a real one does: its streaks run up and down in an upright take.
 - *48 HEIF* photos get no look and no crop.
 - Takes on a drive can't be played or exported in the app.
 - The library lists the newest 2,000 photos. Older ones are in the Files app.

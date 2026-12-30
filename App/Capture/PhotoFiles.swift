@@ -38,7 +38,8 @@ final class PhotoFiles: Sendable {
     /// Writes the photo, then its sidecar. Not on the main thread: ProRAW files have up to 100 MB.
     /// The photo is whole or not there at all, and never replaces another file. A missing sidecar is logged.
     @discardableResult
-    func save(_ photo: CapturedPhoto, at place: PhotoPlace, look: Look?, framing: FramingGuide? = nil, wantsFinished: Bool) throws -> PhotoSidecar {
+    func save(_ photo: CapturedPhoto, at place: PhotoPlace, look: Look?, framing: FramingGuide? = nil, turn: ScreenTurn? = nil,
+              wantsFinished: Bool) throws -> PhotoSidecar {
         let url = place.photo(photo.mode)
         let part = place.folder.appending(path: ".\(url.lastPathComponent).part", directoryHint: .notDirectory)
         do {
@@ -52,7 +53,7 @@ final class PhotoFiles: Sendable {
         let sidecar = PhotoSidecar(
             fileName: url.lastPathComponent, mode: photo.mode, stop: photo.stop, takenAt: photo.takenAt,
             width: photo.width, height: photo.height, requested: photo.requested, frame: photo.info,
-            wasExposureChanged: photo.wasExposureChanged, whiteBalance: photo.whiteBalance, look: look, framing: framing,
+            wasExposureChanged: photo.wasExposureChanged, whiteBalance: photo.whiteBalance, look: look, framing: framing, turn: turn,
             wantsFinished: wantsFinished, appBuild: "\(AppInfo.version) (\(AppInfo.build))", phoneModel: DeviceInfo.model,
             iosVersion: "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)")
         do {

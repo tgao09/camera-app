@@ -30,6 +30,8 @@ struct FocusLayer: View {
         .onChange(of: model.camera.snapshot.focus) { _, request in model.screen.focus.focusChanged(to: request) }
         .onChange(of: model.camera.snapshot.stop) { model.screen.focus.clear() }
         .onChange(of: model.camera.snapshot.mode) { model.screen.focus.clear() }
+        // The box would stay at its place on the screen, and the picture under it has turned.
+        .onChange(of: layout.screen.width > layout.screen.height) { model.screen.focus.clear() }
         // The finger may still be down when the layer goes away.
         .onDisappear { model.looks.isComparing = false }
     }
@@ -55,7 +57,7 @@ struct FocusLayer: View {
         guard model.camera.snapshot.phase == .running else { return }
         let onScreen = CGPoint(x: point.x + layout.picture.minX, y: point.y + layout.picture.minY)
         guard let place = MainLayout.unitPoint(onScreen, in: layout.picture) else { return }
-        let camera = MainLayout.cameraPoint(place, homeSideLeft: InterfaceSide.isHomeSideLeft)
+        let camera = MainLayout.cameraPoint(place, turn: InterfaceSide.turn)
         if holds {
             model.screen.focus.hold(at: place, camera: camera)
         } else {
@@ -66,9 +68,19 @@ struct FocusLayer: View {
 
 /// Which way round the phone is held. The app has one window.
 @MainActor enum InterfaceSide {
-    static var isHomeSideLeft: Bool {
+    static var turn: ScreenTurn {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.effectiveGeometry.interfaceOrientation == .landscapeLeft
+        return ScreenTurn(scene?.effectiveGeometry.interfaceOrientation ?? .landscapeRight)
+    }
+}
+
+extension ScreenTurn {
+    init(_ orientation: UIInterfaceOrientation) {
+        self = switch orientation {
+        case .portrait, .portraitUpsideDown: .upright
+        case .landscapeLeft: .homeLeft
+        default: .homeRight
+        }
     }
 }
 
