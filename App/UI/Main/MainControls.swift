@@ -171,7 +171,8 @@ struct CleanViewButton: View {
                 Button { screen.toggleClean() } label: {
                     Image(systemName: "eye")
                         .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .shadow(color: .black.opacity(0.6), radius: 2)      // or it is lost on a bright sky
                         .frame(width: MainLayout.touch, height: MainLayout.touch)
                         .contentShape(Rectangle())
                 }
