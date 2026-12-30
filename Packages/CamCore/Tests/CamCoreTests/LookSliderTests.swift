@@ -85,6 +85,24 @@ private let lut = Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", inpu
     #expect(look.usefulSliders == look.sliders)
 }
 
+@Test func theLensIsSoftAtItsSidesButNotEvenly() {
+    let soft = LiveLookMath.edgeSoftness, steps = (-50...50).map { Double($0) / 50 }
+    // The middle of the picture stays sharp, and nothing gets softer than the limit.
+    for y in steps where abs(y) <= 0.4 { for x in steps where abs(x) <= 0.25 { #expect(soft(x, y) < 0.02, "\(x), \(y)") } }
+    for y in steps { for x in steps { #expect((0...1.2).contains(soft(x, y))) } }
+    // No two corners and no two sides alike, but all of them soft.
+    let places = [(-1.0, -1.0), (1, -1), (-1, 1), (1, 1), (-1, 0), (1, 0)].map { soft($0.0, $0.1) }
+    #expect(places.allSatisfy { $0 > 0.3 })
+    for (index, one) in places.enumerated() where index < 4 {
+        for two in places[..<4].dropFirst(index + 1) { #expect(abs(one - two) > 0.1, "\(places)") }
+    }
+    #expect(places[4] > places[5] + 0.3)
+    // It changes slowly from place to place, so no line shows where the softness starts.
+    for y in steps { for (one, two) in zip(steps, steps.dropFirst()) {
+        #expect(abs(soft(one, y) - soft(two, y)) < 0.08 && abs(soft(y, one) - soft(y, two)) < 0.08, "\(one), \(y)")
+    } }
+}
+
 @Test func aFlareStartsSoftlyAndAlwaysGrows() {
     let levels = (0...400).map { 0.3 * pow(2, Double($0) / 80) }       // five stops
     let strengths = levels.map(LiveLookMath.flareStrength)

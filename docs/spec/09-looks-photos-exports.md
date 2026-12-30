@@ -23,12 +23,16 @@ A RAW file becomes a finished picture in the background, and the RAW is never to
    | `shadowBias` | 0. Its default isn’t 0, and darkens and tints the shadows |
    | `localToneMapAmount`, `contrastAmount`, `sharpnessAmount`, `detailAmount` | 0, each only if supported |
    | `isGamutMappingEnabled` | false |
-   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS squeezes the photo into what a normal screen shows, and the film has no highlights to roll off or to glow |
+   | `extendedDynamicRangeAmount` | 2, the most. With 0, the default, iOS keeps the photo within what a normal screen shows |
    | `isHighlightRecoveryEnabled`, `isLensCorrectionEnabled` | true if supported |
    | `luminanceNoiseReductionAmount` | 0.1 for plain RAW, 0 for ProRAW |
    | `colorNoiseReductionAmount` | 0.5 for plain RAW, 0 for ProRAW |
    | `baselineExposure` | leave as it is |
    | `neutralTemperature`, `neutralTint` | only when the photo was shot with manual white balance |
+
+   **Open: is the light above white real?** In the second phone test (build 35, one overexposed ProRAW of a wall and a lamp), 2 gave a brightest value of 7.28 and a wall of 3.86. 0 gave 1.33 and 1.06. So 2 does hand on light above white, and the wall stayed neutral. But 1.33 is almost exactly 2 to the power of the baseline exposure iOS names, 0.418, which would be the file's own white. Then 2 would stretch the highlights beyond what the sensor saw. The test with synthetic files is straight up to three times white, but those are plain Bayer files, not ProRAW. Check 13 now also reports `file` (the DNG's own values), and `tones` and `limitedTones` (the light that 1% to 99.9% of the picture stay below). A baseline exposure of about 2.9 in the DNG suggests that 7.28 is real, one of about 0.42 that 2 stretches the highlights. Neither proves it, because 0 may roll off softly towards the same white. The rows of tones should agree in the shadows and midtones, and show where they part. Before `DevelopRAW.highlightRange` changes, compare two ProRAWs of one scene taken a known number of stops apart: the right setting keeps that distance in the highlights too.
+
+   **Lens correction:** Apple's decoder reports *not supported* for ProRAW at 24 mm, so the switch does nothing there. Whether iOS corrected the picture before it wrote the file is unknown. 13 and 100 mm weren't asked.
 
    The decoder is fixed to version 8. RAW 9 of iOS 27 is much slower, and Apple knows of wrong colors with it in a working space of one's own. The result is linear Rec.2020 in 16-bit float.
 2. **Level.** ProRAW and plain RAW may land at different brightness. `DevelopRAW.offsetEV` evens that out. It is 0 until bench check 13 has measured it.
@@ -87,7 +91,7 @@ Sliders are `LookSlider` in `CamCore`:
 
 ### The simulated anamorphic lens
 
-This look went through three reviews and is finished. **Change it only if the owner asks.** It must not read as a horizontal bloom filter, and not as a laser either. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The flare is made at a quarter of the size:
+This look went through four reviews and is finished. **Change it only if the owner asks.** It must not read as a horizontal bloom filter, and not as a laser either. The bend is `LiveLookMath.bent`: corners stay where they are, so no black edge shows. The flare is made at a quarter of the size:
 
 - *Start:* `LiveLookMath.flareStrength` rises from 0.5, is still tiny at diffuse white and reaches full strength where a lamp clips. There is no threshold with a step.
 - *Thin:* the light is blurred along each column until every lamp has one peak, and only the peak stays (`liveLookLensRidge`). Bright and large lamps get a slightly thicker line, and a soft layer around it that takes its light from the core. A window or a sky has no peak and makes no flare.
@@ -96,6 +100,14 @@ This look went through three reviews and is finished. **Change it only if the ow
 - *Uneven:* slow waves in strength, color and thickness, other scales for the wide rows, two dimmer tilted lines beside it (`secondShare`), and less strength towards the corners. All of it depends on the place alone, never on chance or time, so nothing flickers.
 - *No fog:* no glow around lamps. Mist is there for glow.
 - *Color:* the lamp's own by default. *Flare tint* blends in the color of a coating (*Flare color*, usually blue), little near the lamp and fully far away. A clipped lamp is white in the file, so its own color comes from the light right around it.
+
+The sides are softer than the middle (`throughEdge`, up to about 7 pixels of 1600 in the worst corner). A blur that is the same left and right and in every row looks like a filter, so it follows what lens tests show:
+
+- *Off center:* real lenses are slightly decentered or tilted, so [one side or corner is softer than the others](https://www.lensrentals.com/blog/2016/11/fun-with-field-of-focus-ii-copy-to-copy-variation-and-lens-testing/). In [a test of anamorphic lenses](https://neiloseman.com/?p=9515), a Hawk and a Cooke were sharp on the left and blurred on the right, and two opposite corners of the Cooke were stretched more. Here the sharpest place is a little right of and above the middle. The left side and the bottom left corner are the softest.
+- *Uneven:* `LiveLookMath.edgeSoftness` adds slow waves to where the softness starts and how strong it gets.
+- *Shape:* sideways and upright focus differ in an anamorphic lens, so the spot is an oval, wider than high. It leans differently in each corner and has a longer tail on its outer side.
+- *Fixed:* it depends on the place alone, like the flares. Every frame and every take gets the same lens.
+- *Sampling:* sixteen places in a disc, evenly spaced from left to right. Fewer, or a spiral, make several copies of a thin upright line at 4K. The sharp middle takes one sample.
 
 A chip beside the slider switches the 2.39:1 guide.
 

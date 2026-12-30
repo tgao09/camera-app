@@ -41,6 +41,22 @@ public enum LiveLookMath {
         return (x * scale, y * scale)
     }
 
+    /// How far light spreads where `edgeSoftness` is 1, in pixels of a picture `lensWidth` wide.
+    public static let edgeWidth = 4.6
+
+    /// How soft the lens is at a place, 0 in the middle and up to 1.2 in its worst corner. Both are -1...1, `y` downward.
+    /// Like a real lens that isn't perfectly centered: the sharpest place lies beside the middle, so one side is softer
+    /// than the other and every corner is different. Only the place counts, so nothing moves during a clip.
+    public static func edgeSoftness(x: Double, y: Double) -> Double {
+        let turn = 2 * Double.pi, across = x - 0.10, down = y + 0.12
+        let reach = (across * across + 0.35 * down * down).squareRoot()
+        let start = 0.42 + 0.07 * sin(turn * (0.35 * x + 0.60 * y) + 0.9) + 0.04 * sin(turn * (0.90 * x - 0.75 * y) + 2.6)
+        let t = max(reach - start, 0) / 0.80
+        let uneven = 1 - 0.18 * x * y + 0.16 * sin(turn * (0.45 * x + 0.80 * y) + 4.4)
+            + 0.09 * sin(turn * (1.30 * x - 1.10 * y) + 1.7)
+        return min(t * t.squareRoot() * uneven, 1.2)
+    }
+
     /// The part of `level` that glows. It starts with no slope, so there is no edge around a highlight.
     public static func excess(_ level: Double, over start: Double) -> Double {
         let over = max(level - start, 0)
