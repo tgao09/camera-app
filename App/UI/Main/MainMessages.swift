@@ -39,7 +39,7 @@ struct BannerView: View {
                 }
             }
             .buttonStyle(.plain)
-            .background(.black.opacity(0.75), in: .rect(cornerRadius: 14))
+            .glassPanel(radius: 22)
             .task(id: message.id) {
                 guard !message.staysUntilTapped else { return }
                 // Cancelled when a newer message takes the place. That one must stay.
@@ -58,6 +58,10 @@ struct StatusLabels: View {
         HStack(spacing: 8) {
             if model.camera.snapshot.layout == .movieFile {
                 label("Basic preview", colour: .white)
+            }
+            // Such a take has no clean copy, so the screen says it all the time.
+            if !model.screen.isPhoto, model.takes.bakesLook, let look = model.takes.bakedLook ?? model.looks.active {
+                label("Recorded look: \(look.name)", colour: .yellow)
             }
             if model.looks.isComparing { label("Without the look", colour: .white) }
             // The stripes of photo mode show where Apple's small live picture clips, not the sensor.
@@ -115,7 +119,7 @@ struct NoticeCard: View {
         }
         .foregroundStyle(.white)
         .padding(16)
-        .background(.black.opacity(0.75), in: .rect(cornerRadius: 18))
+        .glassPanel()
     }
 
     private func button(_ title: String, action: @escaping () -> Void) -> some View {

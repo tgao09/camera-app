@@ -22,7 +22,8 @@ struct LookEditor: View {
         }
         .padding(.vertical, model.looks.active == nil ? 0 : 4)
         .padding(.horizontal, model.looks.active == nil ? 0 : 8)
-        .background(.black.opacity(model.looks.active == nil ? 0 : 0.5), in: .rect(cornerRadius: 16))
+        // The strip brings its own.
+        .glassEffect(model.looks.active == nil ? .identity : .regular.tint(.black.opacity(0.55)), in: .rect(cornerRadius: 26))
         .modifier(LookPrompts(looks: model.looks))
         // The strip works as usual from here, and a waiting question about a LUT can come.
         .onChange(of: model.looks.active == nil) { _, isNone in
@@ -61,7 +62,7 @@ struct LookEditor: View {
                         .lineLimit(1)
                         .padding(.horizontal, 10)
                         .frame(minWidth: 60, minHeight: MainLayout.touch)
-                        .background(.white.opacity(isPicked ? 0.2 : 0), in: .rect(cornerRadius: 10))
+                        .selection(isPicked, in: .rect(cornerRadius: 14))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

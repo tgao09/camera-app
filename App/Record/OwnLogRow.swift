@@ -8,9 +8,14 @@ struct OwnLogRow: View {
     var body: some View {
         let offer = model.settings.values.ownLogOffer
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(VideoMode.Source.ownLogOpenGate.title, value: Self.state(of: offer))
+            LabeledContent { Text(Self.state(of: offer)) } label: {
+                SettingsLabel(VideoMode.Source.ownLogOpenGate.title, icon: "rectangle.expand.vertical")
+            }
             if case .hidden(let reason) = offer {
-                Text(reason.text).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(reason.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 40)     // under the name, not under its symbol
             }
         }
     }

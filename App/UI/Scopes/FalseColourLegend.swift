@@ -41,7 +41,7 @@ struct FalseColourLegend: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
-        .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
+        .background(.black.opacity(0.5), in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Legend of the false colors, in stops from middle grey")
     }
