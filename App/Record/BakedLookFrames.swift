@@ -41,7 +41,7 @@ final class BakedLookFrames: TakeFrameMaking, @unchecked Sendable {
 
     func prepare(for plan: TakePlan) throws -> TakeFrameFormat {
         guard let look = plan.look, plan.mode.canBakeLook else { throw RecordError.noLook }
-        let width = plan.fileWidth, height = plan.mode.height
+        let width = plan.mode.width, height = plan.mode.height
         if usesEngine, look.film != nil { FilmEngine.waitForWarmUpForTakes() }
         // `.finish` keeps the pipeline from simplifying. The engine still gets its fast tables.
         let pipeline = LiveLookPipeline(cube: CubeRenderer(files: luts), film: FilmEngine.makeRenderer(.recording), quality: .finish)
@@ -62,7 +62,7 @@ final class BakedLookFrames: TakeFrameMaking, @unchecked Sendable {
     /// Rec.709 tags and data rates are those of a finished copy.
     static func videoSettings(for plan: TakePlan) -> [String: Any] {
         let codec = plan.mode.codec
-        var settings = FinishWork.settings(codec == .hevc10 ? .share : .master, width: plan.fileWidth, height: plan.mode.height,
+        var settings = FinishWork.settings(codec == .hevc10 ? .share : .master, width: plan.mode.width, height: plan.mode.height,
                                            fps: plan.mode.rate.value)
         settings[AVVideoCodecKey] = codec.avCodec.rawValue
         return settings

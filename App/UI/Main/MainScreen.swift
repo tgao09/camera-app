@@ -39,7 +39,7 @@ struct MainScreen: View {
 
     private func usualPicture(in size: CGSize) -> CGRect {
         let aspect = model.camera.snapshot.mode?.aspect ?? 16.0 / 9
-        return MainLayout.fit(aspect: aspect * model.desqueeze, in: size)
+        return MainLayout.fit(aspect: aspect, in: size)
     }
 
     private func content(_ layout: MainLayout) -> some View {

@@ -59,7 +59,6 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         let look = Look(id: "cube.test", name: "Test", kind: .cube(file: "test.cube", input: .appleLog2))
         model.looks.videoLook = look
         model.settings.framingGuides = [.r239, .r1x1]
-        model.scopes.desqueeze = 1.33
         model.settings.makesFinishedCopies = false      // the movies of these takes are only a few bytes
         try await bench.run()
         defer { model.sceneChanged(to: .background) }
@@ -82,7 +81,6 @@ private func draft(_ mode: VideoMode = FakeCamera.log2Mode) -> TakeSidecar {
         #expect(details.result?.endReason == "user")
         #expect(details.plan.look == look)
         #expect(details.plan.framing == .r239)
-        #expect(details.plan.squeeze == 1.33)
         #expect(details.plan.id == started.plan.id)
         #expect(details.exposures.map(\.iso) == [100, 800])
         #expect(details.exposures.first?.ptsSeconds == details.result?.firstFrame?.ptsSeconds)

@@ -2,7 +2,7 @@ import Foundation
 
 public enum FinishPreset: String, Codable, CaseIterable, Sendable {
     case share      // HEVC, small enough to send
-    case master     // ProRes 422 HQ, for more editing
+    case master     // ProRes 422 LT, for more editing
     case log        // stays Apple Log 2, with nothing but light effects added, for grading
 
     /// The ones that show a look. Automatic exports are always one of these.
@@ -19,8 +19,7 @@ public enum FinishPreset: String, Codable, CaseIterable, Sendable {
     public var codec: VideoCodec {
         switch self {
         case .share: .hevc10
-        case .master: .proRes422HQ
-        case .log: .proRes422LT
+        case .master, .log: .proRes422LT
         }
     }
 

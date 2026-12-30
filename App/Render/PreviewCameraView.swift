@@ -15,7 +15,6 @@ struct CameraView: View {
                       source: model.environment.camera.previewSource,
                       showsBasicPreview: model.camera.snapshot.layout == .movieFile,
                       thermal: model.camera.snapshot.thermal,
-                      desqueeze: model.desqueeze,
                       onPictureRect: onPictureRect,
                       onProblem: { [banner = model.banner] in banner.show($0) })
     }
@@ -26,7 +25,6 @@ private struct CameraPicture: UIViewRepresentable {
     let source: any CameraPreviewSource
     let showsBasicPreview: Bool
     let thermal: ThermalLevel
-    let desqueeze: Double
     let onPictureRect: @MainActor (CGRect) -> Void
     let onProblem: @MainActor (String) -> Void
 
@@ -36,7 +34,7 @@ private struct CameraPicture: UIViewRepresentable {
         renderer?.setThermal(thermal)
         view.onPictureRect = onPictureRect
         view.onProblem = onProblem
-        view.show(basicPreview: showsBasicPreview, desqueeze: desqueeze)
+        view.show(basicPreview: showsBasicPreview)
     }
 
     static func dismantleUIView(_ view: CameraUIView, coordinator: ()) { view.close() }
@@ -52,7 +50,6 @@ final class CameraUIView: UIView {
     private let metalLayer = CAMetalLayer()
     private var basicLayer: AVCaptureVideoPreviewLayer?
     private var testPicture: UIImageView?
-    private var desqueeze = 1.0
     private var lastRect: CGRect?
     private var watcher: Task<Void, Never>?
 
@@ -74,8 +71,7 @@ final class CameraUIView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func show(basicPreview: Bool, desqueeze: Double) {
-        self.desqueeze = desqueeze
+    func show(basicPreview: Bool) {
         if basicPreview, basicLayer == nil {
             let made = AVCaptureVideoPreviewLayer()
             made.videoGravity = .resizeAspect
@@ -143,13 +139,8 @@ final class CameraUIView: UIView {
         defer { CATransaction.commit() }
 
         if let basicLayer {
-            // The layer keeps the picture's shape by itself. Made narrower first and then stretched, it fits an anamorphic one.
-            let box = CGRect(x: 0, y: 0, width: bounds.width / desqueeze, height: bounds.height)
-            let centre = CGPoint(x: bounds.midX, y: bounds.midY)
-            let stretch = CGAffineTransform(scaleX: desqueeze, y: 1)
-            if basicLayer.bounds != box { basicLayer.bounds = box }
-            if basicLayer.position != centre { basicLayer.position = centre }
-            if basicLayer.affineTransform() != stretch { basicLayer.setAffineTransform(stretch) }
+            // The layer keeps the picture's shape by itself.
+            if basicLayer.frame != bounds { basicLayer.frame = bounds }
             let angle: CGFloat = area.isUpsideDown ? 180 : 0
             if let connection = basicLayer.connection, connection.videoRotationAngle != angle,
                connection.isVideoRotationAngleSupported(angle) {
@@ -168,7 +159,7 @@ final class CameraUIView: UIView {
             Task { @MainActor [weak self] in self?.receive(event) }
         }))
         if let frame = renderer.frameSize {
-            publish(PreviewFit.rect(frame: frame, desqueeze: desqueeze, in: area.size, scale: area.scale))
+            publish(PreviewFit.rect(frame: frame, in: area.size, scale: area.scale))
         }
     }
 

@@ -19,6 +19,7 @@ Expect a compile error or two here in the next Mac build.
 | 40 | Finished exports stay in a list that says where they are |
 | 41 | An export that couldn't hold still says so, and why |
 | 42 | HEVC Log 2 takes the 4:2:2 camera format. ProRes RAW gets a second try inside the phone, in ordinary space. The phone test can repeat only the checks that didn't pass. `Broadcaster` no longer locks up when a listener ends while a value is sent |
+| 44 | *Master* exports are 422 LT. Halation starts at 0 in a *Log 2* export. The code for real anamorphic lenses is gone |
 
 ## What the phone test said
 

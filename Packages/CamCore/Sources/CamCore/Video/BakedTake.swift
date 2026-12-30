@@ -17,12 +17,6 @@ extension Look {
 }
 
 extension TakePlan {
-    /// How wide the pictures in the file are. A baked take is a finished picture, so it is stretched for good.
-    public var fileWidth: Int { bakesLook ? Anamorphic.width(mode.width, stretchedBy: desqueeze) : mode.width }
-
-    /// How much a player has to stretch the file. 1 = not at all.
-    public var playerStretch: Double { bakesLook ? 1 : desqueeze }
-
     /// Whether heat ends this take. A baked look can't get simpler halfway, so the take ends where the preview would step down.
     public func isTooHot(at level: ThermalLevel) -> Bool {
         mode.isTooHot(at: level) || (level == .serious && bakesLook && look?.getsSimplerWithHeat == true)
@@ -36,10 +30,10 @@ extension TakePlan {
 
 extension StorageEstimate {
     /// For a take with its look in the file. HEVC gets the data rate of a finished copy, ProRes the usual one.
-    public static func bakedBytesPerSecond(_ mode: VideoMode, desqueeze: Double) -> Double {
-        let width = Anamorphic.width(mode.width, stretchedBy: desqueeze), fps = mode.rate.value
-        guard mode.codec == .hevc10 else { return Double(width * mode.height) * fps * bitsPerPixel(mode.codec) / 8 }
-        return Double(FinishPreset.hevcBitsPerSecond(width: width, height: mode.height, fps: fps)) / 8
+    public static func bakedBytesPerSecond(_ mode: VideoMode) -> Double {
+        let fps = mode.rate.value
+        guard mode.codec == .hevc10 else { return Double(mode.width * mode.height) * fps * bitsPerPixel(mode.codec) / 8 }
+        return Double(FinishPreset.hevcBitsPerSecond(width: mode.width, height: mode.height, fps: fps)) / 8
     }
 }
 

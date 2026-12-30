@@ -51,44 +51,17 @@ import Testing
     try await eventually { model.camera.snapshot.isSteadied }
 }
 
-@MainActor @Test func theAnamorphicLensStretchesOnlyVideo() async throws {
-    let folders = AppFolders.temporary()
-    let first = try await runningModel(folders)
-    #expect(first.desqueeze == 1 && first.previewSettings.desqueeze == 1)
-    first.scopes.desqueeze = 1.33
-    #expect(first.previewSettings.desqueeze == 1.33)
-    await first.camera.apply(.photo(.proRAW48))
-    try await eventually { first.isPhotoMode }
-    #expect(first.previewSettings.desqueeze == 1)
-    first.sceneChanged(to: .background)
-    await first.environment.settings.flush()
-    let second = AppModel(environment: .fake(folders: folders))
-    #expect(second.previewSettings.desqueeze == 1.33)
-    // A broken settings file must not break the screen.
-    second.settings.desqueeze = 0
-    #expect(second.previewSettings.desqueeze == 1)
-}
-
 /// Called by `screenshotsOfTheMainScreen`, so that only one window is on screen at a time.
 @MainActor func takeScreenshotsOfTheGuides() async throws {
     let model = try await runningModel()
     defer { model.sceneChanged(to: .background) }
-    for shape in ["16x9", "4x3"] {
-        if shape == "4x3" {
-            model.choose(FormatChoice.standardMode(.log2OpenGate))
-            try await eventually { model.camera.snapshot.mode?.video?.source == .log2OpenGate }
-            // The fake camera always sends 16:9. Squeezed by a quarter, the picture gets the shape of open gate.
-            model.scopes.desqueeze = 0.75
-        }
-        for guide in FramingGuide.choices {
-            model.settings.framingGuides = [guide]
-            try await screenshot(model, "guide-\(guide.rawValue)-on-\(shape)")
-        }
-        model.settings.framingGuides = [.r239, .r9x16]
-        try await screenshot(model, "guides-two-on-\(shape)")
+    // Only on 16:9, because the fake camera sends nothing else.
+    for guide in FramingGuide.choices {
+        model.settings.framingGuides = [guide]
+        try await screenshot(model, "guide-\(guide.rawValue)-on-16x9")
     }
-    model.scopes.desqueeze = 1.33
-    try await screenshot(model, "guides-two-on-anamorphic")
+    model.settings.framingGuides = [.r239, .r9x16]
+    try await screenshot(model, "guides-two-on-16x9")
     await model.camera.set(steadiness: .strong)
     model.screen.isDrawerOpen = true
     try await screenshot(model, "guides-drawer")

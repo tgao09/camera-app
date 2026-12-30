@@ -45,4 +45,4 @@ GitHub bills each job's time rounded up to whole minutes. Film engine runs go in
 
 **Since 27 Dec, 21:50 UTC, GitHub starts no jobs, not even the Linux check.** Most likely the month's free minutes are used up, because Mac minutes count tenfold and the Linux checks count too. That isn't confirmed. Don't start builds until jobs run again, and never raise a limit that costs money without the owner's word. Run `scripts/check-linux.sh` by hand before each merge meanwhile.
 
-Everything merged after build 33 (pull requests 40, 41 and 42) goes into the next run.
+Everything merged after build 33 (pull requests 40, 41, 42 and 44) goes into the next run.

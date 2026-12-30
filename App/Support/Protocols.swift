@@ -157,7 +157,6 @@ struct PreviewSettings: Sendable, Equatable {
     var calibration: LensCalibration?     // nil hides the zebras
     var showsZebras = true
     var showsFalseColour = false
-    var desqueeze: Double = 1             // anamorphic, 1 = off
 }
 
 struct PreviewStats: Sendable, Equatable {

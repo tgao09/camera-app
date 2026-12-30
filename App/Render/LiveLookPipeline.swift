@@ -184,9 +184,8 @@ final class LiveLookPipeline: LookRendering, @unchecked Sendable {
                 ? try passes.encodeLight(commandBuffer, luma: luma, chroma: chroma, uniforms: uniforms) : nil
             let target = passes.hasGrain ? passes.scratch(besides: light) : output
             if let light {
-                let recorded = Anamorphic.recordedWidth(frame: (luma.width, luma.height), output: (output.width, output.height))
                 try now.renderer.encodeLive(commandBuffer, linear: light, output: target, frameIndex: frameIndex,
-                                            recordedWidth: recorded)
+                                            recordedWidth: luma.width)
             } else {
                 try now.renderer.encodeLive(commandBuffer, luma: luma, chroma: chroma, output: target, frameIndex: frameIndex)
             }

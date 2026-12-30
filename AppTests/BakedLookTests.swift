@@ -44,7 +44,7 @@ private final class TiredFrames: TakeFrameMaking {
     private let count = Mutex(0)
 
     func prepare(for plan: TakePlan) throws -> TakeFrameFormat {
-        TakeFrameFormat(width: plan.fileWidth, height: plan.mode.height, videoSettings: BakedLookFrames.videoSettings(for: plan))
+        TakeFrameFormat(width: plan.mode.width, height: plan.mode.height, videoSettings: BakedLookFrames.videoSettings(for: plan))
     }
 
     func encode(_ frame: CameraFrame, into output: CVPixelBuffer, commands: any MTLCommandBuffer) throws {
@@ -63,10 +63,10 @@ private struct Bench {
     let url: URL
     let plan: TakePlan
 
-    init(maker: (any TakeFrameMaking)? = nil, squeeze: Double? = nil, look: Look? = neutral) throws {
+    init(maker: (any TakeFrameMaking)? = nil, look: Look? = neutral) throws {
         url = try folders.takes().appending(path: "test.mov")
         plan = TakePlan(mode: mode, stop: .mm24, fileName: "test.mov", usesProStorage: false, recordsAudio: false, look: look,
-                        bakesLook: true, squeeze: squeeze)
+                        bakesLook: true)
         let maker = maker ?? BakedLookFrames(luts: LUTFiles(folders: folders), usesEngine: false)
         // The Simulator's GPU isn't what this is about, so no frame is dropped for being late.
         recorder = OwnLogRecorder(maker: maker, settings: SettingsStore(folders: folders), storage: ProStorage(),
@@ -88,8 +88,8 @@ private struct Bench {
 
 /// One after the other, because the Simulator has only a slow encoder.
 @Suite(.serialized) struct BakedLookTests {
-    @Test(.timeLimit(.minutes(1))) func theFileHoldsTheLookStretchedAndTagged() async throws {
-        let bench = try Bench(squeeze: 1.33)
+    @Test(.timeLimit(.minutes(1))) func theFileHoldsTheLookAndItsTags() async throws {
+        let bench = try Bench()
         try await bench.start()
         // Fewer than the recorder needs to call the Simulator's GPU too slow.
         try await bench.feed(0..<20)
@@ -99,7 +99,7 @@ private struct Bench {
         let asset = AVURLAsset(url: bench.url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let size = try await track.load(.naturalSize)
-        #expect(size == CGSize(width: Anamorphic.width(640, stretchedBy: 1.33), height: 360))
+        #expect(size == CGSize(width: 640, height: 360))
         let description = try #require(try await track.load(.formatDescriptions).first)
         let extensions = try #require(CMFormatDescriptionGetExtensions(description) as? [String: Any])
         #expect(extensions[kCVImageBufferLogTransferFunctionKey as String] == nil, "\(extensions)")

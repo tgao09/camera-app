@@ -99,7 +99,6 @@ The types themselves are in the code and aren't repeated here. This tab says whe
 - `LibraryTake.drive` is set for a take on a drive. Its `movie` can't be read then.
 - `TakePlan.usesProStorage` is false on a drive, also for ProRes.
 - `TakePlan.isTooHot(at:)` knows the mode and the look. Use it for a running take.
-- `TakePlan.squeeze` and `desqueeze` belong to real anamorphic lenses. The app has no switch for them any more, so they matter only for old takes.
 
 ### Photos (WP-31, 32)
 

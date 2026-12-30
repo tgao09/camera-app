@@ -57,31 +57,10 @@ import Testing
     #expect(GateWeave(look: Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .rec709)), seed: 7) == nil)
 }
 
-@Test func anamorphicPicturesGetEvenSizes() {
-    #expect(Anamorphic.width(3840, stretchedBy: 1.33) == 5108 && Anamorphic.width(3840, stretchedBy: 1.55) == 5952)
-    #expect(Anamorphic.width(4224, stretchedBy: 1.55) == 6548 && Anamorphic.width(1920, stretchedBy: 1) == 1920)
-    #expect(Anamorphic.choices.map(Anamorphic.label) == ["1.33x", "1.55x"])
-    // The small preview and the copy tell the engine about the same file.
-    #expect(Anamorphic.recordedWidth(frame: (3840, 2160), output: (1280, 720)) == 3840)
-    #expect(Anamorphic.recordedWidth(frame: (3840, 2160), output: (5108, 2160)) == 5108)
-    #expect(abs(Anamorphic.recordedWidth(frame: (3840, 2160), output: (1702, 720)) - 5108) < 4)
-    // The guide is meant for the picture as it is seen, so it crops the stretched one.
-    let crop = FramingGuide.r239.rect(width: Anamorphic.width(3840, stretchedBy: 1.33), height: 2160)
-    #expect(crop.height < 2160 || crop.width < 5108)
-    #expect(abs(Double(crop.width) / Double(crop.height) - 2.39) < 0.01)
-}
-
-@Test func theTakeNotesItsLens() throws {
-    let mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422HQ)
-    var plan = TakePlan(mode: mode, stop: .mm24, fileName: "a.mov", usesProStorage: true, recordsAudio: true)
-    #expect(plan.desqueeze == 1 && Anamorphic.squeeze(1) == nil)
-    // Takes from before had no such entry, and ordinary ones still don't.
-    #expect(!String(decoding: try JSONEncoder().encode(plan), as: UTF8.self).contains("squeeze"))
-    plan.squeeze = Anamorphic.squeeze(1.33)
-    let back = try JSONDecoder().decode(TakePlan.self, from: JSONEncoder().encode(plan))
-    #expect(back == plan && back.desqueeze == 1.33)
-    for nonsense in [0, -1, 40, Double.infinity, .nan] {
-        plan.squeeze = nonsense
-        #expect(plan.desqueeze == 1)
-    }
+@Test func anOldTakeWithALensFactorStillOpens() throws {
+    let mode = VideoMode(source: .log2, width: 3840, height: 2160, rate: .fps24, codec: .proRes422LT)
+    let plan = TakePlan(mode: mode, stop: .mm24, fileName: "a.mov", usesProStorage: true, recordsAudio: true)
+    var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any])
+    saved["squeeze"] = 1.33     // written by builds that could stretch the picture of an anamorphic lens
+    #expect(try JSONDecoder().decode(TakePlan.self, from: JSONSerialization.data(withJSONObject: saved)) == plan)
 }
