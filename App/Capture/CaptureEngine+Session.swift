@@ -198,7 +198,7 @@ extension CaptureEngine {
         return try body()
     }
 
-    private func leaveCustomExposure(of camera: AVCaptureDevice?) throws {
+    func leaveCustomExposure(of camera: AVCaptureDevice?) throws {
         guard let camera, camera.exposureMode == .custom, camera.isExposureModeSupported(.continuousAutoExposure) else { return }
         try locked(camera) {
             try ObjC.catching("exposureMode") { camera.exposureMode = .continuousAutoExposure }

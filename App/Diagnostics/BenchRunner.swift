@@ -314,6 +314,9 @@ struct BenchTools: Sendable {
         isEnding = false
         isStuck = false
         hasLeftApp = false
+        let old = file.result(of: check.id).map { result in
+            (result: result, takes: file.takes.filter { $0.check == check.id }, trials: file.trials.filter { $0.check == check.id })
+        }
         file.forget(check.id)
         file.running = check.id
         task = Task {
@@ -325,6 +328,12 @@ struct BenchTools: Sendable {
             if hasLeftApp, !check.expectsLeaving, result.status == .failed || result.status == .passed {
                 result.status = .unsure
                 result.errors.append("The app was left during this check.")
+            }
+            if isEnding, result.status == .skipped, let old {      // better than "skipped"
+                file.forget(check.id)
+                file.takes += old.takes
+                file.trials += old.trials
+                result = old.result
             }
             file.running = nil
             question = nil

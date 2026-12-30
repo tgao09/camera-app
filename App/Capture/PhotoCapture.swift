@@ -183,6 +183,10 @@ extension CaptureEngine {
                 }
             }
         }
+        do { try leaveCustomExposure(of: device) } catch {      // a new format under a set exposure can crash
+            answers["formats"] = "\(error)"
+            return answers
+        }
         let small = 4032 * 3024
         for other in device.formats where other.supportedMaxPhotoDimensions.map(\.pixels).max() == small {
             let size = CMVideoFormatDescriptionGetDimensions(other.formatDescription)

@@ -94,8 +94,13 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
 
     /// iOS doesn't document whether RAW may go into the reserved space. When it says no in any way, at the start or within
     /// the first two seconds, the take becomes an ordinary file and begins anew. A writer that has failed can't go on.
+    private var mayStartAgain: Bool {
+        guard let plan, phase == .armed || phase == .writing else { return false }
+        return plan.mode.isRAW && plan.usesProStorage && !watchesDisk && Double(frames) < 2 * plan.mode.rate.value
+    }
+
     private func canStartAgain(after error: any Error) -> Bool {
-        guard let plan, plan.mode.isRAW, plan.usesProStorage, !watchesDisk, Double(frames) < 2 * plan.mode.rate.value else { return false }
+        guard mayStartAgain else { return false }
         return switch RecordError(error) {
         case .storageRefused, .system: true
         default: false
@@ -156,7 +161,7 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
         guard try ObjC.catching("startWriting", { writer.startWriting() }) else { throw RecordError.system(writer.error) }
         try ObjC.catching("startSession") { writer.startSession(atSourceTime: start) }
         self.video = video
-        earlySound = []
+        if !mayStartAgain { earlySound = [] }       // a second file needs the same sound
         firstTime = start
         lastEnd = start
         startedAt = Date()
@@ -186,6 +191,8 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
                     try write(frame, rate: plan.mode.rate)
                 }
                 try drainSound()
+            } catch where canStartAgain(after: error) {
+                // The sound found the writer broken. The next frame begins the second file.
             } catch {
                 fail(RecordError(error))
             }
@@ -245,20 +252,25 @@ final class SampleRecorder: TakeRecording, @unchecked Sendable {
     func consumeAudio(_ sampleBuffer: CMSampleBuffer) {
         lock.withLock {
             guard let plan, plan.recordsAudio else { return }
-            switch phase {
-            case .armed:
+            if phase == .armed || mayStartAgain {
                 // Sound arrives before the picture of the same moment, and long before a steadied one.
                 earlySound.append(sampleBuffer)
                 let now = sampleBuffer.presentationTimeStamp
                 earlySound.removeAll { !((now - $0.presentationTimeStamp).seconds <= 3) }
+            } else if !earlySound.isEmpty {
+                earlySound = []
+            }
+            switch phase {
             case .writing, .draining:
                 do {
                     audio?.add(sampleBuffer)
                     try drainSound()
+                } catch where canStartAgain(after: error) {
+                    // The next frame begins the second file, with this sound.
                 } catch {
                     fail(RecordError(error))
                 }
-            case .idle, .broken, .closed: break
+            case .idle, .armed, .broken, .closed: break
             }
         }
     }

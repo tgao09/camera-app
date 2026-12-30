@@ -65,16 +65,18 @@ final class ProStorage: ProStorageProviding, @unchecked Sendable {
                 do {
                     try ObjC.catching("replenishCapacity") {
                         storage.replenishCapacity { remaining, error in
-                            if let error = error as NSError? {
-                                // -11897: not enough free space. For anything else, only the error underneath says something.
-                                let cause = Self.describe(error)
-                                self.problem.withLock { $0 = cause }
-                                Log.warning(.storage, "refill failed", ["error": cause, "busy": Self.busyReasons(storage)])
-                            } else {
-                                self.problem.withLock { $0 = nil }
-                                Log.info(.storage, "refilled", ["remaining": remaining])
-                            }
+                            // -11897: not enough free space. For anything else, only the error underneath says something.
+                            let cause = (error as NSError?).map(Self.describe)
+                            self.problem.withLock { $0 = cause }
+                            // iOS calls back on any queue.
                             self.queue.async {
+                                if let cause {
+                                    Log.warning(.storage, "refill failed", [
+                                        "error": cause, "busy": self.storage.map(Self.busyReasons) ?? "",
+                                    ])
+                                } else {
+                                    Log.info(.storage, "refilled", ["remaining": remaining])
+                                }
                                 self.read()
                                 done.resume()
                             }

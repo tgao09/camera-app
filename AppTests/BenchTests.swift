@@ -188,6 +188,25 @@ private func decode(_ url: URL) throws -> Report {
     #expect(bench.openIDs == [8])
 }
 
+@MainActor @Test func aRepetitionEndedByHandKeepsTheOldResult() async throws {
+    let folders = AppFolders.temporary()
+    var file = BenchFile(startedAt: .now, finishedAt: .now)
+    for check in BenchChecks.all {
+        file.put(BenchCheckResult(id: check.id, name: check.name, status: check.id == 6 ? .failed : .passed))
+    }
+    await BenchStore(folders: folders).save(file)
+    let model = makeModel(folders: folders, pace: 1), bench = model.bench
+    try await start(model)
+    defer { model.sceneChanged(to: .background) }
+    bench.open(on: model)
+    bench.beginAgain()
+    bench.start(on: model)
+    try await eventually { bench.line.hasPrefix("Recording.") }
+    bench.skip()
+    try await eventually { bench.stage == .finished }
+    #expect(bench.file.result(of: 6)?.status == .failed)
+}
+
 @MainActor @Test func screenshotsOfTheBench() async throws {
     let model = makeModel(pace: 1), bench = model.bench
     try await start(model)
