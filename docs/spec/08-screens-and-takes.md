@@ -33,14 +33,14 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 | Looks button, yellow while a look is active | Right of the shutter | Under the shutter |
 | Library, in Photo the last photo | Bottom left | Bottom right |
 | Button for the drawer | Bottom right | Top right |
-| The five values, with the dial above them while a value owns it. The looks strip and the look editor open in their place | Above the lenses | Bottom center |
+| The five values, with the dial above them while a value owns it. The bar of looks and the look editor open in their place | Above the lenses | Bottom center |
 | Histogram | Left of the island, above the picture | In the black bar, lower left |
 | False color legend | Left, under the labels | The same |
 
 - **The histogram never covers the picture**, in 16:9 and in 4:3. It is small and has no words: the white line is middle grey, the red one the clip point. In Photo the line is orange, because only the preview ends there and the RAW file keeps more. Only a screen without room beside the picture gets it on the picture.
 - A banner leaves after 6 seconds unless it needs a tap.
 - *Recorded look* stays on the screen as a label while a look goes into the file, because that take has no clean copy.
-- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Import LUT, Calibrate zebras, Exports while there are any, and Settings.
+- **Drawer:** four round switches on top for Zebras, Histogram, False color and Grid with its level. Under them Format, Record to, Stabilization, Aspect ratio guides, Record the look into the file, Calibrate zebras, Exports while there are any, and Settings.
 - **Focus:** tap the picture to focus there. The slider beside the yellow box changes the brightness from -3 to 3 stops while anything is on auto, and a double tap sets it to 0. A long press focuses once and then holds the lens position. While the looks are open and one is active, a hold compares with the normal view instead.
 - **Record button:** disabled with a reason while the gate blocks, a spinner while a take is finishing. The volume buttons do the same. Under a sheet they only stop a running take.
 - Recording format, lenses, mode switch, library and place are locked during a take, apart from 24 to 48 and 100 to 200 mm.
@@ -69,14 +69,27 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 
 ## LUTs (WP-22)
 
-- `.cube` files come in through the file picker, *Open in ProCam*, or `Documents/LUTs/`, which is read at launch and on return to the app. Files there are never changed or deleted.
+- `.cube` files come in through the file picker of the Film Fridge, *Open in ProCam*, or `Documents/LUTs/`, which is read at launch and on return to the app. Files there are never changed or deleted.
 - The app asks what a LUT expects: Apple Log 2, Apple Log or Rec.709, with a guess from its name. The answer can be changed later.
 - `CubeFile` reads 3D tables from 2 to 65 points and refuses broken files with a clear message, also unknown header entries, which may change what the numbers mean.
-- A picked or opened LUT is applied at once. One found in `Documents/LUTs/` only joins the strip.
+- A picked or opened LUT is applied at once. One found in `Documents/LUTs/` waits in the Film Fridge, because whole packs come that way.
 - `CubeLook.apply` in `CamCore` is the reference for the step from frame to screen. The shader interpolates tetrahedrally and matches it within 1/1023.
   - A Log 2 LUT gets the frame's codes as they are. An Apple Log LUT gets them after a change of primaries to Rec.2020. A Rec.709 LUT gets the normal view's shoulder and a power of 1/2.4.
   - The LUT's output is read as Rec.709 with gamma 2.4. *Strength* mixes it with the normal view in linear light.
-- The active look is remembered for video and photo separately. The strip begins with *No look*.
+- The active look is remembered for video and photo separately. The bar begins with *No look*.
+
+## Film Fridge (WP-22)
+
+The bar of looks shows only the ones the person added, in their order. All looks are in the *Film Fridge*, named after the place where photographers keep their film.
+
+- The bar is the same in the camera, under photos and videos in the library, in the export screen and on the Camera Control button. The export screen always offers *Effects only* as well.
+- The refrigerator button beside the bar opens the fridge. *In your bar* comes first and is sorted by dragging, the others follow by kind. Plus adds, minus takes out. Nothing is deleted there.
+- A tap on a look uses it at once and closes the fridge, without adding it. A look that is on but not in the bar stands in front of it for as long as it is on, so the bar never hides what is active.
+- Looks the person imports or saves go into the bar by themselves, a saved one right behind its origin.
+- `AppSettings.lookBar` keeps the IDs. An ID without a look keeps its place, because film looks appear only when the engine has answered. At the first launch the bar gets what was in use: the active looks, those with moved sliders, saved looks and imported LUTs.
+- Each look has a swatch: `LookSwatch` in `CamCore` sends six colors, from 2 stops above to 3 below, through its LUT, and `LookSwatches` keeps the pictures. Film looks use their baked LUT, so grain and halation don't show.
+- **Why a list with swatches:** Lightroom hides and shows presets on a separate page too, but only whole groups. A live picture behind the page isn't possible sideways, where iOS makes every sheet as high as the screen.
+- `List` with `onMove` does the sorting. The `reorderContainer` of iOS 27 is for grids and stacks, which this isn't.
 
 ## Zebras and calibration (WP-23)
 
@@ -106,7 +119,7 @@ The screen turns with the phone, also while iOS's rotation lock is on. It stays 
 ## Library (WP-61, 65)
 
 - `LibraryScreen` shows photos and takes together by day, newest first, with a filter *All*, *Photos*, *Videos*, multiple selection for sharing and deleting, and the space used and left. It lists the newest 2,000 photos.
-- **Photos** open in `PhotoViewer`: a tap hides everything but the picture, a swipe goes on, `LookTray` puts looks and sliders under it.
+- **Photos** open in `PhotoViewer`: a tap hides everything but the picture, a swipe goes on, `LookTray` puts the bar of looks and the sliders under it.
 - **Takes** open in `TakePlayerScreen`, which plays Log through the take's look, with the same `LookTray`. A look changed there is kept in the sidecar and used by the next graded export. The recorded file never changes. RAW takes and exports play in Apple's player.
 - *Export* opens the export screen, see **Looks, photos and exports**.
 - *Delete* removes the original, its details and its exports. *Delete, but keep exported videos* frees only the large file.

@@ -51,5 +51,6 @@ If the repository becomes private again, about 190 minutes a month are free for 
 | 30 Dec | App build 43 | both | 3, free | 158 | Stopped: a newer push replaced it |
 | 30 Dec | App build 44 | both | 21, free | 158 | Red: upright shooting (pull request 50) compiled at the first try. One screenshot test gave the first turn of the screen only a second, and the app now starts upright |
 | 30 Dec | App build 46 | tests | 14, free | 158 | Green: pull requests 47, 48, 51, 52 and 53 together, 259 of 259 tests |
+| 30 Dec | App build 48 | tests | 14, free | 158 | Green: the Film Fridge (pull request 49), 262 of 262 tests. Its swatches were still empty on the screenshot, so they are kept in a model with a test now. Build 41 was stopped by a newer push |
 
 From 27 December, 21:50 UTC, to 30 December GitHub started no jobs, not even the Linux check, and named failed payments or the spending limit. Jobs run again since the repository became public.

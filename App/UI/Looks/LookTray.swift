@@ -2,9 +2,9 @@ import CamCore
 import SwiftUI
 
 /// The looks and their sliders under a photo or a video in the library, with the same choices as in the camera.
-/// It changes only the look it is given.
+/// It changes only the look it is given, and which looks are in the bar.
 struct LookTray: View {
-    let looks: [Look]
+    let looks: LooksModel
     /// As it is kept with the photo or take.
     let look: Look?
     /// A photo without any export. The first chip then says so.
@@ -15,6 +15,7 @@ struct LookTray: View {
     /// What the finger has made of the look, until the kept one follows.
     @State private var draft: Look?
     @State private var showsSliders = false
+    @State private var showsFridge = false
 
     private var isOff: Bool { keepsRAWOnly?.isOn ?? false }
     private var shown: Look? { isOff ? nil : draft ?? look }
@@ -30,20 +31,22 @@ struct LookTray: View {
                                 LookChip(name: "RAW only", isActive: isOff, action: keepsRAWOnly.action)
                             }
                             LookChip(name: "No look", isActive: !isOff && shown == nil) { change(nil, true) }
-                            ForEach(LookGroup.list(looks)) { group in
-                                if group.family != .effects { LookGroupLabel(group: group) }
-                                ForEach(group.looks) { look in
-                                    LookChip(name: look.name, isActive: shown?.id == look.id) { change(look, true) }.id(look.id)
-                                }
+                            ForEach(looks.looks(with: look)) { look in
+                                LookChip(name: look.name, isActive: shown?.id == look.id) { change(look, true) }.id(look.id)
                             }
                         }
                     }
                     .scrollIndicators(.hidden)
                     .onAppear { if let id = shown?.id { reader.scrollTo(id, anchor: .center) } }
+                    // It may have come from the fridge, and stand where nobody looks.
+                    .onChange(of: look?.id) { _, id in
+                        if let id { withAnimation { reader.scrollTo(id, anchor: .center) } }
+                    }
                 }
+                PanelButton(icon: LookFridge.icon, label: LookFridge.title) { showsFridge = true }
                 PanelButton(icon: "slider.horizontal.3", label: "Grain, halation and more") {
                     // The sliders need something to work on.
-                    if shown == nil, let plain = looks.first(where: { $0.id == Look.effectsOnlyID }) {
+                    if shown == nil, let plain = looks.current(Look.effectsOnlyID) {
                         change(plain, true)
                         showsSliders = true
                     } else {
@@ -54,6 +57,22 @@ struct LookTray: View {
             }
         }
         .onChange(of: look) { draft = nil }
+        .sheet(isPresented: $showsFridge) {
+            NavigationStack {
+                LookFridge(looks: looks, current: shown) { look in
+                    change(look, true)
+                    showsFridge = false
+                }
+                .narrowForm()
+                .tint(.yellow)
+                .navigationTitle(LookFridge.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { showsFridge = false } }
+                }
+            }
+            .preferredColorScheme(.dark)
+        }
     }
 
     private func sliders(_ shown: Look) -> some View {
