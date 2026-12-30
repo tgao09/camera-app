@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import CamCore
 
-private func plan(_ mode: VideoMode = FormatChoice.standardMode(.log2), look: Look? = nil, bakes: Bool = true, squeeze: Double? = nil) -> TakePlan {
-    TakePlan(mode: mode, stop: .mm24, fileName: "", usesProStorage: false, recordsAudio: false, look: look, bakesLook: bakes, squeeze: squeeze)
+private func plan(_ mode: VideoMode = FormatChoice.standardMode(.log2), look: Look? = nil, bakes: Bool = true) -> TakePlan {
+    TakePlan(mode: mode, stop: .mm24, fileName: "", usesProStorage: false, recordsAudio: false, look: look, bakesLook: bakes)
 }
 private func lut(_ effects: LookEffects? = nil) -> Look {
     Look(id: "cube.a", name: "A", kind: .cube(file: "a.cube", input: .appleLog2), effects: effects)
@@ -11,12 +11,6 @@ private func lut(_ effects: LookEffects? = nil) -> Look {
 
 @Test func onlyLog2TakesALookIntoTheFile() {
     #expect([VideoMode.Source.log2, .log2OpenGate, .rawOpenGate, .ownLogOpenGate].filter { FormatChoice.standardMode($0).canBakeLook } == [.log2, .log2OpenGate])
-}
-
-@Test func aBakedTakeIsStretchedOnceAndForGood() {
-    #expect(plan(squeeze: 1.33).fileWidth == 5108 && plan(squeeze: 1.33).playerStretch == 1)
-    #expect(plan(bakes: false, squeeze: 1.33).fileWidth == 3840 && plan(bakes: false, squeeze: 1.33).playerStretch == 1.33)
-    #expect(plan().fileWidth == 3840 && plan().playerStretch == 1)
 }
 
 @Test func heatEndsABakedTakeOnlyWhenTheLookWouldChange() {
@@ -43,9 +37,8 @@ private func lut(_ effects: LookEffects? = nil) -> Look {
 
 @Test func theSpaceForABakedTake() {
     let proRes = FormatChoice.standardMode(.log2), hevc = FormatChoice.standardMode(.log2, codec: .hevc10)
-    #expect(StorageEstimate.bakedBytesPerSecond(proRes, desqueeze: 1) == StorageEstimate.bytesPerSecond(proRes))
-    #expect(StorageEstimate.bakedBytesPerSecond(proRes, desqueeze: 1.33) > 1.32 * StorageEstimate.bytesPerSecond(proRes))
-    #expect(StorageEstimate.bakedBytesPerSecond(hevc, desqueeze: 1) == 7_500_000)
+    #expect(StorageEstimate.bakedBytesPerSecond(proRes) == StorageEstimate.bytesPerSecond(proRes))
+    #expect(StorageEstimate.bakedBytesPerSecond(hevc) == 7_500_000)
 }
 
 @Test func aTakeThatWasTooSlowSaysWhatWasTooMuch() {

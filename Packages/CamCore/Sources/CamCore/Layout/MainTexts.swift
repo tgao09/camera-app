@@ -59,7 +59,7 @@ extension CaptureMode {
         case .photo(let mode): mode.title
         }
     }
-    /// Width by height of the picture before any desqueeze.
+    /// Width by height of the picture.
     public var aspect: Double {
         switch self {
         case .video(let mode): mode.height > 0 ? Double(mode.width) / Double(mode.height) : 16.0 / 9

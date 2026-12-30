@@ -426,25 +426,23 @@ private struct Bench {
         }
     }
 
-    private func makeRenderer(squeeze: Double? = nil, framing: FramingGuide = .none, weave: GateWeave? = nil) throws -> FinishRenderer {
+    private func makeRenderer(framing: FramingGuide = .none, weave: GateWeave? = nil) throws -> FinishRenderer {
         let job = FinishJob(takeID: UUID(), look: neutral, preset: .share, framing: framing, seed: 7)
-        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true, squeeze: squeeze)
+        let plan = TakePlan(mode: mode, stop: .mm24, fileName: "take.mov", usesProStorage: false, recordsAudio: true)
         return try FinishRenderer(job: job, plan: plan, width: width, height: height, colour: .appleLog2,
                                   luts: LUTFiles(folders: .temporary()), weave: weave)
     }
 
-    @Test func aSqueezedCircleIsRoundInTheCopy() throws {
-        for factor in Anamorphic.choices {
-            let picture = try makePicture(lamp(across: 100 / factor, down: 100))
-            for framing in [FramingGuide.none, .r1x1] {
-                let renderer = try makeRenderer(squeeze: factor, framing: framing)
-                let made = try renderer.finish(renderer.start(makeFrame(picture)))
-                let size = [CVPixelBufferGetWidth(made), CVPixelBufferGetHeight(made)]
-                #expect(size == (framing == .none ? [Anamorphic.width(width, stretchedBy: factor), height] : [height, height]))
-                let light = try measureLamp(in: made)
-                #expect(light.height > 150 && abs(light.width / light.height - 1) < 0.01, "\(factor), \(framing): \(light)")
-                #expect(abs(light.x - Double(size[0]) / 2) < 0.2 && abs(light.y - Double(size[1]) / 2) < 0.2, "\(light)")
-            }
+    @Test func aCircleStaysRoundAndCentredInTheCopy() throws {
+        let picture = try makePicture(lamp(across: 100, down: 100))
+        for framing in [FramingGuide.none, .r1x1] {
+            let renderer = try makeRenderer(framing: framing)
+            let made = try renderer.finish(renderer.start(makeFrame(picture)))
+            let size = [CVPixelBufferGetWidth(made), CVPixelBufferGetHeight(made)]
+            #expect(size == (framing == .none ? [width, height] : [height, height]))
+            let light = try measureLamp(in: made)
+            #expect(light.height > 150 && abs(light.width / light.height - 1) < 0.01, "\(framing): \(light)")
+            #expect(abs(light.x - Double(size[0]) / 2) < 0.2 && abs(light.y - Double(size[1]) / 2) < 0.2, "\(light)")
         }
     }
 

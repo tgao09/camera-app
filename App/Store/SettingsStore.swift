@@ -47,8 +47,6 @@ struct AppSettings: Codable, Hashable, Sendable {
     var showsGrid = false
     /// At most two. The first one is noted in the take, see `framingGuides.main`.
     var framingGuides: [FramingGuide] = []
-    /// How much the anamorphic lens on the phone squeezes the picture. 1 = there is none.
-    var desqueeze = 1.0
     /// What RAW means for the editor and the lenses is explained once.
     var hasReadRAWNotes = false
     /// So is a look in the file.
@@ -162,12 +160,11 @@ final class SettingsStore: Sendable {
         else { throw NotAnObject() }
         let merged = defaults.merging(saved) { _, saved in saved }
         var settings = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: merged))
-        // Version 2 follows tony's way of working: clean Log and ProRAW, looks for the preview, exports by hand, and
-        // no anamorphic lens. The old defaults are in his file, so they are changed once.
+        // Version 2 follows tony's way of working: clean Log and ProRAW, looks for the preview, exports by hand.
+        // The old defaults are in his file, so they are changed once.
         if settings.version < 2 {
             settings.makesFinishedCopies = false
             settings.finishesPhotos = false
-            settings.desqueeze = 1
             settings.framingGuides.removeAll { !FramingGuide.choices.contains($0) }     // 4:5 has no switch any more
         }
         settings.version = AppSettings.currentVersion

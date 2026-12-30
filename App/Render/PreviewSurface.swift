@@ -5,11 +5,10 @@ import QuartzCore
 /// Where the picture sits in the view: as large as fits, centred, with black around it.
 enum PreviewFit {
     /// In points. The edges land on whole pixels, so nothing blurs.
-    static func rect(frame: CGSize, desqueeze: Double, in bounds: CGSize, scale: CGFloat) -> CGRect {
-        let width = frame.width * desqueeze
-        guard width > 0, frame.height > 0, bounds.width > 0, bounds.height > 0, scale > 0 else { return .zero }
-        let factor = min(bounds.width / width, bounds.height / frame.height) * scale
-        let pixelWidth = (width * factor).rounded(), pixelHeight = (frame.height * factor).rounded()
+    static func rect(frame: CGSize, in bounds: CGSize, scale: CGFloat) -> CGRect {
+        guard frame.width > 0, frame.height > 0, bounds.width > 0, bounds.height > 0, scale > 0 else { return .zero }
+        let factor = min(bounds.width / frame.width, bounds.height / frame.height) * scale
+        let pixelWidth = (frame.width * factor).rounded(), pixelHeight = (frame.height * factor).rounded()
         return CGRect(x: ((bounds.width * scale - pixelWidth) / 2).rounded(.down) / scale,
                       y: ((bounds.height * scale - pixelHeight) / 2).rounded(.down) / scale,
                       width: pixelWidth / scale, height: pixelHeight / scale)

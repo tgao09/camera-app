@@ -1,7 +1,7 @@
 import CamCore
 import Observation
 
-/// Which overlays are on, the anamorphic lens and the histogram. Every choice survives a relaunch.
+/// Which overlays are on, and the histogram. Every choice survives a relaunch.
 @MainActor @Observable final class ScopesModel {
     /// The newest one, about 12 times a second. nil while it is off, and until the first frame.
     private(set) var histogram: HistogramReading?
@@ -26,12 +26,6 @@ import Observation
                 if self.showsHistogram { self.histogram = reading }
             }
         }
-    }
-
-    /// How much an anamorphic lens squeezes video. 1 = there is none. `AppModel.desqueeze` is what counts right now.
-    var desqueeze: Double {
-        get { Anamorphic.factor(settings.desqueeze) }
-        set { settings.desqueeze = newValue }
     }
 
     var showsZebras: Bool {

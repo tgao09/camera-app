@@ -43,7 +43,7 @@ import QuartzCore
             looks.update(LiveLookConditions(focalLength35: Double(plan.stop.rawValue),
                                             usesEngine: environment.settings.value.usesFilmEngineLive))
             renderer.setLookRenderers(cube: looks, film: looks)
-            renderer.update(PreviewSettings(look: plan.look, calibration: nil, showsZebras: false, desqueeze: plan.desqueeze))
+            renderer.update(PreviewSettings(look: plan.look, calibration: nil, showsZebras: false))
             self.renderer = renderer
         } else {
             output = nil
@@ -67,7 +67,7 @@ import QuartzCore
     /// Seen at the next frame, also while the player stands still.
     func show(_ look: Look?) {
         self.look = look
-        renderer?.update(PreviewSettings(look: look, calibration: nil, showsZebras: false, desqueeze: take.plan?.desqueeze ?? 1))
+        renderer?.update(PreviewSettings(look: look, calibration: nil, showsZebras: false))
     }
 
     func open() async {

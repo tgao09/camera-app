@@ -96,7 +96,7 @@ This look went through three reviews and is finished. **Change it only if the ow
 - *No fog:* no glow around lamps. Mist is there for glow.
 - *Color:* the lamp's own by default. *Flare tint* blends in the color of a coating (*Flare color*, usually blue), little near the lamp and fully far away. A clipped lamp is white in the file, so its own color comes from the light right around it.
 
-A chip beside the slider switches the 2.39:1 guide. Desqueezing for real anamorphic lenses still exists in the code for old takes and has no switch any more.
+A chip beside the slider switches the 2.39:1 guide.
 
 ## Exports (WP-41, 60, 62, 65)
 
@@ -104,9 +104,9 @@ A chip beside the slider switches the 2.39:1 guide. Desqueezing for real anamorp
 
 | Kind | File | What it gets |
 | --- | --- | --- |
-| *Log 2, to grade*, the first choice | ProRes 422 LT, still Apple Log 2 | Only light effects: halation, mist and the anamorphic lens (`Look.log(_:)`). Halation starts at 100 and can go to 0 |
+| *Log 2, to grade*, the first choice | ProRes 422 LT, still Apple Log 2 | Only light effects: halation, mist and the anamorphic lens (`Look.log(_:)`). All start at 0 |
 | *Graded video, Share* | HEVC 10-bit, 60 Mbit/s at 4K | Any look with its sliders |
-| *Graded video, Master* | ProRes 422 HQ | The same |
+| *Graded video, Master* | ProRes 422 LT | The same |
 
 Every kind can be cropped to 4:3, 16:9, 2.39:1, 9:16 or 1:1, held still, and have its lines straightened. Size and frame rate stay those of the take, and sound is copied as it is.
 

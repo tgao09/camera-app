@@ -184,15 +184,11 @@ import UIKit
         if case .photo = camera.snapshot.mode { true } else { false }
     }
 
-    /// How much the live picture is stretched. Photos have no finished copy that would stretch them, so neither does the screen.
-    var desqueeze: Double { isPhotoMode ? 1 : scopes.desqueeze }
-
     var previewSettings: PreviewSettings {
         PreviewSettings(look: looks.isComparing ? nil : isPhotoMode ? photo.look?.forPhotos : takes.bakedLook ?? looks.videoLook,
                         calibration: calibration.calibration(for: camera.snapshot.stop.lens),
                         showsZebras: scopes.showsZebras,
-                        showsFalseColour: scopes.showsFalseColour,
-                        desqueeze: desqueeze)
+                        showsFalseColour: scopes.showsFalseColour)
     }
 
     /// Sends the settings now, and again after every change to anything they are made from.

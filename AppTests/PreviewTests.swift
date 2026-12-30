@@ -297,15 +297,15 @@ private func render(_ frame: CameraFrame, _ settings: PreviewSettings, area: Pre
     #expect(other.at(FakePattern.width - 1 - place.x, FakePattern.height - 1 - place.y).isNear(red))
 }
 
-@Test func fitIsCentredAndStretched() {
+@Test func fitIsCentred() {
     let phone = CGSize(width: 874, height: 402)
-    let plain = PreviewFit.rect(frame: CGSize(width: 1920, height: 1440), desqueeze: 1, in: phone, scale: 3)
+    let plain = PreviewFit.rect(frame: CGSize(width: 1920, height: 1440), in: phone, scale: 3)
     #expect(plain == CGRect(x: 169, y: 0, width: 536, height: 402))
-    let wide = PreviewFit.rect(frame: CGSize(width: 3840, height: 2160), desqueeze: 1.33, in: phone, scale: 3)
+    let wide = PreviewFit.rect(frame: CGSize(width: 3840, height: 1607), in: phone, scale: 3)
     #expect(wide.width == 874)
-    #expect(abs(wide.width / wide.height - 1.33 * 16 / 9) < 0.01)
+    #expect(abs(wide.width / wide.height - 2.39) < 0.01)
     #expect(abs(wide.midY - 201) < 0.4)
-    #expect(PreviewFit.rect(frame: .zero, desqueeze: 1, in: phone, scale: 3) == .zero)
+    #expect(PreviewFit.rect(frame: .zero, in: phone, scale: 3) == .zero)
 }
 
 // MARK: Looks

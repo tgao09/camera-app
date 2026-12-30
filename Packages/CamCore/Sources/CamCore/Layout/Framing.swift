@@ -19,8 +19,7 @@ extension FramingGuide {
         }
     }
 
-    /// `rect(width:height:)` for a picture on the screen. It is worked out from the picture as it is shown, so it also
-    /// fits a stretched one.
+    /// `rect(width:height:)` for a picture on the screen. It is worked out from the picture as it is shown.
     public func frame(in picture: CGRect) -> CGRect {
         // `rect` counts whole, even pixels. In thousandths of a point that rounding can't be seen.
         let scale = 1000.0

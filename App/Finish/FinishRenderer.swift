@@ -21,7 +21,7 @@ final class FinishRenderer {
         }
     }
 
-    /// The finished picture inside the stretched one, so its size is that of the file.
+    /// The part of the take that the file shows, so its size is that of the file.
     let crop: PixelRect
     private let takeWidth: Int
     private let takeHeight: Int
@@ -34,8 +34,7 @@ final class FinishRenderer {
     private let passes: FinishPasses
     private let sourceCache: CVMetalTextureCache
     private let buffers: BayerOutputPool
-    /// As big as the take, but as wide as an anamorphic one is when stretched. The look is drawn at that size, as in the
-    /// preview, so grain and glow stay round. One is enough, because the GPU works through the frames of a queue in order.
+    /// As big as the take, before it is cropped. One is enough, because the GPU works through the frames of a queue in order.
     private let look: (any MTLTexture)?
     private let staysLog: Bool
     private let steadyPlan: SteadyPlan?
@@ -53,7 +52,6 @@ final class FinishRenderer {
         steadyPlan = steady ?? (straighten > 0 ? SteadyPlan(motions: [], fps: 1, height: 1, crop: (1, 1)) : nil)
         takeWidth = width
         takeHeight = height
-        let width = Anamorphic.width(width, stretchedBy: plan.desqueeze)
         crop = job.framing.rect(width: width, height: height)
         seed = Int(job.seed)
         self.weave = job.preset == .log ? nil : weave ?? GateWeave(look: job.look, seed: job.seed)

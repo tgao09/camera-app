@@ -183,7 +183,7 @@ struct MakeCopyScreen: View {
     @State private var look: Look?
     @State private var preset: FinishPreset
     @State private var framing: FramingGuide
-    @State private var halation = 1.0
+    @State private var halation = 0.0
     @State private var mist = 0.0
     @State private var anamorphic = 0.0
     @State private var flareTint = 0.0

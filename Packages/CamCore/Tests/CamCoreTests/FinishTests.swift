@@ -96,7 +96,9 @@ private func job(_ look: String = "film.day250.print83") -> FinishJob {
     #expect(FinishPreset.hevcBitsPerSecond(width: 640, height: 360, fps: 24) == 8_000_000)
     #expect(FinishPreset.hevcBitsPerSecond(width: 3840, height: 2160, fps: 60) == 120_000_000)
     #expect(FinishPreset.share.estimatedBytes(width: 3840, height: 2160, fps: 24, seconds: 60) == 450_000_000)
-    #expect(FinishPreset.master.estimatedBytes(width: 3840, height: 2160, fps: 24, seconds: 60) > 5_000_000_000)
+    #expect(FinishPreset.master.codec == .proRes422LT && FinishPreset.log.codec == .proRes422LT)
+    let minute = StorageEstimate.bytesPerSecond(FormatChoice.standardMode(.log2)) * 60
+    #expect(abs(Double(FinishPreset.master.estimatedBytes(width: 3840, height: 2160, fps: 24, seconds: 60)) - minute) < 1000)
 }
 
 @Test func aWaitingCopyIsNotToBlame() {

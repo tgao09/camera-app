@@ -17,7 +17,7 @@ protocol TakeFrameMaking: AnyObject, Sendable {
 }
 
 /// What a `TakeFrameMaking` draws: 10-bit video range, 4:2:0 for HEVC and 4:2:2 for ProRes. The size has to be
-/// `TakePlan.fileWidth` by the mode's height.
+/// that of the mode.
 struct TakeFrameFormat {
     var width: Int
     var height: Int

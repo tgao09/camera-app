@@ -286,7 +286,7 @@ final class PreviewRenderer: PreviewRendering, @unchecked Sendable {
     private func pictureRect(of job: Job, in area: PreviewArea) -> CGRect {
         let frame = CGSize(width: CVPixelBufferGetWidth(job.frame.pixelBuffer),
                            height: CVPixelBufferGetHeight(job.frame.pixelBuffer))
-        return PreviewFit.rect(frame: frame, desqueeze: job.settings.desqueeze, in: area.size, scale: area.scale)
+        return PreviewFit.rect(frame: frame, in: area.size, scale: area.scale)
     }
 
     private func encodePicture(_ job: Job, textures: PreviewTextures, area: PreviewArea, target: any MTLTexture,

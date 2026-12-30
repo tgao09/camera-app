@@ -215,11 +215,11 @@ private final class FinishCopy {
 
     private func steadyPlan(width: Int, height: Int) -> SteadyPlan? {
         guard let steady, !steady.motions.isEmpty else { return nil }
-        // An old take from an anamorphic lens is stretched before it is cropped, so the crop counts in shares.
-        let stretched = Anamorphic.width(width, stretchedBy: order.plan.desqueeze), wide = Double(width)
-        let crop = order.job.framing.rect(width: stretched, height: height)
+        // Everything counts in shares of the picture's width.
+        let wide = Double(width)
+        let crop = order.job.framing.rect(width: width, height: height)
         let plan = SteadyPlan(motions: steady.motions, fps: steady.fps, height: Double(height) / wide,
-                              crop: (Double(crop.width) / Double(stretched), Double(crop.height) / wide))
+                              crop: (Double(crop.width) / wide, Double(crop.height) / wide))
         Log.info(.finish, "steady plan", ["zoom": plan.zoom, "still": plan.isStill])
         steadyProblem = plan.problem(losses: steady.losses, restarts: steady.restarts)
         return plan
@@ -290,8 +290,7 @@ private final class FinishCopy {
     private func check(_ buffer: CVPixelBuffer, fps: Double) throws {
         // A developed RAW frame that doesn't say what its numbers mean would only give wrong colors.
         if order.plan.mode.isRAW, !FrameColour.hasTags(buffer) { throw FinishError.rawNotReadable }
-        let crop = order.job.framing.rect(width: Anamorphic.width(CVPixelBufferGetWidth(buffer), stretchedBy: order.plan.desqueeze),
-                                          height: CVPixelBufferGetHeight(buffer))
+        let crop = order.job.framing.rect(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         let bytes = order.job.preset.estimatedBytes(width: crop.width, height: crop.height, fps: fps, seconds: source.range.duration.seconds)
         // Afterwards there must still be room for a take in the app's folder.
         if let free = order.freeBytes(), free < bytes + RecordGate.diskStartBytes { throw FinishError.noSpace }
