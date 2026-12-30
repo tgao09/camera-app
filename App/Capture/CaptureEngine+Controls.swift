@@ -372,7 +372,8 @@ extension CaptureEngine {
     func lockWhiteBalance() async throws {
         holdsWhiteBalance = true
         guard let device else { throw CameraError.notRunning }
-        if device.whiteBalanceMode != .locked {
+        let wasLocked = device.whiteBalanceMode == .locked
+        if !wasLocked {
             try locked(device) {
                 try ObjC.catching("whiteBalanceMode") { device.whiteBalanceMode = .locked }
             }
@@ -382,6 +383,8 @@ extension CaptureEngine {
             guard ContinuousClock.now < deadline else { throw CameraError.whiteBalanceNotLocked }
             try await Task.sleep(for: .milliseconds(10))
         }
+        // The frames already on their way still say that it wasn't locked, and one of them ends a RAW file: error -11891.
+        if !wasLocked { try await Task.sleep(for: .milliseconds(300)) }
         state.update { if $0.whiteBalance == .auto { $0.whiteBalance = .lockCurrent } }
     }
 

@@ -171,7 +171,10 @@ final class FilmEngineRenderer: LookRendering, @unchecked Sendable {
             }
             commandBuffer.addCompletedHandler { [weak self, frames] done in
                 frames.finish(frame)
-                if let error = done.error { self?.countError(error) } else { self?.state.withLock { $0.errorsInARow = 0 } }
+                if let error = done.error {
+                    // iOS stops all drawing when the app leaves the screen. That says nothing about the engine.
+                    if (error as? MTLCommandBufferError)?.code != .notPermitted { self?.countError(error) }
+                } else { self?.state.withLock { $0.errorsInARow = 0 } }
             }
         }
         // Before anything is prepared the context may not exist yet, and making it takes too long for a frame.

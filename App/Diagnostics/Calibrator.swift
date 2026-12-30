@@ -113,6 +113,8 @@ final class Calibrator: FrameConsumer {
         guard now.layout != .movieFile else { throw CalibrationError.noLiveFrames }
         if capabilities.supportsManualFocus { await camera.set(focus: .manual(0)) }
         try await setWhiteBalance(ClipMeasurement.kelvin)
+        // It stays wide open. Its blades can be heard when they snap to another place, and f/4 clips at the same codes:
+        // measured on the phone on December 30, less than 1 code apart.
         let widest = capabilities.apertureRange.lowerBound
         let steps = ClipMeasurement.isoSteps.filter { capabilities.isoRange.contains($0) }
         guard steps.count >= 4 else { throw CalibrationError.tooFewPoints }
@@ -120,7 +122,7 @@ final class Calibrator: FrameConsumer {
         try await aim(steps: steps, aperture: widest)
 
         let variantISOs = ClipMeasurement.variantISOs.filter(steps.contains)
-        let total = Double(steps.count + 3 * variantISOs.count + 1)
+        let total = Double(steps.count + 2 * variantISOs.count + 1)
         var done = 0.0
         func advance() {
             done += 1
@@ -135,13 +137,6 @@ final class Calibrator: FrameConsumer {
         }
 
         // Step 8: the same again with one thing changed.
-        let narrow = min(4, capabilities.apertureRange.upperBound)
-        for iso in variantISOs {
-            if !measurement.irisWasAutomatic, narrow > widest * 1.2 {
-                measurement.variants.append(ClipVariant(.iris, try await point(iso: iso, aperture: narrow)))
-            }
-            advance()
-        }
         for iso in variantISOs {
             let point = try await brighterPoint(iso: iso, shutter: Self.longShutter, aperture: widest)
             measurement.variants.append(ClipVariant(.shutter, point))
