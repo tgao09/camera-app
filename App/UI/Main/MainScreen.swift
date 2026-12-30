@@ -154,6 +154,7 @@ private struct SheetFrame: View {
                 case .library: MainSlots.library(model)
                 case .photos: MainSlots.photos(model)
                 case .settings: SettingsScreen(model: model).narrowForm()
+                case .fridge: MainSlots.fridge(model).narrowForm()
                 }
             }
             .tint(.yellow)
@@ -172,6 +173,7 @@ private struct SheetFrame: View {
         case .library: "Library"
         case .photos: "Photos"      // the viewer puts the photo's name there
         case .settings: "Settings"
+        case .fridge: LookFridge.title
         }
     }
 }

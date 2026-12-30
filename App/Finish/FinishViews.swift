@@ -184,12 +184,17 @@ struct MakeCopyScreen: View {
         self.take = take
         // Log is what most takes are exported for, unless the take was already given a look in the library.
         _kind = State(initialValue: .log)
-        _look = State(initialValue: take.plan?.look ?? model.looks.looks.first)
+        _look = State(initialValue: take.plan?.look ?? model.looks.bar.first ?? model.looks.current(Look.effectsOnlyID))
         _preset = State(initialValue: model.settings.finishPreset)
         _framing = State(initialValue: model.settings.cropsFinishedCopies ? take.plan?.framing ?? .none : .none)
     }
 
-    private var looks: [Look] { model.looks.looks(with: take.plan?.look) }
+    /// The bar, and *Effects only*, so that there is always one to choose.
+    private var looks: [Look] {
+        let looks = model.looks.looks(with: take.plan?.look)
+        guard let plain = model.looks.current(Look.effectsOnlyID), !looks.contains(where: { $0.id == plain.id }) else { return looks }
+        return looks + [plain]
+    }
     /// Also the shape that an older take was framed for.
     private var crops: [FramingGuide] {
         let own = take.plan?.framing ?? .none

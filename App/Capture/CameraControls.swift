@@ -505,7 +505,7 @@ extension CaptureEngine: CameraButtonHosting {
     /// Sends the looks now, and again after every change.
     private func followLooks() {
         let current = withObservationTracking {
-            CameraButtonLooks(items: looks.looks.map { .init(id: $0.id, name: $0.name) }, activeID: looks.active?.id)
+            CameraButtonLooks(items: looks.bar.map { .init(id: $0.id, name: $0.name) }, activeID: looks.active?.id)
         } onChange: { [weak self] in
             // Called just before the change, so the new value is read one step later.
             Task { @MainActor [weak self] in self?.followLooks() }

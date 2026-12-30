@@ -78,7 +78,8 @@ Sliders are `LookSlider` in `CamCore`:
 - The editor takes the place of the dial. A value moves by as much as the finger does. Double-tap resets a slider.
 - Moved sliders belong to the look, count for video and photo, and survive a relaunch until they are saved or reset. Built-in looks never change themselves.
 - *Save as new* writes `Application Support/Looks/<id>.json`. The ID stays when the look is renamed. An imported LUT that a saved look uses can't be deleted before that look.
-- *Compare:* hold the picture while the strip or the editor is open.
+- Which looks the bars show is chosen in the Film Fridge, see **Screens, takes and library**.
+- *Compare:* hold the picture while the bar or the editor is open.
 
 ## Live looks on video (WP-40, 62, 63)
 

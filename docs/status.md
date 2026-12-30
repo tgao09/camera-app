@@ -25,6 +25,7 @@ Passed all 259 Simulator tests in build 46, which made no install file.
 
 - Halation and mist are new. Halation now also works at low ISO, is orange at the lamp and red further out, and goes from 35 mm film at 100 to film without its backing at 200. Mist glows in the lamp's color and lowers contrast a little.
 - The soft sides of the anamorphic look are uneven: one side and one corner are softer, as in a real lens.
+- The bars of looks show only the looks that were added. All others wait in the *Film Fridge*, with a color swatch each.
 - **Liquid Glass (WP-21):** the main screen, the drawer and Settings follow Apple's Camera now, with a layout for the phone upright and one for its side. The histogram left the picture. Compiled in build 39 and checked on screenshots from the Simulator, not yet on the phone.
 - The camera works with the phone upright, for photos and videos (pull request 50). The screen turns by gravity, also while the rotation lock is on. Not part of build 46: it compiled in build 44, where one screenshot test was too impatient. The fix for that hasn't run on a Mac yet.
 

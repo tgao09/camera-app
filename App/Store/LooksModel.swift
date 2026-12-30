@@ -14,7 +14,8 @@ import Observation
         var look: Look
     }
 
-    /// What the strip shows, without *None*: the looks of the app, then the saved ones, then the imported LUTs.
+    /// All of them, without *None*: the looks of the app, then the saved ones, then the imported LUTs.
+    /// The bars show only `bar`, and the Film Fridge has the rest.
     private(set) var looks: [Look] = []
     /// Active for video. nil = the normal view. Every change is remembered for the next launch.
     var videoLook: Look? { didSet { if videoLook?.id != oldValue?.id { settings.videoLookID = videoLook?.id } } }
@@ -46,6 +47,7 @@ import Observation
     /// Push and pull makes the film engine prepare again, so a moving finger sends a new value only this often.
     @ObservationIgnored private let pace: Duration
 
+    @ObservationIgnored let swatches: LookSwatches
     @ObservationIgnored private let library: LUTLibrary
     @ObservationIgnored private let store: SavedLooks
     @ObservationIgnored private let settings: SettingsModel
@@ -61,6 +63,7 @@ import Observation
 
     init(library: LUTLibrary, store: SavedLooks, files: LUTFiles, settings: SettingsModel, camera: CameraModel,
          banner: BannerModel, pace: Duration = .milliseconds(250)) {
+        swatches = LookSwatches(files: files)
         self.library = library
         self.store = store
         self.settings = settings
@@ -75,6 +78,11 @@ import Observation
         changes = settings.lookChanges
         saved = Self.sorted(store.looksAtLaunch)
         luts = library.recordsAtLaunch
+        if settings.lookBar == nil {
+            // What was made, imported, changed or used before stays at hand. The rest waits in the fridge.
+            let used = [settings.videoLookID, settings.photoLookID].compactMap { $0 }
+            settings.lookBar = LookBar(used + changes.keys.sorted() + saved.map(\.id) + luts.map(\.id))
+        }
         refresh()
         restoreActive()
         // The film looks follow a moment later, because the engine has to start before it can say which ones it has.
@@ -101,10 +109,33 @@ import Observation
         if photoLook == nil { photoLook = looks.first { $0.id == settings.photoLookID } }
     }
 
-    /// For a photo or take that has a look already: `own` as it was kept, even if it was changed or deleted here since.
+    // MARK: The bar
+
+    /// The looks tony added, in tony's order.
+    var bar: [Look] { (settings.lookBar ?? LookBar()).looks(from: looks) }
+    /// The looks that only the fridge has.
+    var rest: [Look] { looks.filter { !isInBar($0) } }
+    func isInBar(_ look: Look) -> Bool { settings.lookBar?.contains(look.id) ?? false }
+
+    func addToBar(_ look: Look, after other: Look? = nil) { changeBar { $0.add(look.id, after: other?.id) } }
+    /// The look itself stays, and so does its use where it is active.
+    func removeFromBar(_ look: Look) { changeBar { $0.remove(look.id) } }
+    func moveInBar(from offsets: IndexSet, to target: Int) {
+        let shown = bar.map(\.id)
+        changeBar { $0.move(shown, from: offsets, to: target) }
+    }
+
+    private func changeBar(_ change: (inout LookBar) -> Void) {
+        var bar = settings.lookBar ?? LookBar()
+        change(&bar)
+        if settings.lookBar != bar { settings.lookBar = bar }
+    }
+
+    /// The bar for something that has the look `own`: a photo or take as it was kept, even if the look was changed or
+    /// deleted here since, or the camera. One that isn't in the bar stands in front, so the bar always shows what is on.
     func looks(with own: Look?) -> [Look] {
-        guard let own else { return looks }
-        return looks.contains { $0.id == own.id } ? looks.map { $0.id == own.id ? own : $0 } : [own] + looks
+        guard let own else { return bar }
+        return isInBar(own) && bar.contains { $0.id == own.id } ? bar.map { $0.id == own.id ? own : $0 } : [own] + bar
     }
 
     /// The look as it comes from the strip, with the sliders that were moved for it there.
@@ -139,6 +170,7 @@ import Observation
                 switch try await library.read(url) {
                 case .new(let candidate): enqueue(candidate)
                 case .known(let record):
+                    addToBar(record.look)
                     apply(record.look)
                     banner.show("This LUT is already here, as “\(record.name)”.")
                 }
@@ -171,8 +203,13 @@ import Observation
                 let record = try await library.add(candidate, input: input)
                 luts = await library.records
                 refresh()
-                // One from a computer waits in the strip. The others were picked just now, to be seen.
-                if candidate.droppedKey == nil { apply(record.look) }
+                // Whole packs come from a computer, so those wait in the fridge. The others were picked just now, to be seen.
+                if candidate.droppedKey == nil {
+                    addToBar(record.look)
+                    apply(record.look)
+                } else {
+                    banner.show("“\(record.name)” is in the Film Fridge.")
+                }
             } else {
                 try await library.decline(candidate)
             }
@@ -287,6 +324,7 @@ import Observation
             new = try await store.create(new)
             saved = Self.sorted(saved + [new])
             changes[old.id] = nil
+            addToBar(new, after: old)
             refresh()
             saveChanges()
             if active?.id == old.id, let shown = looks.first(where: { $0.id == new.id }) { apply(shown) }
@@ -324,6 +362,7 @@ import Observation
         do {
             try await store.delete(look.id)
             saved.removeAll { $0.id == look.id }
+            removeFromBar(look)
             forgetChanges(of: look.id)
         } catch { banner.show(error) }
     }
@@ -360,7 +399,10 @@ import Observation
             return
         }
         await change { try await $0.delete(record.id) }
-        if !luts.contains(where: { $0.id == record.id }) { forgetChanges(of: record.id) }
+        if !luts.contains(where: { $0.id == record.id }) {
+            changeBar { $0.remove(record.id) }
+            forgetChanges(of: record.id)
+        }
     }
 
     private func change(_ change: (LUTLibrary) async throws -> Void) async {

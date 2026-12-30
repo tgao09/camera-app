@@ -24,6 +24,8 @@ import SwiftUI
     /// Whole screens for `model.screen.sheet`. Title and Done button are already there.
     @ViewBuilder static func modes(_ model: AppModel) -> some View { ModeSheet(model: model) }
     @ViewBuilder static func library(_ model: AppModel) -> some View { LibraryScreen(model: model) }
+    /// All looks, and which of them are in the bar. The sheet `.fridge`.
+    @ViewBuilder static func fridge(_ model: AppModel) -> some View { CameraFridge(model: model) }
     /// The last photos, large. The sheet `.photos`.
     @ViewBuilder static func photos(_ model: AppModel) -> some View { PhotoViewer(model: model) }
     /// Round, 44 points, beside the record button.
@@ -40,7 +42,6 @@ import SwiftUI
         SteadinessRow(model: model)
         FramingRow(model: model)
         BakedLookRow(model: model)
-        DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)
         FinishRow(model: model)
     }

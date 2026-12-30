@@ -51,7 +51,9 @@ import Testing
     try Data("{ not json".utf8).write(to: folders.settingsFile())
     try Data("older".utf8).write(to: folders.brokenSettingsFile())
     let model = AppModel(environment: .fake(folders: folders))
-    #expect(model.settings.values == AppSettings())
+    var expected = AppSettings()
+    expected.lookBar = LookBar()        // filled at the first launch, here with nothing
+    #expect(model.settings.values == expected)
     #expect(model.banner.message != nil)
     #expect(try String(contentsOf: folders.brokenSettingsFile(), encoding: .utf8) == "{ not json")
     #expect(!SettingsStore(folders: folders).wasReset)

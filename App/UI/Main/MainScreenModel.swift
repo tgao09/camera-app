@@ -9,7 +9,7 @@ import Observation
     enum Panel: Equatable { case looks, lookEditor }
     /// Covers the screen.
     enum Sheet: String, Identifiable {
-        case modes, library, photos, settings
+        case modes, library, photos, settings, fridge
         var id: Self { self }
     }
 
