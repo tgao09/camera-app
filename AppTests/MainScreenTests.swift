@@ -128,7 +128,7 @@ import UIKit
     }
     windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
     try await Task.sleep(for: .seconds(1))      // the rotation and the opening animations
-    #expect((window.bounds.width > window.bounds.height) == (orientation != .portrait))
+    #expect((window.bounds.height > window.bounds.width) == (orientation == .portrait))
     // On a busy Mac the first picture can take longer than that, and the screenshot would show a black one.
     if other == nil, model.camera.snapshot.phase == .running, model.camera.snapshot.layout != .movieFile,
        model.screen.sheet == nil {       // a sheet covers the picture
@@ -141,15 +141,42 @@ import UIKit
     Attachment.record([UInt8](data), named: "main-\(name).png")
 }
 
+@MainActor private func takeScreenshotsUpright() async throws {
+    let model = try await makeRunningModel().model
+    defer { model.sceneChanged(to: .background) }
+    try await eventually { model.takes.secondsLeft != nil }
+    model.scopes.showsHistogram = true
+    model.scopes.showsGrid = true
+    model.scopes.level.show(gravityX: 0.05, y: -1, z: 0, turn: .upright)
+    model.settings.framingGuides = [.r239]
+    try await screenshot(model, "upright", orientation: .portrait)
+    model.scopes.showsGrid = false
+    model.settings.framingGuides = []
+    model.dial.tap(.whiteBalance)
+    model.banner.show("48 mm is a crop, and open gate always records the whole sensor.")
+    try await screenshot(model, "upright-dial-and-banner", orientation: .portrait)
+    model.dial.tap(.whiteBalance)
+    model.banner.dismiss()
+    model.screen.panel = .looks
+    try await screenshot(model, "upright-looks", orientation: .portrait)
+    model.screen.panel = nil
+    model.screen.isDrawerOpen = true
+    try await screenshot(model, "upright-drawer", orientation: .portrait)
+    model.screen.isDrawerOpen = false
+    model.screen.sheet = .settings
+    try await screenshot(model, "upright-settings", orientation: .portrait)
+    model.screen.sheet = nil
+    model.screen.show(photo: true)
+    try await eventually { model.screen.isPhoto }
+    try await screenshot(model, "upright-photo", orientation: .portrait)
+}
+
 @MainActor @Test func screenshotsOfTheMainScreen() async throws {
     let made = try await makeRunningModel()
     let model = made.model
     try await eventually { model.takes.secondsLeft != nil }
     try await screenshot(model, "idle")
     try await screenshot(model, "idle-turned", orientation: .landscapeLeft)
-    model.settings.framingGuides = [.r239]
-    try await screenshot(model, "upright", orientation: .portrait)
-    model.settings.framingGuides = []
 
     model.screen.focus.tap(at: CGPoint(x: 0.6, y: 0.5), camera: UnitPoint2(x: 0.6, y: 0.5))
     model.banner.show("48 mm is a crop, and open gate always records the whole sensor.")
@@ -182,6 +209,10 @@ import UIKit
     try await screenshot(model, "drawer")
     model.screen.isDrawerOpen = false
 
+    model.screen.sheet = .settings
+    try await screenshot(model, "settings")
+    model.screen.sheet = nil
+
     model.scopes.showsHistogram = true
     model.scopes.showsGrid = true
     model.scopes.level.show(gravityX: -1, y: -0.05, z: 0, turn: .homeRight)
@@ -197,7 +228,6 @@ import UIKit
     model.scopes.showsGrid = false
     model.scopes.showsFalseColour = false
     try await screenshot(model, "photo")
-    try await screenshot(model, "photo-upright", orientation: .portrait)
     model.screen.show(photo: false)
     try await eventually { !model.screen.isPhoto }
 
@@ -213,6 +243,7 @@ import UIKit
     try await change(made) { $0.phase = .interrupted("Another app is using the camera.") }
     try await screenshot(model, "interrupted")
     model.sceneChanged(to: .background)
+    try await takeScreenshotsUpright()
     try await takeScreenshotsOfTheLooks()
     try await takeScreenshotOfTheLibrary()
     try await takeScreenshotsOfTheGuides()

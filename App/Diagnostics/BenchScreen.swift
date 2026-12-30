@@ -24,19 +24,19 @@ struct BenchScreen: View {
         case .ready(let id):
             if let check = BenchRunner.check(id) { card { ready(check) } }
         case .running(let id):
-            if let check = BenchRunner.check(id) { card(isLight: true) { running(check) } }
+            if let check = BenchRunner.check(id) { card { running(check) } }
         case .finished:
             card { finished }
         }
     }
 
     /// At the bottom, so that the person can aim with the rest of the picture.
-    private func card(isLight: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
             .foregroundStyle(.white)
             .padding(16)
             .frame(width: min(600, layout.safe.width))
-            .background(.black.opacity(isLight ? 0.65 : 0.8), in: .rect(cornerRadius: 18))
+            .glassPanel()
             .frame(maxHeight: layout.safe.height, alignment: .bottom)
             .placed(layout.safe, alignment: .bottom)
     }
@@ -264,7 +264,7 @@ struct BenchOffer: View {
         }
         .foregroundStyle(.white)
         .padding(16)
-        .background(.black.opacity(0.75), in: .rect(cornerRadius: 18))
+        .glassPanel()
     }
 }
 
@@ -274,7 +274,7 @@ struct BenchRow: View {
 
     var body: some View {
         Button { model.bench.open(on: model) } label: {
-            LabeledContent("Phone test", value: state)
+            LabeledContent { Text(state) } label: { SettingsLabel("Phone test", icon: "checklist") }
         }
         .disabled(model.screen.isTakeRunning)
     }

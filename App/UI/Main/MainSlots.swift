@@ -8,9 +8,9 @@ import SwiftUI
     @ViewBuilder static func picture(_ model: AppModel) -> some View {
         CameraView(model: model) { model.screen.pictureRect = $0 }
     }
-    /// Bottom centre, up to 140 points high, aligned to the bottom.
+    /// Bottom centre, up to 148 points high, aligned to the bottom.
     @ViewBuilder static func dial(_ model: AppModel) -> some View { DialPanel(dial: model.dial) }
-    /// 104 x 44 under the record button.
+    /// Round, 44 points, beside the record button.
     @ViewBuilder static func looksButton(_ model: AppModel) -> some View { LooksButton(model: model) }
     /// These two take the place of the dial while `model.screen.panel` is `.looks` or `.lookEditor`.
     @ViewBuilder static func looksSheet(_ model: AppModel) -> some View { LooksPanel(model: model) }
@@ -26,12 +26,12 @@ import SwiftUI
     @ViewBuilder static func library(_ model: AppModel) -> some View { LibraryScreen(model: model) }
     /// The last photos, large. The sheet `.photos`.
     @ViewBuilder static func photos(_ model: AppModel) -> some View { PhotoViewer(model: model) }
-    /// The mode strip above the shutter, 44 points high, right-aligned and up to 220 points wide.
-    @ViewBuilder static func photoControls(_ model: AppModel) -> some View { PhotoStrip(model: model) }
-    /// The last photo, 104 x 44 under the looks button.
-    @ViewBuilder static func photoThumbnail(_ model: AppModel) -> some View { PhotoThumbnail(model: model) }
+    /// Round, 44 points, beside the record button.
+    @ViewBuilder static func libraryButton(_ model: AppModel) -> some View { LibraryButton(model: model) }
     /// What to do about `takes.blockedReason`, under its text beside the record button. 220 points wide.
     @ViewBuilder static func blockedActions(_ model: AppModel) -> some View { BlockedActions(model: model) }
+    /// `DrawerTile`, at most four side by side.
+    @ViewBuilder static func drawerTiles(_ model: AppModel) -> some View { ScopesTiles(model: model) }
     /// `DrawerRow` and `DrawerToggle`.
     @ViewBuilder static func drawerRows(_ model: AppModel) -> some View {
         DrawerRow(model: model, title: "Recording format", icon: "film", value: model.camera.snapshot.mode?.video?.shortText,
@@ -42,17 +42,6 @@ import SwiftUI
         BakedLookRow(model: model)
         DrawerRow(model: model, title: "Import LUT", icon: "square.and.arrow.down") { model.looks.isPickingFiles = true }
         ZebraRows(model: model)
-        ScopesRows(model: model)
-        LibraryRow(model: model)
         FinishRow(model: model)
-    }
-    /// Rows of a Form, in the section Tools.
-    @ViewBuilder static func settingsRows(_ model: AppModel) -> some View {
-        FinishSettings(model: model)
-        PhotoSettingsRow(model: model)
-        FinishedPhotoRow(model: model)
-        BenchRow(model: model)
-        OwnLogRow(model: model)
-        ExternalDriveInfo(model: model)
     }
 }

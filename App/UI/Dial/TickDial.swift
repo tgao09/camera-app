@@ -26,7 +26,7 @@ struct TickDial: View {
         .overlay {
             Capsule().fill(.yellow).frame(width: 3, height: 26).frame(maxHeight: .infinity, alignment: .top)
         }
-        .background(.black.opacity(0.35), in: .rect(cornerRadius: 14))
+        .glassBacking(in: .rect(cornerRadius: 18))
         .contentShape(Rectangle())
         .gesture(DialPan(dial: dial))
         .onDisappear { dial.dialDisappeared() }

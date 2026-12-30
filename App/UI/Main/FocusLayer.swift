@@ -23,7 +23,7 @@ struct FocusLayer: View {
                     .position(centre)
                     .allowsHitTesting(false)
                 if !model.camera.snapshot.exposure.isFullyManual {
-                    BrightnessSlider(model: model).placed(layout.focusSlider(besideBoxAt: centre, isPhoto: model.screen.isPhoto))
+                    BrightnessSlider(model: model).placed(layout.focusSlider(besideBoxAt: centre))
                 }
             }
         }

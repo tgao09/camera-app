@@ -12,66 +12,96 @@ private let allInsets = [MainLayout.Insets(left: 62, right: 62, top: 0, bottom: 
                          MainLayout.Insets(left: 62, right: 62, top: 20, bottom: 20),
                          MainLayout.Insets(left: 59, right: 0, top: 0, bottom: 21)]
 
+private let uprightInsets = [MainLayout.Insets(left: 0, right: 0, top: 62, bottom: 34),
+                             MainLayout.Insets(left: 0, right: 0, top: 20, bottom: 0)]
+
+private func layout(_ size: CGSize, _ insets: MainLayout.Insets, _ aspect: Double) -> MainLayout {
+    let area = MainLayout.pictureArea(screen: size, insets: insets)
+    let picture = MainLayout.fit(aspect: aspect, in: area.size).offsetBy(dx: area.minX, dy: area.minY)
+    return MainLayout(screen: size, insets: insets, picture: picture)
+}
+
 private func layouts() -> [MainLayout] {
-    screens.flatMap { size in
+    let sideways = screens.flatMap { size in
+        aspects.flatMap { aspect in allInsets.map { layout(size, $0, aspect) } }
+    }
+    let upright = screens.flatMap { size in
         aspects.flatMap { aspect in
-            allInsets.map { MainLayout(screen: size, insets: $0, picture: MainLayout.fit(aspect: aspect, in: size)) }
+            uprightInsets.map { layout(CGSize(width: size.height, height: size.width), $0, 1 / aspect) }
         }
     }
+    return sideways + upright
 }
 
 @Test func nothingOnTheMainScreenOverlaps() {
     for layout in layouts() {
         let places: [(String, CGRect)] = [
             ("info", layout.info), ("lens rail", layout.lensRail), ("handle", layout.handle),
-            ("mode switch", layout.modeSwitch), ("photo strip", layout.photoStrip), ("record", layout.record),
-            ("looks", layout.looksButton), ("thumbnail", layout.photoThumbnail), ("banner", layout.banner),
-            ("status", layout.status), ("dial", layout.dial), ("legend", layout.legend),
+            ("mode switch", layout.modeSwitch), ("record", layout.record), ("looks", layout.looksButton),
+            ("library", layout.library), ("banner", layout.banner), ("dial", layout.dial), ("legend", layout.legend),
             ("histogram", layout.histogram),
         ]
         for (index, first) in places.enumerated() {
-            #expect(layout.safe.insetBy(dx: -0.01, dy: -0.01).contains(first.1), "\(first.0) \(first.1) on \(layout.screen)")
+            // The histogram may leave the safe area: it takes no touches, and `theHistogramLeavesThePicture` looks after it.
+            if first.0 != "histogram" {
+                #expect(layout.safe.insetBy(dx: -0.01, dy: -0.01).contains(first.1), "\(first.0) \(first.1) on \(layout.screen)")
+            }
             for second in places.dropFirst(index + 1) {
                 #expect(!first.1.intersects(second.1), "\(first.0) and \(second.0) on \(layout.screen)")
             }
         }
-        // Both start at the lens rail, so the middle of the picture stays free.
-        #expect(layout.histogram.minX - layout.lensRail.maxX <= 12)
-        #expect(layout.legendAlone.minX == layout.histogram.minX)
-        for control in [layout.lensRail, layout.info, layout.status, layout.dial, layout.blockedReason] {
-            #expect(!layout.legendAlone.intersects(control))
-        }
-        // The reason stands beside the button and may cover the picture, but no control.
+        #expect(layout.banner.minY == layout.status.minY)   // only one of them shows
+        // The reason may cover the picture, but no control.
         for control in [layout.record, layout.modeSwitch, layout.looksButton, layout.dial, layout.banner, layout.lensRail,
-                        layout.legend, layout.histogram] {
+                        layout.histogram] {
             #expect(!layout.blockedReason.intersects(control))
         }
-        #expect(!layout.card.intersects(layout.lensRail) && !layout.card.intersects(layout.record))
-        #expect(layout.safe.contains(layout.card) && !layout.card.intersects(layout.status))
+        for control in [layout.lensRail, layout.record, layout.banner] { #expect(!layout.card.intersects(control)) }
+        #expect(layout.safe.contains(layout.card))
+    }
+}
+
+/// Clear of the picture, the round corners of the screen and the Dynamic Island.
+@Test func theHistogramLeavesThePicture() {
+    let island = 63.0, corner = 62.0
+    for size in screens {
+        for aspect in [16.0 / 9, 4.0 / 3] {
+            for (upright, insets) in [(false, allInsets[0]), (true, uprightInsets[0])] {
+                let size = upright ? CGSize(width: size.height, height: size.width) : size
+                let layout = layout(size, insets, upright ? 1 / aspect : aspect), histogram = layout.histogram
+                #expect(!layout.isOverPicture(histogram), "\(histogram) on \(size)")
+                #expect(histogram.width >= 50 && histogram.height >= 40)
+                #expect(layout.screen.contains(histogram))
+                if upright {
+                    #expect(histogram.maxX <= size.width / 2 - island)
+                    #expect(hypot(corner - histogram.minX, corner - histogram.minY) <= corner)
+                } else {
+                    #expect(histogram.minY >= size.height / 2 + island)
+                    let below = histogram.maxY - (size.height - corner)
+                    #expect(hypot(max(0, corner - histogram.minX), below) <= corner)
+                }
+            }
+        }
     }
 }
 
 @Test func touchTargetsAreLargeEnough() {
     for layout in layouts() {
-        for place in [layout.info, layout.handle, layout.modeSwitch, layout.photoStrip, layout.record,
-                      layout.looksButton, layout.photoThumbnail] {
+        for place in [layout.info, layout.handle, layout.modeSwitch, layout.record, layout.looksButton, layout.library] {
             #expect(place.width >= 44 && place.height >= 44, "\(place) on \(layout.screen)")
         }
-        #expect(layout.lensRail.height / 5 >= 44)
-        #expect(layout.dial.width >= 440)
+        #expect(max(layout.lensRail.width, layout.lensRail.height) / 5 >= 44)
+        #expect(layout.dial.width >= (layout.isUpright ? 377 : 440))
         #expect(layout.blockedReason.height >= 100)     // two lines and a button
-        #expect(layout.banner(besideDrawer: 312).width >= 200)
+        #expect(layout.banner(besideDrawer: 328).width >= 200)
     }
 }
 
-@Test func controlsNeedABackingOnlyOverThePicture() {
+@Test func onlySomeControlsLieOnThePicture() {
     let size = CGSize(width: 874, height: 402)
-    let insets = MainLayout.Insets(left: 62, right: 62, top: 0, bottom: 21)
-    let wide = MainLayout(screen: size, insets: insets, picture: MainLayout.fit(aspect: 16.0 / 9, in: size))
-    #expect(wide.isOverPicture(wide.record))
-    let tall = MainLayout(screen: size, insets: insets, picture: MainLayout.fit(aspect: 4.0 / 3, in: size))
+    #expect(layout(size, allInsets[0], 16.0 / 9).isOverPicture(layout(size, allInsets[0], 16.0 / 9).record))
+    let tall = layout(size, allInsets[0], 4.0 / 3)
     #expect(!tall.isOverPicture(tall.record))
-    #expect(!tall.isOverPicture(tall.lensRail))
 }
 
 @Test func tapsBecomeCameraPoints() throws {
@@ -98,9 +128,7 @@ private func layouts() -> [MainLayout] {
                 for control in [layout.lensRail, layout.record, layout.modeSwitch, layout.dial, layout.status, layout.info] {
                     #expect(!slider.intersects(control))
                 }
-                #expect(slider.height >= 120)
-                let photoSlider = layout.focusSlider(besideBoxAt: centre, isPhoto: true)
-                #expect(!photoSlider.intersects(layout.photoStrip) && !photoSlider.intersects(layout.lensRail))
+                #expect(slider.height >= 115)
             }
         }
     }

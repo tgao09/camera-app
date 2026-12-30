@@ -1,7 +1,7 @@
 import CamCore
 import SwiftUI
 
-/// Grid, histogram and the legend of the false colors, over the picture.
+/// Grid, histogram and the legend of the false colors, over the picture or beside it.
 struct ScopesOverlay: View {
     let model: AppModel
     let layout: MainLayout
@@ -14,10 +14,11 @@ struct ScopesOverlay: View {
             if hasLiveFrames {
                 if model.scopes.showsFalseColour {
                     FalseColourLegend(isPhoto: model.screen.isPhoto)
-                        .placed(model.scopes.showsHistogram ? layout.legend : layout.legendAlone, alignment: .topLeading)
+                        .placed(layout.legend, alignment: .topLeading)
                 }
                 if model.scopes.showsHistogram {
-                    HistogramView(reading: reading, clipStops: clipStops, hasRAW: model.photo.canBeCropped).placed(layout.histogram)
+                    HistogramView(reading: reading, clipStops: clipStops, isOverPicture: layout.isOverPicture(layout.histogram))
+                        .placed(layout.histogram)
                 }
             }
         }
